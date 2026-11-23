@@ -40,6 +40,20 @@ DISCLAIMER = (
 )
 
 
+def toggle_value(value, default):
+    """A saved on/off setting as 0 or 1.
+
+    config.json is meant to be hand-editable, and a hand-written "yes" or
+    null in an IntVar raises TclError at start-up (SNAT-0110). Anything that
+    is not clearly 0 or 1 falls back to `default`.
+    """
+    if isinstance(value, bool):
+        return int(value)
+    if value in (0, 1):
+        return int(value)
+    return default
+
+
 class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                HistoryTabMixin, PlayerMixin, VersionMixin, DownloaderMixin):
 
@@ -90,7 +104,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
         # Restore dropdowns and toggles from config
         self.browser_var.set(saved_config.get("browser", "none"))
-        self.merge_audio_var.set(saved_config.get("merge_audio", 1))
+        self.merge_audio_var.set(toggle_value(saved_config.get("merge_audio"), 1))
 
         # State variables
         self.video_title = ""
@@ -98,8 +112,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.fetch_notes = []
         self.failed_cookie_args = None
         self.video_thumbnail = None
-        self.subtitle_var = tk.IntVar(value=saved_config.get("subtitles", 0))
-        self.sponsorblock_var = tk.IntVar(value=saved_config.get("sponsorblock", 0))
+        self.subtitle_var = tk.IntVar(value=toggle_value(saved_config.get("subtitles"), 0))
+        self.sponsorblock_var = tk.IntVar(value=toggle_value(saved_config.get("sponsorblock"), 0))
         self.speed_limit_var = tk.StringVar(value=saved_config.get("speed_limit", "Unlimited"))
         self.fragments_var = tk.StringVar(value=saved_config.get("fragments", "1"))
         self.queue_at_once_var = tk.StringVar(value=saved_config.get("queue_at_once", "1"))
@@ -443,8 +457,11 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             # button state needs restoring; the user has already been asked.
             self.update_btn.config(text=f"Update to {self.latest_version}",
                                    state=tk.NORMAL)
+
         else:
             self._refresh_idle_button()
+
+        self._restore_running_download_buttons()
 
         # Update format tree tag colors
         if hasattr(self, 'format_tree'):
@@ -453,6 +470,13 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self.format_tree.tag_configure("muxed", foreground=theme.SUCCESS)
 
         self._save_config()
+
+    def _restore_running_download_buttons(self):
+        """create_widgets rebuilds Download and Cancel in their idle state; a
+        download still running needs them the other way round (SNAT-0110)."""
+        if self.is_downloading:
+            self.download_btn.config(state=tk.DISABLED)
+            self.cancel_btn.config(state=tk.NORMAL)
 
     def _setup_keyboard_shortcuts(self):
         """Bind global keyboard shortcuts"""
@@ -523,6 +547,6 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.playlist_entries = []
         self.download_queue = []
         self.video_thumbnail = None
-        HistoryTabMixin._history_cache = None
+        self._history_cache = None
 
         self.root.destroy()

@@ -108,12 +108,25 @@ class MediaInfoTabMixin:
 
         self._set_media_info_text("Analyzing...")
 
-        thread = threading.Thread(target=self._analyze_media_thread, args=(filepath,))
+        # A slow earlier run must not overwrite a newer one's output.
+        self._media_generation = getattr(self, "_media_generation", 0) + 1
+        thread = threading.Thread(target=self._analyze_media_thread,
+                                  args=(filepath, self._media_generation))
         thread.daemon = True
         thread.start()
 
-    def _analyze_media_thread(self, filepath):
-        """Run ffprobe in a background thread"""
+    def _analyze_media_thread(self, filepath, generation=None):
+        """Run ffprobe in a background thread.
+
+        `generation` is the token analyze_media_file issued; a result from
+        an older run is dropped on the main thread (SNAT-0110).
+        """
+        if generation is None:
+            generation = getattr(self, "_media_generation", 0)
+
+        def show(text):
+            self.root.after(0, lambda: self._show_media_result(generation, text))
+
         try:
             cmd = [
                 find_ffprobe(),
@@ -131,20 +144,24 @@ class MediaInfoTabMixin:
             else:
                 output = self._format_ffprobe_output(result.stdout, result.stderr)
 
-            self.root.after(0, lambda: self._set_media_info_text(output))
+            show(output)
 
         except FileNotFoundError:
             # Was a two-way branch telling every non-Windows user to run
             # apt -- wrong on macOS and on every non-Debian Linux
             # (SNAT-0053).
             hint = install_hint("ffmpeg")
-            self.root.after(0, lambda: self._set_media_info_text(
-                f"ffprobe not found.\n\n{hint}"))
+            show(f"ffprobe not found.\n\n{hint}")
         except subprocess.TimeoutExpired:
-            self.root.after(0, lambda: self._set_media_info_text("Analysis timed out."))
+            show("Analysis timed out.")
         except Exception as e:
             log.exception("ffprobe analysis failed")
-            self.root.after(0, lambda e=e: self._set_media_info_text(f"Error: {e}"))
+            show(f"Error: {e}")
+
+    def _show_media_result(self, generation, text):
+        """Main thread: show a result unless a newer analysis has started."""
+        if generation == getattr(self, "_media_generation", 0):
+            self._set_media_info_text(text)
 
     @staticmethod
     def _format_ffprobe_output(stdout, stderr):

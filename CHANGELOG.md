@@ -54,6 +54,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **The Revert yt-dlp button no longer disappears** (SNAT-0109)
   If a downloaded yt-dlp will not run, or you are offline, the button to go
   back to the bundled copy is still offered.
+- **Theme switch, settings file and Media Info fixes** (SNAT-0110)
+  Changing theme during a download keeps Cancel usable. A hand-edited
+  settings value such as "yes" for a toggle no longer stops Snatch starting.
+  A slow earlier Media Info analysis can no longer replace a newer result.
+  Mouse-wheel scrolling no longer reacts to a similarly named neighbouring
+  panel, and closing the app clears the History cache it actually uses.
 
 ### Changed
 

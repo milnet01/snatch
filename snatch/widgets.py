@@ -116,10 +116,19 @@ class ScrollableFrame(ttk.Frame):
             self._scrollbar.pack_forget()
             self._canvas.yview_moveto(0)
 
+    def _contains(self, widget):
+        """True when `widget` is this frame or inside it.
+
+        Compared by whole path parts: a plain prefix test also matched a
+        sibling named frame2 when this one is frame (SNAT-0110).
+        """
+        path, own = str(widget), str(self)
+        return path == own or path.startswith(own + ".")
+
     def _on_wheel(self, event):
         widget = event.widget
         if (not self._scrollbar.winfo_ismapped()
-                or not str(widget).startswith(str(self))
+                or not self._contains(widget)
                 or isinstance(widget, self.WHEEL_OWNERS)):
             return
         # X11 reports the wheel as buttons 4 and 5; Windows and macOS as a

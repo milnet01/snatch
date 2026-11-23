@@ -14,7 +14,10 @@ class HistoryTabMixin:
     """Mixin providing the History tab UI and logic."""
 
     MAX_HISTORY_ENTRIES = 200
-    _history_cache = None  # In-memory cache to avoid repeated disk reads
+    # In-memory cache to avoid repeated disk reads. Per instance: the methods
+    # assign self._history_cache, so this is only the default, and the app
+    # clears its own copy on close (SNAT-0110).
+    _history_cache = None
 
     def _create_history_tab(self, parent):
         """Build the download history tab"""

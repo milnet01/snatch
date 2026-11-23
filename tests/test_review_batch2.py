@@ -426,7 +426,7 @@ def test_media_info_resolves_the_path_before_ffprobe(tmp_path, monkeypatch):
                         _set_media_info_text=lambda text: None,
                         _analyze_media_thread=None)
     media_info.MediaInfoTabMixin.analyze_media_file(h)
-    assert started == [(str(tmp_path / "a:b.mkv"),)]
+    assert started == [(str(tmp_path / "a:b.mkv"), 1)]  # path, generation
 
 
 def test_a_relative_xdg_data_home_is_ignored(tmp_path, monkeypatch):

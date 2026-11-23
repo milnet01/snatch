@@ -525,3 +525,72 @@ def test_offline_without_a_fetched_copy_is_unchanged(monkeypatch):
     host = _check_with(monkeypatch, fetched=False)
     assert host.update_btn.text == "No connection"
     assert host.update_btn.state == "disabled"
+
+
+# -- SNAT-0110: UI state and release-on-close ----------------------------
+
+from snatch import app as app_module
+from snatch.tabs.history import HistoryTabMixin
+from snatch.tabs.media_info import MediaInfoTabMixin
+from snatch import widgets
+
+
+@pytest.mark.parametrize("raw, default, expected", [
+    (1, 0, 1), (0, 1, 0), (True, 0, 1), (False, 1, 0),
+    ("yes", 0, 0), ("abc", 1, 1), (None, 1, 1), ([], 0, 0), (7, 1, 1),
+    (2.5, 0, 0),
+])
+def test_a_hand_edited_toggle_becomes_zero_or_one(raw, default, expected):
+    assert app_module.toggle_value(raw, default) == expected
+
+
+def test_a_theme_switch_keeps_cancel_usable_during_a_download():
+    host = SimpleNamespace(is_downloading=True, download_btn=MagicMock(),
+                           cancel_btn=MagicMock())
+    app_module.SnatchApp._restore_running_download_buttons(host)
+    host.download_btn.config.assert_called_with(state="disabled")
+    host.cancel_btn.config.assert_called_with(state="normal")
+    idle = SimpleNamespace(is_downloading=False, download_btn=MagicMock(),
+                           cancel_btn=MagicMock())
+    app_module.SnatchApp._restore_running_download_buttons(idle)
+    idle.cancel_btn.config.assert_not_called()
+
+
+def test_the_close_path_clears_the_instance_history_cache():
+    import inspect
+    source = inspect.getsource(app_module.SnatchApp._on_close)
+    assert "self._history_cache = None" in source
+    assert "HistoryTabMixin._history_cache = None" not in source
+
+
+class _MHost(MediaInfoTabMixin):
+    def __init__(self):
+        self.root = FakeRoot()
+        self.shown = []
+        self._set_media_info_text = self.shown.append
+
+
+def test_a_slow_earlier_analysis_cannot_overwrite_a_newer_one(monkeypatch):
+    from snatch.tabs import media_info
+    host = _MHost()
+    host._media_generation = 2                       # a newer run started
+    monkeypatch.setattr(media_info, "find_ffprobe", lambda: "ffprobe")
+    monkeypatch.setattr(media_info.subprocess, "run", lambda *a, **k:
+                        SimpleNamespace(returncode=0, stdout="old", stderr=""))
+    host._analyze_media_thread("/x", 1)
+    host.root.pump()
+    assert host.shown == []
+    host._analyze_media_thread("/x", 2)
+    host.root.pump()
+    assert len(host.shown) == 1
+
+
+def test_the_wheel_filter_does_not_match_a_sibling_frame():
+    cls = [c for _, c in vars(widgets).items()
+           if isinstance(c, type) and hasattr(c, "_contains")][0]
+    frame = type("F", (), {"__str__": lambda self: ".main.frame"})()
+    sibling = type("S", (), {"__str__": lambda self: ".main.frame2.btn"})()
+    child = type("C", (), {"__str__": lambda self: ".main.frame.canvas.x"})()
+    assert cls._contains(frame, child) is True
+    assert cls._contains(frame, frame) is True
+    assert cls._contains(frame, sibling) is False
