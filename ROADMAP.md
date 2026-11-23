@@ -5106,7 +5106,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine, gui, player.
 
-- 📋 [SNAT-0126] **Dead code and style leftovers: unused imports and variable, E302, unreferenced icons, default-bound lambdas per STANDARDS 4.1 rule 5.**
+- ✅ [SNAT-0126] **Dead code and style leftovers: unused imports and variable, E302, unreferenced icons, default-bound lambdas per STANDARDS 4.1 rule 5.**
   Review type: Debt.
   Not placed as findings: cookie_fallback_used and is_playlist were not
     reported dead by any review (see the excluded file note).
@@ -5136,6 +5136,12 @@ Work order, by batch (each batch ends with the full local gate green):
   git-less fallback (_tracked_files) scans every file under the tree, so
   an untracked third-party PEM under build/, .venv or archive/ could
   fail it; fix: skip gitignored and virtual-env trees in the fallback.
+  Fixed 2026-11-23 in HEAD commit "SNAT-0126": unused app name, DND
+  probe labelled, E302, icons dropped from pyinstaller datas (still used
+  by distro packages), all root.after lambdas default-bound,
+  cookie_fallback_used and is_playlist removed, test_release_signing
+  fallback skips build/venv/archive trees; verified by full suite and
+  local-ci --lint.
   **Layman:** Small leftovers: unused code, a formatting slip, and callbacks that do not follow the project's own rule.
   Kind: refactor.
   Source: review-2026-11-23.
