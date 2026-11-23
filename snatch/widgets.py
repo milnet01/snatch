@@ -101,8 +101,25 @@ class ScrollableFrame(ttk.Frame):
         # bind_all, because a wheel event goes to the widget under the
         # pointer and does not travel up to its parents. A theme switch
         # rebuilds this frame, and the new binding replaces the old one.
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.bind_all(sequence, self._on_wheel)
+        # tkinter registers a bind_all command on the root and never frees
+        # it, so destroy() has to (SNAT-0128).
+        self._wheel_bindings = [
+            (sequence, self.bind_all(sequence, self._on_wheel))
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>")]
+
+    def destroy(self):
+        """Release the wheel bindings, which tkinter would keep forever."""
+        root = self._root()
+        for sequence, funcid in self._wheel_bindings:
+            try:
+                # Leave a newer frame's binding alone.
+                if funcid in root.tk.call("bind", "all", sequence):
+                    root.unbind_all(sequence)
+                root.deletecommand(funcid)
+            except tk.TclError:
+                pass
+        self._wheel_bindings = []
+        super().destroy()
 
     def _layout(self, _event=None):
         available = self._canvas.winfo_height()
