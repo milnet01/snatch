@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=90 -->
+<!-- ants-roadmap-id-high-water: SNAT=130 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4049,3 +4049,1082 @@ and application work. IDs are allocated from `.roadmap-counter`.
   **Layman:** On some Linux systems Snatch showed no thumbnails and "No connection" on the update button, because it looked for security certificates in the wrong folder.
   Kind: fix.
   Source: in-session-2026-10-30.
+
+## Review fixes (2026-11-23)
+
+Findings from the full-codebase review of 2026-11-23 (review-tests,
+review-code --performance, verify-delivery --all, review-readability).
+Each item names its review type and its findings; the full lane
+records are in docs/reviews/local/ (gitignored, never pushed). All of
+these are worked before the rest of the roadmap, and nothing is pushed
+until the last one ships.
+
+Work order, by batch (each batch ends with the full local gate green):
+1. User-facing bugs: SNAT-0091, SNAT-0092, SNAT-0093, SNAT-0106,
+   SNAT-0117.
+2. Security: SNAT-0098 to SNAT-0103.
+3. Engine, player and UI bugs: SNAT-0104, SNAT-0105, SNAT-0107 to
+   SNAT-0110.
+4. Build, release and gate scripts: SNAT-0111, SNAT-0112.
+5. Tests: SNAT-0113, SNAT-0094 to SNAT-0096, SNAT-0114, SNAT-0115.
+6. Documents and comments: SNAT-0116, SNAT-0097, SNAT-0118 to
+   SNAT-0120.
+7. Refactors and dead code: SNAT-0121 to SNAT-0126.
+8. Measure, then fix only what measures: SNAT-0127 to SNAT-0129.
+9. Checks needing another platform: SNAT-0130.
+
+- 📋 [SNAT-0091] **Refresh Cookies deletes cookies.txt and fails for non-Firefox browsers; add chrome to the browser list; harden cookie reading.**
+  Review type: Codebase.
+  - snatch/tabs/download.py:378-382 (high, code B2 H1 + read L1 lead +
+    read L2 lead): cookies.txt is deleted before extraction, extraction
+    returns None for every browser except Firefox, so the user is told
+    to log in; os.remove is unguarded; fix: extract to a temp path,
+    replace cookies.txt only on success, guard the remove, and for other
+    browsers say --cookies-from-browser is used directly (or hide the
+    button).
+  - snatch/tabs/download.py:111 (medium, code B2 M5 + verify V3): README
+    promises Firefox or Chrome cookies but the dropdown has no chrome;
+    fix: add chrome to the list (keep chromium).
+  - snatch/tabs/download.py:382, snatch/cookies.py:76 (low, code B2 L +
+    perf P1 L): the Firefox DB copy and LIKE query run on the Tk main
+    thread; fix: run on a worker, pass the browser in, report back with
+    root.after.
+  - snatch/cookies.py:22-23,110 (low, code B1 L): ConfigParser
+    interpolates %, decodes by locale and a malformed profiles.ini
+    raises uncaught; an unlink failure in finally turns a good write
+    into None; fix: RawConfigParser, encoding utf-8, catch
+    configparser.Error and UnicodeDecodeError, guard the unlink.
+  - snatch/cookies.py:88-89 (low, read L1 lead): host LIKE
+    '%youtube.com' also matches hosts such as notyoutube.com; fix: match
+    the exact domain or the dotted suffix.
+  - snatch/cookies.py:129-136 (low, read L1 lead): with a browser set,
+    get_cookie_args always uses --cookies-from-browser, so the
+    cookies.txt Firefox extraction writes is never used; fix: decide and
+    document which source wins, or drop the dead extraction.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md;
+    docs/reviews/local/verify-delivery-2026-11-23/report.md
+    (gitignored).
+  **Layman:** The Refresh Cookies button throws away your saved cookies and then fails for most browsers.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: cookies, tabs.
+
+- 📋 [SNAT-0092] **Fix the audio-only cookie fallback so the download does not reuse cookies that produced audio-only formats.**
+  Review type: Codebase.
+  - snatch/downloader.py:539-542 (high, code B1 H): the audio-only
+    fallback sets cookie_fallback_used and tells the user cookies were
+    skipped but, unlike the first fallback at :480, does not set
+    failed_cookie_args, so _download_cmd (:965) rebuilds the same cookie
+    arguments and the chosen video format fails; fix: set
+    self.failed_cookie_args = list(cookie_args) in this branch too, and
+    add a test for the audio-only path.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Snatch tells you cookies were skipped, but the download still uses them and can fail.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: download-engine, cookies.
+
+- 📋 [SNAT-0093] **Fix how a watch?v=X&list=Y link is probed and downloaded: only that video; add --flat-playlist to the probe.**
+  Review type: Codebase.
+  Decided by the user 2026-11-23: a watch?v=X&list=Y link
+    downloads only that video (--no-playlist); a playlist URL still
+    fetches the playlist.
+  - snatch/downloader.py:416,967-972 (high, code B1 M + perf P1 H):
+    neither the -J probe nor the download passes --flat-playlist or
+    --no-playlist, so a watch?v=X&list=Y link probes every video inside
+    the 60 s timeout and a Quick download fetches the whole playlist;
+    tabs/search.py:422-434 already uses --flat-playlist; analogous
+    measure was about 40 s and 11.5 MB without the flag against 3.3 s
+    and 23 KB with it; fix: --flat-playlist on the probe, --no-playlist
+    on single downloads once the decision is made; check flat entries
+    still carry url, title and duration for the extractors used.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Pasting a video link that also names a playlist can fetch every video in the list and time out.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: download-engine, playlist.
+
+- 📋 [SNAT-0094] **Add the missing self-update tests: replay check and the 64 KiB manifest size cap each need a test that fails without them.**
+  Review type: Test.
+  Security-relevant: self-update replay protection (INV-3) and manifest
+    size bound.
+  - tests/test_self_update.py:147-151 (high, tests c-003 + synthesis
+    theme B): no test fails without the replay half of
+    self_update._expected_digest (version != offer.version); confirmed
+    by mutation, suite stayed 321 green; fix: use a manifest newer than
+    the current version but different from the offer, e.g. manifest
+    1.4.0 with offer 9.0.0.
+  - tests/test_self_update.py:212 (medium, tests c-003 + synthesis theme
+    B): the over-64-kib case is rejected by the line-ending check, so
+    deleting the size cap keeps it green; confirmed by mutation; fix:
+    build an oversize manifest that is otherwise exactly valid.
+  - tests/test_log_location.py (medium, tests synthesis theme B): same
+    two-part-guard shape found by reading, not mutation-tested; fix:
+    mutation-check it and add the missing half.
+  Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** The checks that stop a replayed or oversized update list have no test that would notice if they were removed.
+  Kind: audit-fix.
+  Source: review-2026-11-23.
+  Lanes: tests, self-update.
+
+- 📋 [SNAT-0095] **Rewrite the four test_parser_shapes tests that only test their own copy of the guard; assert the dict filter and the cap size.**
+  Review type: Test.
+  Decided by the user 2026-11-23: rewrite the four _guard tests to
+    drive the real parsers.
+  - tests/test_parser_shapes.py:27 (tests at 32-49) (high, tests c-002):
+    _guard is a local copy of the null-safe comprehension; the four
+    tests never touch downloader.py or tabs/search.py; fix: drive the
+    real _search_thread and _fetch_formats_thread with entries:null and
+    null elements behind a stubbed subprocess, or delete the four.
+  - tests/test_parser_shapes.py:64-71 (medium, tests c-002): playlist
+    and format sites are checked for 'or []' only, not the isinstance
+    dict filter; fix: assert the filter too, better drive the function
+    on null-element data.
+  - tests/test_parser_shapes.py:110 (low, tests c-002): bound '< cap *
+    2' accepts a wrong cap; fix: assert content starts with 'x'*cap and
+    the next character is not 'x'.
+  Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Four tests check a copy of the code inside the test file, so they would pass even if the real code broke.
+  Kind: audit-fix.
+  Source: review-2026-11-23.
+  Lanes: tests, download-engine.
+
+- 📋 [SNAT-0096] **Make test_thread_discipline deterministic and honest: Event instead of a 50 ms margin, run the scheduled callback, and state or fix the _var matcher.**
+  Review type: Test.
+  - tests/test_thread_discipline.py:203 (fake sleep :190) (high, tests
+    c-003 (orchestrator grade medium; 0 of 30 loaded runs failed)): 'did
+    not block' decided by a 50 ms wall-clock margin that also has to
+    cover Thread.start(); fix: make the fake block on a threading.Event
+    the test sets after _mpv_command_async returns; no timing assertion.
+  - tests/test_thread_discipline.py:218-226 (medium, tests c-003): the
+    scheduled callback is never run, so its argument and thread are
+    unchecked; fix: run host.root.scheduled[0][2]() from the test thread
+    and assert it received {'data': 42} on that thread.
+  - tests/test_thread_discipline.py:69 (low, tests c-003): Tk variables
+    matched only by the _var name suffix; aliases and getattr slip
+    through while the docstring claims any access; fix: state the naming
+    convention as what is enforced, or match by assignment from tk.*Var.
+  Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** A timing-based test could fail on a slow machine, and another does not check the reply it claims to check.
+  Kind: audit-fix.
+  Source: review-2026-11-23.
+  Lanes: tests, player.
+
+- 📋 [SNAT-0097] **Fix GUI and tab comments that are misplaced, stale or history-only (DISCLAIMER comment placement first).**
+  Review type: Debt.
+  - snatch/app.py:25 (high, read L2): the two lines about DISCLAIMER sit
+    above DONATE_LINKS, so rewording the disclaimer misses the README,
+    website and trailer copies; fix: move them above DISCLAIMER (line
+    35).
+  - snatch/app.py:71 (medium, read L2): comment says project root;
+    app_data_dir() is the user-data folder outside source runs; fix: say
+    so.
+  - snatch/tabs/search.py:426 (medium, read L2): comment about a blank
+    Resolution column that was replaced by Uploaded; the test anchor in
+    test_search_reentrancy.py:196-197 fails if 'self.search_results'
+    appears in the function, comments included; fix: drop the clause
+    without adding that text.
+  - snatch/tabs/search.py:407 (low, read L2): cites STANDARDS 4.1 rule 2
+    which does not ban reads; fix: cite the rule test_thread_discipline
+    enforces, or reword.
+  - snatch/tabs/download.py:434 (low, read L2): no note that Tk wraps
+    dropped text with spaces in braces; fix: one-line comment.
+  - snatch/tabs/media_info.py:153 (low, read L2): no reason given for
+    dropping ffprobe's Input line; fix: one comment.
+  - snatch/tabs/media_info.py:134 (low, read L2): comment is only
+    history; fix: state the current rule (install_hint).
+  - snatch/tabs/media_info.py:196 (low, read L2): repeats the 30 s value
+    of FFPROBE_TIMEOUT_SEC; fix: name the constant.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Some code comments in the window and tabs point at the wrong thing and could mislead the next editor.
+  Kind: doc-fix.
+  Source: review-2026-11-23.
+  Lanes: gui, tabs.
+
+- 📋 [SNAT-0098] **Copy the Firefox cookie database into a private mkdtemp directory instead of the shared temp folder.**
+  Review type: Codebase.
+  - snatch/cookies.py:73,76,81 (medium, code B1 M): the cookie DB and
+    -wal/-shm copies go into the shared temp directory with names others
+    can list, created at the umask before the chmod; breaks STANDARDS
+    5.5; fix: make a mkdtemp directory, copy into it, rmtree it in
+    finally.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Copies of your login cookies are made in a shared temporary folder; they should go in a private one.
+  Kind: security.
+  Source: review-2026-11-23.
+  Lanes: cookies.
+
+- 📋 [SNAT-0099] **Bound decoded thumbnail size (pixels), not only downloaded bytes.**
+  Review type: Codebase.
+  - snatch/downloader.py:585-586 (medium, code B1 M): the 8 MB cap
+    limits compressed bytes, not decoded pixels, so the comment at :173
+    is not true and SECURITY.md's bound on what is read into memory is
+    not met; fix: after Image.open (header only) reject when
+    width*height exceeds a named constant, before thumbnail().
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** A huge image from a web server could make Snatch use a lot of memory.
+  Kind: security.
+  Source: review-2026-11-23.
+  Lanes: download-engine.
+
+- 📋 [SNAT-0100] **Cap the yt-dlp release API read and catch the full set of network and parse errors in the version and update checks.**
+  Review type: Codebase.
+  - snatch/version.py:272 (medium, code B3 M + perf P3 open question +
+    read L4 lead): the GitHub API body is read with no size limit,
+    unlike every other fetch; fix: read(CAP + 1) with a named constant
+    and refuse anything larger.
+  - snatch/version.py:180,281-300 (low, code B3 L + read L4 lead):
+    handlers miss OSError during read, http.client.IncompleteRead and
+    AttributeError from a null tag_name; the daemon thread dies with
+    only a stderr trace; fix: catch (OSError, ValueError,
+    AttributeError, http.client.HTTPException).
+  - snatch/self_update.py:137, snatch/version.py:192 (low, code B3 L):
+    RecursionError from deeply nested release-list JSON is uncaught;
+    fix: add RecursionError to the caught set.
+  - snatch/version.py:276-280 (low, read L4 lead): when either version
+    string is empty the button is never updated; fix: set a defined
+    state.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** The update checks can read an unlimited reply or quietly crash their background job on a bad reply.
+  Kind: security.
+  Source: review-2026-11-23.
+  Lanes: update, version.
+
+- 📋 [SNAT-0101] **Validate the upstream tag in update-ytdlp-pin.sh and make the pin rewrite all-or-nothing.**
+  Review type: Codebase.
+  - scripts/update-ytdlp-pin.sh:64,72,87 (medium, code B4 M): the API
+    tag_name is written unvalidated into a double-quoted expansion in
+    fetch-binaries.sh that every build runs; fix: require the tag to
+    match ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$ in the Python block
+    before printing.
+  - scripts/update-ytdlp-pin.sh:87-96 (low, code B4 L): the version line
+    is rewritten before the digests, so a failed digest rewrite leaves
+    the pin half-bumped; fix: rewrite a copy and mv it into place after
+    all checks pass.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** The script that bumps the yt-dlp version should check what it writes and not leave a half-edited file.
+  Kind: security.
+  Source: review-2026-11-23.
+  Lanes: build, release.
+
+- 📋 [SNAT-0102] **Atomic writes: fsync before replace, close the fd on fchmod failure, create private files without a permission window.**
+  Review type: Codebase.
+  - snatch/utils.py:53-55 (medium, code B1 M): no fsync before
+    os.replace; a crash can leave an empty history.json or config.json
+    that is then overwritten; fix: flush and os.fsync before the
+    replace.
+  - snatch/utils.py:51-53 (low, code B1 L): fd is never closed if
+    os.fchmod raises; fix: close it in that path.
+  - snatch/utils.py:102-110 (low, code B1 L): lstat then chmod can
+    follow a swapped symlink; fix: open with O_NOFOLLOW and fchmod.
+  - snatch/logging_setup.py:59-65 (low, code B1 L): the log file is
+    created at the umask before chmod; fix: override _open to create
+    with 0600.
+  - snatch/version.py:524 (low, code B3 L): yt-dlp promotion is not
+    fsynced, so a crash can leave an executable garbage file preferred
+    over the bundled copy; fix: fsync the file before replace and the
+    folder after.
+  - snatch/version.py:493 (low, code B3 L): killed runs leave
+    .yt-dlp-new-* temp files that cleanup_stale never sweeps; fix: sweep
+    old ones at start.
+  - snatch/platform_utils.py:205-208 (low, code B3 L): write probe uses
+    the fixed name .snatch-write-probe, following symlinks and racing a
+    second copy; fix: tempfile.mkstemp(dir=path) then unlink.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Settings and log files could be left empty after a crash, or briefly readable by others when created.
+  Kind: security.
+  Source: review-2026-11-23.
+  Lanes: utils, logging, update.
+
+- 📋 [SNAT-0103] **Harden paths and options: % in save folder, cookie-store path in status bar, realpath before ffprobe, relative XDG_DATA_HOME, unused Windows mpv pipe.**
+  Review type: Codebase.
+  - snatch/downloader.py:969 (low, code B1 L): a % in the save folder
+    name is read as output-template syntax; fix: use -P save_path -o
+    template.
+  - snatch/downloader.py:1037 (low, code B1 L): with
+    --cookies-from-browser yt-dlp may print the cookie store path, which
+    would reach the status bar (STANDARDS 5.2); wording unverified; fix:
+    drop [Cookies] lines from the status.
+  - snatch/tabs/media_info.py:102-121 (low, code B2 L): no
+    os.path.realpath before the isfile check and ffprobe; a relative
+    path with a colon can be read as a protocol prefix; fix: realpath
+    before the check and the call.
+  - snatch/platform_utils.py:182 (low, code B3 L): a relative
+    XDG_DATA_HOME is used instead of ignored per the XDG spec; fix:
+    require os.path.isabs.
+  - snatch/player.py:136 (medium, code B3 M): --input-ipc-server is
+    passed on Windows where Snatch never connects, creating an
+    unassessed endpoint; fix: omit the flag when not
+    self._ipc_supported().
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Small hardening fixes so odd folder names or paths cannot change what a command does.
+  Kind: security.
+  Source: review-2026-11-23.
+  Lanes: download-engine, media-info, platform, player.
+
+- 📋 [SNAT-0104] **Fix fetch races and stale session state: formats and notes shared between fetches, history title and format read at completion time.**
+  Review type: Codebase.
+  - snatch/downloader.py:618,459 (medium, code B1 M + read L1 lead): two
+    fetch workers reset and append to the same self.formats and
+    fetch_notes; last finisher wins the preview; fix: build local lists
+    and hand them to the main thread with a fetch-generation token.
+  - snatch/downloader.py:1147-1149,882-901 (medium, code B1 M): a download records history title and format from session-wide values
+    at completion; Ctrl+D or a Quick button assigns them before the Busy
+    refusal; breaks INV-6; fix: snapshot title and format into
+    DownloadJob in _start_download; move assignments after the Busy
+    check.
+  - snatch/downloader.py:1323 (low, read L1 lead): history_format saves
+    the whole fallback selector string; fix: record the resolved format
+    label.
+  - snatch/downloader.py:571 (low, code B1 L): the thumbnail label stays
+    at Loading... when no thumbnail is fetched; fix: set No thumbnail on
+    those paths.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Starting a second fetch or download can mix up titles and formats in the list and in History.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: download-engine.
+
+- 📋 [SNAT-0105] **Download process and queue lifecycle: reap yt-dlp after errors, reach ffmpeg children on cancel, keep failure reasons, log failures, protect queue.json.**
+  Review type: Codebase.
+  - snatch/downloader.py:1069 (medium, code B1 M): an exception after
+    Popen reports failure but never terminates or reaps yt-dlp;
+    text=True without encoding can raise UnicodeDecodeError; fix: stop
+    job.proc in the except; pass encoding='utf-8', errors='replace'.
+  - snatch/downloader.py:1201,1000 (medium, code B1 M): terminate and
+    kill reach only yt-dlp, not ffmpeg children (INV-8); not confirmed
+    that yt-dlp leaves them; fix: start_new_session=True with os.killpg
+    on POSIX, job object on Windows.
+  - snatch/downloader.py:1011,1060 (low, code B1 L): a cancel before
+    job.proc is set gets only terminate(); worker proc.wait() has no
+    timeout; fix: add the kill step and a bounded wait.
+  - snatch/downloader.py:1173,1094,1332 (low, code B1 L):
+    _queue_item_failed drops the message, so an all-failed queue still
+    says All queued downloads finished!; fix: keep the reason on the
+    row; word the completion by outcome.
+  - snatch/downloader.py:1066-1067 (low, code B1 L): a non-zero yt-dlp
+    exit is not logged though README promises the log notes what failed;
+    fix: log.warning the exit code and last lines.
+  - snatch/downloader.py:1233-1235 (low, code B1 L): a corrupt
+    queue.json is overwritten by the next save; fix: rename it to .bad
+    first.
+  - snatch/downloader.py:1241 (low, code B1 L): two running copies: last
+    writer of queue.json wins; fix: advisory lock or merge on save.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Cancelling or failing a download can leave helper programs running, and failed queue rows give no reason.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: download-engine, queue.
+
+- 📋 [SNAT-0106] **History Open File opens the folder: record the downloaded file's path and merge the identical file and folder branches.**
+  Review type: Codebase.
+  - snatch/downloader.py (_download_complete) +
+    snatch/tabs/history.py:149-152 (medium, verify V1 + read L2):
+    _download_complete passes job.save_path (the folder) to
+    _add_history_entry, so the file path is never recorded and the file
+    and folder branches do the same thing; README promises both buttons;
+    fix: record the final file path, then make Open File open it and
+    Open Folder its folder; old entries fall back to the folder.
+  - snatch/app.py:376,387-392, snatch/tabs/download.py:413-419,
+    snatch/tabs/history.py:150-169 (low, code B2 L): open_path OSError
+    is handled at one call site only, so a missing xdg-open fails
+    silently; fix: one wrapper that shows the error.
+  Records: docs/reviews/local/verify-delivery-2026-11-23/report.md;
+    docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** The Open File button in History opens the folder instead of the file.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: history, download-engine.
+
+- 📋 [SNAT-0107] **Search tab: bound the per-row upload-date fan-out, drop results of a cleared search, and make the date fetch accept bare video ids.**
+  Review type: Codebase.
+  - snatch/tabs/search.py:537,574 (medium, code B2 M + perf P2 M): every
+    selection change starts a full yt-dlp extraction with no concurrency
+    limit; up to 50 at 60 s each; fix: start the fetch only after the
+    selection holds still about 300-400 ms (one cancellable after id)
+    and run one at a time; measure the process count before and after.
+  - snatch/tabs/search.py:483-487,516-524 (medium, code B2 M):
+    _clear_search bumps _search_generation but _display_search_results
+    and _search_error never check it; fix: pass the generation into
+    _search_thread and drop stale results.
+  - snatch/tabs/search.py:549 vs 596-599 (medium, read L2 + lead):
+    _fetch_upload_date drops a bare video id that Play and Download
+    accept, so that row never gets a date; fix: build the link through
+    the same helper as _get_selected_search_url.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Arrowing through search results starts many yt-dlp runs at once, and a cleared search can still fill the list.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: search.
+
+- 📋 [SNAT-0108] **Player: stop duplicate poll loops, match mpv replies by request_id, handle launch errors, quote --script-opts, fix mpv-bundle detection.**
+  Review type: Codebase.
+  - snatch/player.py:431 (medium, code B3 M): a late poll reply after a
+    new player starts schedules a second permanent loop; the docstring
+    and comment at :185-187 claim this is fixed; fix: capture proc in
+    poll() and return when proc is not self.mpv_process.
+  - snatch/player.py:254-265 (low, code B3 L + read L3 lead): an event
+    line before the reply ends the read and the first line with data is
+    taken as the reply; no request_id match; fix: send request_id and
+    read until it matches or the cap is hit.
+  - snatch/player.py:337 (low, code B3 L): post-kill wait is 3 s;
+    contract says 2 s; fix: separate 2 s constant.
+  - snatch/player.py:149 (medium, code B3 M): --script-opts takes a
+    comma list so a yt-dlp path with a comma breaks playback; the fix at
+    :159-163 was not applied here; fix: use --script-opts-append.
+  - snatch/player.py:167-180 (low, read L3 lead): only FileNotFoundError
+    is caught; a PermissionError leaves the socket dir behind and the
+    button on Pause; fix: catch OSError and undo the UI changes.
+  - snatch/player.py:36-37 + snatch/platform_utils.py:41-42 (low, read
+    L3 lead): on Windows the message says restart the app twice; fix:
+    say it once.
+  - snatch/selftest.py:118-119 + snatch/platform_utils.py:377-381 (low,
+    code B3 L + read L3 Q1 + L3 Q3 + L3 lead): the bundled-mpv self-test
+    passes on a PATH mpv; find_mpv's bundled lookup has drifted from
+    _find_bundled_binary and ignores bin/mpv/ on a Windows source run;
+    fix: test resource_path directly; route find_mpv through the shared
+    lookup (pinned by SNAT-0028 spec and STANDARDS).
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Switching videos can leave several background pollers running, and some mpv start-up failures are not reported.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: player, platform.
+
+- 📋 [SNAT-0109] **Offer Revert when the fetched yt-dlp will not run or the network check fails.**
+  Review type: Codebase.
+  - snatch/version.py:245-266,290-300 (medium, code B3 M): Revert is set
+    only after both the local probe and the GitHub check succeed; a
+    broken fetched copy returns early and offline the button is
+    disabled, contradicting the dialog's own promise; fix: on any probe
+    or network failure, if updated_ytdlp_path() is set, show the Revert
+    action; check update_btn's starting state in app.py.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** If a downloaded yt-dlp breaks, the button to go back to the old one can disappear.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: update, version.
+
+- 📋 [SNAT-0110] **UI state and release-on-close: theme switch during a download, non-numeric toggles in config, history cache, overlapping Media Info runs.**
+  Review type: Codebase.
+  - snatch/app.py:417-420 (medium, code B2 M + read L2 lead): theme
+    rebuild leaves Cancel disabled and Download enabled during a running
+    download; fix: re-apply button states after the rebuild when
+    is_downloading.
+  - snatch/app.py:93,101-102 (medium, code B2 M): a hand-edited
+    non-numeric toggle value raises TclError in SnatchApp.__init__; fix:
+    coerce each to 0 or 1 on load.
+  - snatch/app.py:526 + snatch/tabs/history.py:17,67,77,94 (low, code B2
+    L + perf P2 open + read L2): close clears the class attribute while
+    instances assign self._history_cache, so the clear-on-close rule
+    does nothing; fix: clear self._history_cache; say it is
+    per-instance.
+  - snatch/tabs/media_info.py:96-110 (low, code B2 L + perf P2 open): no
+    guard against a second analysis; a slow earlier ffprobe can
+    overwrite newer output; fix: generation token as Search uses.
+  - snatch/widgets.py:122 (low, read L2 lead):
+    str(widget).startswith(str(self)) also matches a sibling named
+    frame2; fix: compare by path boundary or winfo_parent.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Changing theme mid-download loses the Cancel button, and a bad value in the settings file can stop the app starting.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: gui, tabs, memory.
+
+- 📋 [SNAT-0111] **Fix the local-ci.sh gate: honest report under --no-act, visible pytest output, offline fallback, check git-calling tests under act.**
+  Review type: Codebase.
+  - scripts/local-ci.sh:174-198 (medium, code B4 M + read L5 lead): the
+    coverage report is a fixed heredoc: --no-act never runs pytest,
+    ruff, pip-audit or zizmor yet prints static-checks ran and LOCAL CI
+    PASS; fix: pick the RAN HERE / NOT RUN text by $MODE; decide whether
+    --no-act should run them natively.
+  - scripts/local-ci.sh:157 (medium, code B4 M): --quiet hides which
+    pytest test failed inside act; fix: drop --quiet or log to build/
+    and print the tail on failure.
+  - scripts/local-ci.sh:132 (low, code B4 L): an offline pull failure
+    blocks the gate even with the runner image cached; fix: fall back to
+    the cached base with a warning.
+  - tests/test_package_install.py, tests/test_release_signing.py (low,
+    code B4 INFO): literal git calls; unknown whether they skip, fail or
+    pass vacuously under act; fix: run under act and record the result.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** The pre-push check can say it is safe to push after skipping the tests and hides why a test failed.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: build, ci.
+
+- 📋 [SNAT-0112] **Fix release and build script bugs: sign-release publish order, appimage newer-distro timeouts, arch order, dead guard, version-drift regex, key folder mode, wplay.ps1.**
+  Review type: Codebase.
+  - scripts/check-appimage-newer-distro.sh:28-30,58,73 (medium, code B4
+    M): image pull happens in create, which has no timeout; only start
+    is bounded; fix: timeout the pull before create.
+  - scripts/check-appimage-newer-distro.sh:62,79 (low, code B4 L):
+    zypper output discarded; container-runtime errors 125-127 reported
+    as self-test failure; fix: drop >/dev/null; add a case for 125-127.
+  - scripts/sign-release.py:143-150 (low, code B4 L): release is
+    published before verify-back, so a verify failure leaves a bad
+    release public (matches SNAT-0038 4.8); fix: on failure after
+    publishing, set --draft=true before fail().
+  - scripts/build-linux.sh:26-40,66 (low, read L5 lead): the arch case
+    runs before the Linux check, so macOS arm64 gets a misleading
+    checksum error; fix: check the OS first.
+  - scripts/fetch-binaries.sh:249-251 (low, read L5 Q4 + lead):
+    exe_suffix guard is always true; the described case cannot happen;
+    fix: drop the dead clause.
+  - scripts/check-version-drift.sh:52,56,62 +
+    .github/workflows/ci.yml:293 (low, code B4 L): version dots
+    unescaped in grep/awk regexes; fix: escape the dots.
+  - scripts/gen-signing-key.py:36 (low, read L5 lead): mkdir(mode=0o700,
+    exist_ok=True) does not tighten an existing looser key folder; fix:
+    chmod 0700 after mkdir.
+  - scripts/wplay.ps1:4,9,12-14 (low, code B4 L + read L5 lead): exits 0
+    after EXITED; a null $mei carries on; deletes every _MEI* folder in
+    %TEMP%; fix: exit 1, stop on null, delete only its own folder.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Several build and release scripts can hang, publish a bad release, or give a wrong error message.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: build, release.
+
+- 📋 [SNAT-0113] **Tests reach real places: add an autouse conftest fixture and block unused pytest plugins.**
+  Review type: Test.
+  One autouse fixture in tests/conftest.py fixes the first four per the
+    synthesis.
+  - tests/test_mpv_socket.py:164 (medium, tests c-002): leaks one
+    snatch-mpv-* folder per run into the real runtime dir (29 to 30
+    confirmed); fix: XDG_RUNTIME_DIR to tmp_path in the host fixture;
+    remove the saved folder.
+  - tests/test_binary_resolution.py:27,38 (medium, tests c-001):
+    user_bin_dir() creates bin/updated inside the checkout; fix:
+    monkeypatch app_data_dir to tmp_path.
+  - tests/test_selftest.py:24,33,44 (medium, tests c-003): reads an
+    exported SNATCH_SELFTEST_HTTPS_URL; with it set and no network
+    test_a_source_run_passes fails; fix: delenv in an autouse fixture.
+  - tests/test_logging_setup.py:70 (low, tests c-001): snatch logger
+    level left at WARNING (latent); fix: save and restore logger.level.
+  - tests/test_release_signing.py:61 (low, tests c-002 open question):
+    git-less fallback scans every file under the repo root, including
+    real data files and untracked trees; only prints names; fix:
+    restrict to tracked or known paths; run in that case.
+  - pyproject.toml addopts or scripts/local-ci.sh (low, tests synthesis
+    dim 12): autoloaded xvfb, pytest-qt, anyio and asyncio plugins slow
+    the suite (2.26 s to 1.61 s, 125 MB to 73 MB when off) and write a
+    Mesa cache; fix: -p no:xvfb -p no:pytestqt -p no:anyio -p
+    no:asyncio, keep pytest-randomly.
+  Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Some tests leave folders in the real runtime directory and depend on your environment.
+  Kind: audit-fix.
+  Source: review-2026-11-23.
+  Lanes: tests.
+
+- 📋 [SNAT-0114] **Strengthen weak test assertions: log_location, binary_resolution PATH step, https_only coverage, unremovable mpv folder.**
+  Review type: Test.
+  - tests/test_log_location.py:49-51,61 (medium, tests c-001): the
+    written and empty answers both contain the path, so swapped or
+    merged answers pass; fix: assert 'Nothing has been recorded' present
+    or absent.
+  - tests/test_binary_resolution.py:112 (low, tests c-001 (orchestrator
+    re-ranked; PATH step covered in test_package_install)): assert
+    pu.find_ytdlp() cannot fail; fix: monkeypatch shutil.which and
+    assert equality.
+  - tests/test_https_only.py:43 (medium, tests c-001): only urlopen and
+    OPENER.open spellings, inside function bodies, are flagged; fix:
+    flag imports of urllib.request, http.client or requests outside
+    version.py, or narrow the docstring.
+  - tests/test_mpv_socket.py:164 (low, tests c-002): covers a missing
+    folder, not one that cannot be removed (PermissionError); fix: use a
+    child of a 0o500 folder in tmp_path; skip as root.
+  Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** A few tests pass even when the thing they claim to check is broken.
+  Kind: audit-fix.
+  Source: review-2026-11-23.
+  Lanes: tests.
+
+- 📋 [SNAT-0115] **Add tests for the untested code the review named: cookies.py first, then update_dialog, media_info, history, widgets, app.**
+  Review type: Test.
+  - snatch/cookies.py (medium, tests synthesis coverage): 18% line
+    coverage; the next gap after the two security tests; fix: tests for
+    profile discovery, DB copy and failure paths.
+  - tabs/download.py, widgets.py, update_dialog.py, tabs/media_info.py,
+    tabs/history.py, app.py (low, tests synthesis coverage): 8%, 17%,
+    21%, 24%, 25%, 27% (48% overall); mostly GUI code pyproject.toml
+    puts out of scope; fix: pick the logic that can be tested headless.
+  - 45 spec invariants (low, verify delivery unverified): only run at
+    rung 1; assertions not read; fix: read each assertion against its
+    invariant.
+  Records: docs/reviews/local/review-tests-2026-11-23/message-1.md;
+    docs/reviews/local/verify-delivery-2026-11-23/report.md
+    (gitignored).
+  **Layman:** Large parts of the program have no automatic tests.
+  Kind: audit-fix.
+  Source: review-2026-11-23.
+  Lanes: tests.
+
+- 📋 [SNAT-0116] **Fix README and docs that promise what the code does not: Check version, progress bar, drag-and-drop, STANDARDS callers, building.md and spec docstring.**
+  Review type: Document.
+  - README.md (Something's not working) (medium, verify V4): 'Click
+    Check version' matches no control; the check runs at startup and the
+    button reads Up to date or Update to; fix: reword to the real
+    labels.
+  - README.md (queue) (medium, verify V5): 'progress bar for each' but
+    there is one shared bar and rows show Status text; fix: reword, or
+    add per-row progress.
+  - README.md (Tumbleweed section) (medium, verify V6): HAS_DND is False
+    without tkinterdnd2; no caveat; only the URL box is a drop target,
+    not the window; fix: add the caveat and correct 'window'.
+  - STANDARDS.md:425 (low, code B2 L): says _save_config has two
+    callers; there are four; fix: update the statement.
+  - docs/building.md:9, pyinstaller.spec docstring (low, code B4 L):
+    fetch-binaries.sh is said to fetch only yt-dlp, ffmpeg and ffprobe;
+    it also fetches qjs and, on Windows, mpv; fix: list all.
+  Records: docs/reviews/local/verify-delivery-2026-11-23/report.md;
+    docs/reviews/local/review-code-2026-11-23/message-1.md (gitignored).
+  **Layman:** The README describes a button, a progress bar and drag-and-drop that do not work the way it says.
+  Kind: doc-fix.
+  Source: review-2026-11-23.
+  Lanes: docs, readme.
+
+- 📋 [SNAT-0117] **SponsorBlock: cut only sponsor reads, as the README promises.**
+  Review type: Codebase.
+  Decided by the user 2026-11-23: cut only sponsor reads
+    (--sponsorblock-remove sponsor); README wording stays.
+  - snatch/downloader.py (_download_cmd) (medium, verify V2):
+    --sponsorblock-remove all cuts intros, outros, self-promotion,
+    reminders, previews and off-topic music, not only sponsor reads;
+    fix: pass --sponsorblock-remove sponsor, or reword the README and
+    the toggle.
+  Records: docs/reviews/local/verify-delivery-2026-11-23/report.md
+    (gitignored).
+  **Layman:** The README says sponsor reads are cut, but the download also cuts intros, outros and more.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: download-engine, readme.
+
+- 📋 [SNAT-0118] **Fix stale or history-only comments in the download engine, cookies and utils.**
+  Review type: Debt.
+  - snatch/downloader.py:283-285 (medium, read L1): says
+    _download_thread takes eight parameters; it takes job; fix: point
+    the reason at DownloadJob's constructor or drop it.
+  - snatch/cookies.py:125 and docstring 60-61 (low, read L1): 'falls
+    back' but the function returns None, which the docstring calls
+    failure; fix: document that only Firefox is extracted and None also
+    means unsupported.
+  - snatch/downloader.py:1039,1113 (low, read L1): repeat the 150 ms
+    value of PROGRESS_THROTTLE_SEC; fix: name the constant.
+  - snatch/downloader.py:650-659,467-473,491-496,546-552,346-348,
+    cookies.py:120-121, utils.py:21-41 (low, read L1): comments bury
+    today's rule under how code used to fail; fix: state the rule in one
+    line, move history to the commit or ticket.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Comments in the download code describe old behaviour and could mislead the next editor.
+  Kind: doc-fix.
+  Source: review-2026-11-23.
+  Lanes: download-engine, cookies, utils.
+
+- 📋 [SNAT-0119] **Fix stale comments in player, platform_utils and the update modules.**
+  Review type: Debt.
+  - snatch/player.py:117-118 (medium, read L3): history comment calls
+    the st_uid check moot but lines 124-126 still run it; fix: say why
+    the fallback checks ownership.
+  - snatch/player.py:235 (medium, read L3): docstring says it returns
+    the response; it returns the first reply with data, else None; fix:
+    document that.
+  - snatch/player.py:24 (medium, read L3): says mpv is never bundled;
+    the Windows build bundles it; fix: say bundled on Windows only.
+  - snatch/player.py:226 (low, read L3): 'swallows everything' is false;
+    controls are disabled in tabs/search.py:317; fix: fix and point
+    there.
+  - snatch/player.py:64 (low, read L3): host list omits browser_var,
+    cancel_download, _play_search_result, fullscreen_btn; fix: complete
+    it.
+  - snatch/platform_utils.py:231-242 (low, read L3): rule buried under
+    history; fix: keep rule and one reason clause.
+  - snatch/version.py:1,158-161 (medium, read L4): docstring says yt-dlp
+    only; mixin also does Snatch update and _open_https; host list
+    incomplete; fix: widen and complete.
+  - snatch/version.py:528,388,333-336,359-366,445-447,470-472 (low, read
+    L4): comments refer to handlers or calls that no longer exist; fix:
+    keep the current must-agree rule, drop history.
+  - snatch/self_update.py:81 (low, read L4): notes comment says every
+    version since ours but find_offer sets the raw body; fix: say raw
+    until with_notes runs.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Comments in the player and update code are out of date and could mislead.
+  Kind: doc-fix.
+  Source: review-2026-11-23.
+  Lanes: player, platform, update.
+
+- 📋 [SNAT-0120] **Fix stale comments in build scripts, ci.yml and spec files; add pointers between hand-kept lists.**
+  Review type: Debt.
+  - scripts/fetch-binaries.sh:38 (medium, read L5): says mpv name
+    resolved at fetch time; it is pinned; fix: delete the clause.
+  - scripts/verify_platform_utils.py:6,34,57-59 (medium, read L5):
+    docstring says it runs post-PyInstaller (it does not); line cites
+    rot; fix: say it runs before PyInstaller; name scripts not lines.
+  - .github/workflows/ci.yml:152,3 (medium, code B4 L + read L5): says
+    CI never executes the AppImage (build-linux.sh:158 does); header
+    says every job delegates to scripts; fix: correct both.
+  - pyinstaller.spec:39,28,136,5; fetch-binaries.sh:2,26,66,144,252;
+    ci.yml:315, sign-release.py:41; lock-requirements.sh:22 vs ci.yml
+    python-version (low, read L5): hand-kept binary, release-file and
+    Python-version lists with one-way pointers; header omits qjs and
+    mpv; says workflow downloads; date on digests stale; history
+    paragraph; update-ytdlp-pin edits lines by pattern; fix: add
+    reciprocal comments, fix wording, drop history.
+  - scripts/apt-install.sh:17, check-version-drift.sh:31,62,
+    verify_permissions.py:46-52,72-90 (low, read L5): says Both call
+    sites (three); check() args misdescribed; hard-coded cookies.txt and
+    config.json against a comment saying no registration is needed; fix:
+    fix the wording; state or derive the names.
+  - scripts/wplay.ps1:1,19 (medium, read L5): no header; purpose, setup
+    and the kill of running copies unstated; duplicate yt-dlp and mpv
+    branches; fix: add a header.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Comments in the build scripts say things that are no longer true and lists that must match do not point at each other.
+  Kind: doc-fix.
+  Source: review-2026-11-23.
+  Lanes: build, ci, packaging.
+
+- 📋 [SNAT-0121] **Replace hand-kept numbers and lists with names: tab indices, toggle list, treeview columns, wrap width, misleading constant and default names.**
+  Review type: Debt.
+  - snatch/app.py:465-468,472,478,341-359 + tabs/search.py:610,621
+    (medium, read L2): tab positions typed as numbers; last_tab also a
+    number; fix: keep each tab frame and select by frame.
+  - snatch/app.py:363 (medium, read L2): hand-kept toggle name list must
+    match download.py:324-342; stale watcher after theme switch; fix:
+    record each ToggleSwitch when created and clean up from that record.
+  - snatch/downloader.py:819-820,870,1396-1397 + tabs/history.py:147,163
+    (low, read L1 + L2): tree columns read by position; '[x]'/'[ ]'
+    repeated five times; fix: read by column name or name the positions
+    once.
+  - snatch/app.py:48,54,281 (medium, read L2): DISCLAIMER_WRAP_PX worked
+    out by hand from minsize and padding; fix: derive from named
+    constants.
+  - snatch/tabs/search.py:25 (low, read L2): LONG_MIN_SEC means the
+    longest Medium video (20:00 is Medium); fix: rename.
+  - snatch/widgets.py:138 (low, read L2): ToggleSwitch default labels
+    belong to one switch; fix: make labels required.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Tab positions and column numbers are typed by hand in many places, so adding one can quietly break others.
+  Kind: refactor.
+  Source: review-2026-11-23.
+  Lanes: gui, tabs.
+
+- 📋 [SNAT-0122] **Remove duplicated helpers: URL check, nothing-selected guard, queue-row builder, playlist test, Escape binding, JSON loaders, version parsing, path expressions.**
+  Review type: Debt.
+  - snatch/downloader.py:377,918-923,1214-1219 (low, read L1):
+    empty/invalid URL check written three times with different wording;
+    message says HTTP/HTTPS though ytsearch: passes; fix: one
+    main-thread helper.
+  - snatch/tabs/search.py:605-629 (low, read L2): nothing-selected guard
+    three times; fix: have the lookup show the message.
+  - snatch/downloader.py:104,1221,1415 (medium, read L1): three
+    queue-row builders; one hard-codes [:60] instead of
+    QUEUE_TITLE_CHARS; fix: one helper using the constant.
+  - snatch/downloader.py:526-527,553,598 (low, read L1): is-playlist
+    test written three times; fix: one predicate.
+  - snatch/player.py:215 + snatch/app.py:184 (medium, read L3): two
+    hand-kept Escape bindings; app.py has no pointer; fix: one method
+    called from both.
+  - snatch/app.py:223-236, tabs/history.py:68-72,
+    downloader.py:1228-1236 (medium, read L2): three JSON readers that
+    log differently; fix: one shared reader in utils; keep method names
+    (tests call _load_config).
+  - snatch/version.py:71-72, self_update.py:85,151,154 (+
+    platform_utils.updated_ytdlp_path vs version.py:476-477 filename,
+    unchecked) (medium, read L4): version-to-tuple parsing written four
+    times; with_notes repeats the regex; fix: one shared tag/version
+    parser (SNAT-0038 names newer_app_version, keep it).
+  - snatch/platform_utils.py:178,269,296,291,313,378 (low, read L3
+    (tool)): dirname chain and .exe suffix repeated; fix: two small
+    helpers.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** The same small logic is written several times and has already drifted apart in places.
+  Kind: refactor.
+  Source: review-2026-11-23.
+  Lanes: download-engine, gui, update, platform.
+
+- 📋 [SNAT-0123] **Rename misleading names: script_dir, check_nodejs, _is_valid_url, the two _expected_digest functions, yt-dlp version names, and merge the two probe timeouts.**
+  Review type: Debt.
+  - snatch/app.py:72, downloader.py:336, app.py:86, tabs/download.py:378
+    (medium, read L1 Q3 + L2 Q3): script_dir holds the user-data folder;
+    cookies.txt path built in three places (pinned by
+    test_package_install.py:303, SNAT-0001 plan); fix: rename to
+    data_dir; build the cookies path once.
+  - snatch/downloader.py:342 (low, read L1): check_nodejs checks any JS
+    runtime (caller app.py:177); fix: rename.
+  - snatch/downloader.py:244 (low, read L1): _is_valid_url also passes
+    ytsearch: strings; fix: rename or add a URL-only check.
+  - snatch/self_update.py:206 vs snatch/version.py:114 (low, read L4):
+    two different _expected_digest functions; fix: rename
+    (test_update_promotion.py:84-111 calls version's).
+  - snatch/version.py:233 (low, read L4): check_version,
+    current_version, latest_version, update_btn mean yt-dlp in a module
+    that also checks Snatch; fix: put ytdlp in the names; host sets them
+    in app.py.
+  - snatch/version.py:24,44,244,453 (medium, read L4):
+    VERSION_PROBE_TIMEOUT_SEC 10 and YTDLP_PROBE_TIMEOUT 30 time the
+    same --version command; fix: merge, or comment why a fresh download
+    needs longer.
+  - snatch/self_update.py:244 (low, read L4): Snatch's 150 MB download
+    reuses YTDLP_CHUNK_BYTES and UPDATE_CHECK_TIMEOUT_SEC (pinned by
+    SNAT-0038 spec); fix: give self_update its own constants.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Several names say something other than what the code does, which invites mistakes.
+  Kind: refactor.
+  Source: review-2026-11-23.
+  Lanes: download-engine, update.
+
+- 📋 [SNAT-0124] **Share the build self-test block, curl policy and changelog check across scripts; rename the ci.yml import step; split local-ci.sh.**
+  Review type: Debt.
+  - scripts/build-linux.sh:152-163, build-macos.sh:35-46,
+    build-windows.sh:29-40 (medium, read L5): self-test block copied
+    three times; comments drifted; fix: one shared script taking binary
+    and label.
+  - scripts/build-linux.sh:47, fetch-binaries.sh:182-184,
+    update-ytdlp-pin.sh:55-56 (low, read L5): HTTPS-only curl policy
+    three times; retry-delay differs; fix: comment each with STANDARDS
+    5.2 and the others, or share one function (ADR-0001 names
+    digest_for).
+  - scripts/check-version-drift.sh:62 and
+    .github/workflows/ci.yml:292-296 (low, read L5): changelog section
+    found two different ways; fix: comment at each naming the other, or
+    share.
+  - .github/workflows/ci.yml:172 (low, read L5): step imports 9 modules
+    but is named Import every module; selftest MODULES lists more; fix:
+    rename.
+  - scripts/local-ci.sh:18-162 (medium, read L5 Q2): one if-act branch
+    spans 80 lines and three nesting levels; fix: move version check,
+    socket setup and prepare_runner_image to top-level functions.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** The same build checks are copied across several scripts and have started to differ.
+  Kind: refactor.
+  Source: review-2026-11-23.
+  Lanes: build, ci.
+
+- 📋 [SNAT-0125] **Split _fetch_formats_thread (thumbnail fetch, format-row building) and the other long functions.**
+  Review type: Debt.
+  - snatch/downloader.py:456-697 (medium, read L1 Q2): does seven jobs;
+    data replaced in two places; test_parser_shapes.py:66-81 and the
+    thread-discipline walker read its source text; fix: extract
+    thumbnail fetch and row building, move the source-text asserts with
+    them (see the parser_shapes item).
+  - snatch/app.py:79-166 (medium, read L2 Q2): saved settings read at
+    scattered points; browser_var set twice; STANDARDS:53 says all init
+    is in __init__; fix: gather reads into one block beside
+    _save_config's list (unsure it satisfies STANDARDS).
+  - snatch/player.py:107-129,177-180,350-354 (low, read L3 Q2): 12-line
+    history comment inside _play_in_mpv and socket teardown written
+    twice; fix: one pair of create and teardown helpers.
+  Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** A very long function that does seven jobs is hard to change safely.
+  Kind: refactor.
+  Source: review-2026-11-23.
+  Lanes: download-engine, gui, player.
+
+- 📋 [SNAT-0126] **Dead code and style leftovers: unused imports and variable, E302, unreferenced icons, default-bound lambdas per STANDARDS 4.1 rule 5.**
+  Review type: Debt.
+  Not placed as findings: cookie_fallback_used and is_playlist were not
+    reported dead by any review (see the excluded file note).
+  - snatch/__init__.py:6 (low, read L2 (tool: unused import)): DND_TEXT
+    and TkinterDnD imported only to test presence; fix: keep as a
+    labelled probe or use importlib.
+  - snatch/__main__.py:31 (low, read L2 (tool)): app = SnatchApp(root)
+    is unused; fix: drop the name.
+  - snatch/utils.py:116 (low, read L1 (tool)): E302 missing blank lines;
+    fix: fix.
+  - pyinstaller.spec icon_48.png, icon_64.png (low, code B4 INFO):
+    bundled but nothing under snatch/ references them; fix: remove or
+    document.
+  - snatch/downloader.py:567-569,609,612,1030,1065,1067,1072;
+    tabs/search.py:443,449,463,475; tabs/media_info.py:131;
+    update_dialog.py:123,128,133,135 (low, code B1 L + code B2 L): bare
+    lambdas breach STANDARDS 4.1 rule 5 (no current bug); fix:
+    default-bind each value read.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  - snatch/app.py:97,125, downloader.py:458/483/539/1338/1360
+    (low, readability pre-pass vulture; grep 2026-11-23 found no read):
+    cookie_fallback_used and is_playlist are written, never read; fix:
+    remove both, or read them where intended.
+  **Layman:** Small leftovers: unused code, a formatting slip, and callbacks that do not follow the project's own rule.
+  Kind: refactor.
+  Source: review-2026-11-23.
+  Lanes: gui, download-engine, packaging.
+
+- 📋 [SNAT-0127] **Measure before fixing (download engine): progress-line rate, indeterminate bar step, thumbnail ordering, playlist memory, queue redraw, info-json reuse.**
+  Review type: Codebase.
+  Each entry carries its measure-with line; none is fixed until
+    measured.
+  - snatch/downloader.py:970 (medium, perf P1 (PQ2)): --newline prints
+    every progress line, each decoded and regex-searched on a worker
+    holding the GIL; fix: --progress-delta 0.15 if the system yt-dlp has
+    it; measure with: pipe argv through pv -l and py-spy top with 1 and
+    3 jobs; fix: measure first.
+  - snatch/downloader.py:393,1109 (medium, perf P1):
+    progress_bar.start(15) redraws about 67 times a second for the whole
+    fetch and merge; fix: a named constant near 50 ms; measure with:
+    pidstat -u 1 -p PID, 15 vs 50 alternately; fix: measure first.
+  - snatch/downloader.py:575 (medium, perf P1 (P4)): thumbnail GET runs
+    before the format list is scheduled; fix: schedule UI first or fetch
+    on its own thread; measure with: count round trips before
+    _update_format_list; fix: measure first.
+  - snatch/downloader.py:1339 (medium, perf P1 (P6)): playlist_entries
+    keeps whole entry dicts, stdout string kept beside parsed data; fix:
+    4-field dict, del result; measure with: tracemalloc or memray, ps -o
+    rss over repeated fetches; fix: measure first.
+  - snatch/downloader.py:968 (low, perf P1): download re-runs a full
+    extraction; fix: --load-info-json (large; cookies may differ);
+    measure with: time -v with and without; fix: measure first.
+  - snatch/downloader.py:1120,1121,1125,1222 (low, perf P1): redraw does
+    Tcl calls and two queue scans per 150 ms; each single add rebuilds
+    the tree; fix: skip unchanged rows, insert one row; measure with:
+    py-spy on a 1000-row queue, perf_counter around the add; fix:
+    measure first.
+  - snatch/downloader.py (download_queue) (low, perf P1 open): Done rows
+    stay for the whole session, unbounded; fix: measure with: rss after
+    a long session.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Possible speed and memory costs in downloading; each must be timed first so only real ones get fixed.
+  Kind: perf.
+  Source: review-2026-11-23.
+  Lanes: download-engine.
+
+- 📋 [SNAT-0128] **Measure before fixing (UI): ffprobe at launch and theme switch, bind_all leak, Donate menu, _layout twice, theme rebuild cost.**
+  Review type: Codebase.
+  Each entry carries its measure-with line; none is fixed until
+    measured.
+  - snatch/tabs/media_info.py:76 (medium, perf P2 (P1) + read L2 lead):
+    ffprobe runs at every launch and theme switch for a tab usually
+    hidden; fix: reuse last output on a switch, probe on first tab
+    select; measure with: strace -f -e trace=execve, exec-to-window
+    timing as SNAT-0026; fix: measure first.
+  - snatch/widgets.py:105 (low, perf P2 (P6)): each theme switch leaves
+    three Tcl bind_all commands and keeps dead wrappers; fix: bind once;
+    measure with: len(info commands) and RSS over 50 _change_theme();
+    fix: measure first.
+  - snatch/app.py:371 (low, perf P2 (P6)): each Donate click builds a
+    Menu nothing destroys; fix: build once; measure with:
+    len(donate_btn.winfo_children()) after N clicks; fix: measure first.
+  - snatch/widgets.py:100 (low, perf P2 (P3)): _layout runs twice per
+    resize step and repeats packing; fix: return early when unchanged;
+    measure with: count _layout calls in a scripted resize; fix: measure
+    first.
+  - snatch/app.py:419 (low, perf P2 (P5)): theme switch rebuilds every
+    widget and refills history twice; fix: only if measured slow,
+    restyle in place; measure with: perf_counter around _change_theme,
+    py-spy record; fix: measure first.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/review-readability-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Possible small costs in the window code; each must be measured first.
+  Kind: perf.
+  Source: review-2026-11-23.
+  Lanes: gui, tabs.
+
+- 📋 [SNAT-0129] **Measure before fixing (player and update): poll cost, stop wait, skipped-version fetch, per-launch API calls, cleanup_stale on the GUI thread.**
+  Review type: Codebase.
+  Each entry carries its measure-with line; none is fixed until
+    measured.
+  - snatch/player.py:421,445 (medium, perf P3 (P3) + P1 L): every poll
+    starts a thread and two socket connects and sets Tk vars unchanged;
+    keeps polling while hidden; fix: one connection, skip unchanged
+    sets, slower when hidden, or observe_property; measure with: pidstat
+    -t -p PID 1 over 10 min, py-spy record --idle; fix: measure first.
+  - snatch/player.py:331 (medium, perf P3 (P4)): _stop_player blocks the
+    GUI thread up to 3 s then 3 s more; fix: wait on a daemon thread,
+    keep synchronous in _shutdown_state; measure with: time.monotonic
+    around it under SNATCH_LOG=1; fix: measure first.
+  - snatch/version.py:192 (medium, perf P3 (P7)): with_notes fetches the
+    30-release list before the skipped-version check on every launch;
+    fix: check dismissed_app_version first; measure with: count requests
+    per launch in _open_https; fix: measure first.
+  - snatch/version.py:270 (medium, perf P3 (P7)): two or three
+    unauthenticated GitHub API calls per launch, nothing remembered;
+    fix: ETag/If-None-Match or stored last-check time; measure with:
+    same request count; fix: measure first.
+  - snatch/update_installer.py:207, snatch/app.py:119 (medium, perf P3
+    (P4) + P2 info): cleanup_stale lists the AppImage's folder (maybe
+    ~/Downloads) on the GUI thread before the window shows; fix: daemon
+    thread after startup; measure with: perf_counter in a 10,000-file
+    folder, strace -c; fix: measure first.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md
+    (gitignored).
+  **Layman:** Possible idle-CPU and start-up costs in the player and update checks; each must be measured first.
+  Kind: perf.
+  Source: review-2026-11-23.
+  Lanes: player, update.
+
+- 📋 [SNAT-0130] **Run the checks nobody could run: xdg-open --, Windows console flash, Windows temp-file exec, ARM AppImage name, old-client manifest format, and the not-run delivery list.**
+  Review type: Codebase.
+  Unverified: none of these has been observed to fail; decide which are
+    worth a run.
+  - snatch/platform_utils.py:413,415 (medium, code B3 open question 1):
+    does xdg-open (older xdg-utils) or macOS open accept --; if not
+    every open_path fails silently; fix: test on an older xdg-utils.
+  - snatch/downloader.py:417,1000 (medium, code B1 M (unverified)): no
+    CREATE_NO_WINDOW; Windows may flash a console per probe and
+    download; fix: test on the Windows box; add
+    creationflags=CREATE_NO_WINDOW if so.
+  - snatch/version.py:493,519 (low, code B3 open question 2): Windows
+    probe runs a temp file with no .exe extension; fix: verify
+    CreateProcess runs it.
+  - snatch/update_installer.py:109 (low, code B3 open question 4):
+    platform.machine() aarch64 vs the AppImage name on ARM; fix: check
+    the build's name.
+  - docs/specs/SNAT-0038 dim 17 (low, code B3 open question 3): an old
+    client rejects a snatch-update 2 manifest as unverifiable; spec
+    silent on fallback to the release page; fix: decide and record.
+  - verify-delivery not run list (low, verify delivery): self-update
+    install and relaunch, real drag-and-drop, fullscreen, subtitles,
+    Firefox and player cookies, playlists, Windows/macOS/AppImage
+    builds, zypper steps, QuickJS runtime, SNAT-0028 INV-14/15; fix:
+    schedule each as a run.
+  Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
+    docs/reviews/local/verify-delivery-2026-11-23/report.md
+    (gitignored).
+  **Layman:** Several things were never tried on the real system, so we do not know if they work.
+  Kind: audit-fix.
+  Source: review-2026-11-23.
+  Lanes: platform, release, tests.
