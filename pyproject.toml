@@ -51,4 +51,11 @@ ignore_missing_imports = true
 # GUI is out of scope -- that is a large, flaky category and the value is in
 # the logic underneath it.
 testpaths = ["tests"]
-addopts = "-q"
+# The four -p no: switches stop pytest auto-loading xvfb, pytest-qt, anyio and
+# asyncio, which Snatch's tests never use (SNAT-0113). A name for a plugin that
+# is not installed is ignored by pytest, so CI and contributors without them
+# are unaffected. pytest-randomly stays on.
+addopts = "-q -p no:xvfb -p no:pytestqt -p no:anyio -p no:asyncio"
+markers = [
+    "real_data_dir: the test exercises the real app_data_dir() and opts out of its isolation",
+]

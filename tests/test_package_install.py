@@ -21,6 +21,8 @@ from snatch.app import SnatchApp
 from snatch.downloader import DownloaderMixin
 from snatch.version import VersionMixin
 
+pytestmark = pytest.mark.real_data_dir
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GIT_TIMEOUT_SEC = 10
 
