@@ -180,7 +180,10 @@ def app_data_dir():
 
 
 def _xdg_data_dir():
-    base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    # The XDG spec says a relative value is invalid and must be ignored.
+    base = os.environ.get("XDG_DATA_HOME", "")
+    if not os.path.isabs(base):
+        base = os.path.expanduser("~/.local/share")
     return _ensure_dir(os.path.join(base, "snatch"))
 
 

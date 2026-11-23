@@ -99,6 +99,9 @@ class MediaInfoTabMixin:
         if not filepath:
             messagebox.showwarning("Warning", "Please select a media file")
             return
+        # Absolute and link-free (STANDARDS.md 5.5): a relative name such as
+        # "a:b.mkv" would otherwise reach ffprobe as a protocol prefix.
+        filepath = os.path.realpath(filepath)
         if not os.path.isfile(filepath):
             messagebox.showerror("Error", f"File not found:\n{filepath}")
             return

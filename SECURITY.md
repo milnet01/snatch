@@ -81,14 +81,12 @@ cheap defences are taken anyway: user data files are written owner-only, the
 player's control socket lives in a directory of its own, and symlinks are
 resolved before a path is opened.
 
-**On Windows those defences are weaker, and two are absent.** POSIX mode bits
-are not the access-control mechanism there, so neither the 0o600 write nor the
-startup pass that repairs an already-loose file does anything
-(`STANDARDS.md` § 5.3 and § 14). And the player is not covered by the socket
-defence either: Snatch never connects to mpv's IPC on Windows, but it still
-launches mpv with `--input-ipc-server`, which there is a named pipe rather
-than a file. That endpoint exists and this project has not assessed who can
-reach it — say so if you know.
+**On Windows the file defences are weaker.** POSIX mode bits are not the
+access-control mechanism there, so neither the 0o600 write nor the startup
+pass that repairs an already-loose file does anything (`STANDARDS.md` § 5.3
+and § 14). The player needs no socket defence there: Snatch has no client for
+mpv's IPC on Windows, so it launches mpv without `--input-ipc-server` and no
+endpoint exists.
 
 A finding that requires a hostile local user on a shared machine is graded
 below one that does not; it is not dismissed.

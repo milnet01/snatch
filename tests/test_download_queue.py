@@ -174,7 +174,7 @@ def test_output_template(host, tmp_path):
     start_queue(host, URLS[1])
     job = host.started[0]
     job.host = host
-    assert _output_template(job) == str(tmp_path / "%(title)s.%(ext)s")
+    assert _output_template(job) == "%(title)s.%(ext)s"
 
 
 def test_a_speed_limit_keeps_the_plain_template(tmp_path, monkeypatch):
@@ -183,7 +183,7 @@ def test_a_speed_limit_keeps_the_plain_template(tmp_path, monkeypatch):
     start_queue(host, URLS[0])
     job = host.started[0]
     job.host = host
-    assert _output_template(job) == str(tmp_path / "%(title)s.%(ext)s")
+    assert _output_template(job) == "%(title)s.%(ext)s"
 
 
 # INV-5
@@ -331,7 +331,9 @@ def test_single_download_command(host, tmp_path):
     host.url_var.set(URLS[0])
     host._start_download("best")
     cmd = host._download_cmd(host.started[0])
-    assert cmd[cmd.index("-o") + 1] == str(tmp_path / "%(title)s.%(ext)s")
+    # The folder travels in -P, the template alone in -o (SNAT-0103).
+    assert cmd[cmd.index("-P") + 1] == "home:" + str(tmp_path)
+    assert cmd[cmd.index("-o") + 1] == "%(title)s.%(ext)s"
 
 
 def test_second_single_download_is_busy(host):

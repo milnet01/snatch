@@ -315,7 +315,8 @@ world-writable `/tmp` without any check, and its ownership test ignored the
 directory's mode.
 
 On Windows, mpv treats the path as a named-pipe name and creates no file.
-Snatch has no named-pipe client, so `_ipc_supported()` returns False there.
+Snatch has no named-pipe client, so `_ipc_supported()` returns False there,
+and `_play_in_mpv` then passes no `--input-ipc-server` and makes no directory.
 Play/pause, volume and seek are disabled with a visible reason. Stop and
 fullscreen do not use IPC and stay live.
 

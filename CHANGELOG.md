@@ -49,6 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   old one, so a crash or power cut can no longer leave an empty settings or
   history file. The diagnostic log is created private from the start, and
   leftovers from an interrupted yt-dlp update are cleaned up.
+- **Odd folder names and paths can no longer change what a command does** (SNAT-0103)
+  A `%` in the save folder's name is now kept as part of the name. Media Info
+  resolves a file's full path before reading it. A relative `XDG_DATA_HOME`
+  is ignored, as the XDG rules say. Cookie-store messages from yt-dlp no
+  longer show in the status bar. On Windows the player no longer opens a
+  control channel Snatch never uses.
 
 ## [1.5.0] - 2026-11-16
 

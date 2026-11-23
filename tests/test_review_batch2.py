@@ -362,3 +362,90 @@ def test_the_write_probe_does_not_follow_a_planted_link(tmp_path):
     os.symlink(outside, folder / ".snatch-write-probe")
     assert platform_utils._is_writable_dir(str(folder))
     assert not outside.exists()
+
+
+# -- SNAT-0103: paths and options cannot change what a command does --------
+
+import subprocess  # noqa: E402
+
+from snatch import downloader, player  # noqa: E402
+from snatch.tabs import media_info  # noqa: E402
+from test_download_queue import FakeProc, Host, URLS  # noqa: E402
+import test_mpv_socket  # noqa: E402
+
+
+@pytest.fixture
+def dhost(tmp_path, monkeypatch):
+    monkeypatch.setattr(downloader, "messagebox", MagicMock())
+    return Host(tmp_path)
+
+
+def test_a_percent_in_the_save_folder_is_not_template_syntax(dhost, tmp_path):
+    folder = tmp_path / "100%(id)s music"
+    folder.mkdir()
+    dhost.save_path_var.set(str(folder))
+    dhost.url_var.set(URLS[0])
+    dhost._start_download("best")
+    cmd = dhost._download_cmd(dhost.started[0])
+    assert cmd[cmd.index("-o") + 1] == downloader.OUTPUT_TEMPLATE
+    assert cmd[cmd.index("-P") + 1] == "home:" + str(folder)
+
+
+def test_cookie_store_lines_never_reach_the_status_bar(dhost, monkeypatch):
+    dhost.url_var.set(URLS[0])
+    dhost._start_download("best")
+    job = dhost.started[0]
+    shown = []
+    dhost._job_status = lambda job, text: shown.append(text)
+    lines = ['[Cookies] Extracting cookies from: "/home/u/.mozilla/p/x.sqlite"',
+             "[download] Destination: video.mp4"]
+    monkeypatch.setattr(subprocess, "Popen",
+                        lambda *a, **k: FakeProc(lines))
+    dhost._download_thread(job)
+    dhost.root.pump()
+    assert shown and not any("Cookies" in text for text in shown)
+
+
+def test_media_info_resolves_the_path_before_ffprobe(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "a:b.mkv").write_bytes(b"x")
+    started = []
+
+    class _Thread:
+        def __init__(self, target=None, args=()):
+            started.append(args)
+            self.daemon = False
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(media_info.threading, "Thread", _Thread)
+    h = SimpleNamespace(media_file_var=FakeVar("a:b.mkv"),
+                        _set_media_info_text=lambda text: None,
+                        _analyze_media_thread=None)
+    media_info.MediaInfoTabMixin.analyze_media_file(h)
+    assert started == [(str(tmp_path / "a:b.mkv"),)]
+
+
+def test_a_relative_xdg_data_home_is_ignored(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", "relative/share")
+    got = platform_utils._xdg_data_dir()
+    assert got == str(tmp_path / "home" / ".local" / "share" / "snatch")
+    assert not (tmp_path / "relative").exists()
+
+
+def test_windows_mpv_gets_no_ipc_endpoint(monkeypatch):
+    monkeypatch.setattr(player.subprocess, "Popen", test_mpv_socket._FakePopen)
+    monkeypatch.setattr(player, "find_mpv", lambda: "mpv.exe")
+    monkeypatch.setattr(player, "find_ytdlp", lambda: None)
+    monkeypatch.setattr(player, "is_windows", lambda: True)
+    h = test_mpv_socket._Host()
+    h._play_in_mpv("https://example.com/v.mp4")
+    try:
+        cmd = test_mpv_socket._FakePopen.last_cmd
+        assert not any(a.startswith("--input-ipc-server") for a in cmd)
+        assert h._mpv_socket_dir is None
+    finally:
+        h._stop_player()

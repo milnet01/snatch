@@ -4349,7 +4349,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: build, release.
 
-- 📋 [SNAT-0102] **Atomic writes: fsync before replace, close the fd on fchmod failure, create private files without a permission window.**
+- ✅ [SNAT-0102] **Atomic writes: fsync before replace, close the fd on fchmod failure, create private files without a permission window.**
   Review type: Codebase.
   - snatch/utils.py:53-55 (medium, code B1 M): no fsync before
     os.replace; a crash can leave an empty history.json or config.json
@@ -4374,6 +4374,12 @@ Work order, by batch (each batch ends with the full local gate green):
     second copy; fix: tempfile.mkstemp(dir=path) then unlink.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 07a940a: fsync before replace (atomic writes and
+  yt-dlp promotion), fd closed on fchmod failure, O_NOFOLLOW+fchmod in
+  the permission pass, log created 0o600, stale .yt-dlp-new-* swept,
+  mkstemp write probe; verified by six tests in
+  tests/test_review_batch2.py red on the old code. The O_NOFOLLOW race
+  has a regression test only; the race itself cannot be provoked.
   **Layman:** Settings and log files could be left empty after a crash, or briefly readable by others when created.
   Kind: security.
   Source: review-2026-11-23.

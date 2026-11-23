@@ -116,24 +116,28 @@ class PlayerMixin:
         # world-writable /tmp, on a branch the ownership check never reached.
         # The check also tested st_uid but not mode, so a self-owned 0777
         # runtime dir passed. mkdtemp makes both questions moot (SNAT-0052).
-        if is_windows():
-            runtime_dir = tempfile.gettempdir()
-        else:
+        #
+        # Where Snatch has no IPC client (Windows, where the path would name
+        # a pipe), no server is asked for: an endpoint nothing here uses is
+        # one more thing another process could reach.
+        ipc_args = []
+        if self._ipc_supported():
             runtime_dir = os.path.realpath(
                 os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
             if (not os.path.isdir(runtime_dir)
                     or os.stat(runtime_dir).st_uid != os.getuid()):
                 runtime_dir = tempfile.gettempdir()
-        self._mpv_socket_dir = tempfile.mkdtemp(prefix="snatch-mpv-",
-                                                dir=runtime_dir)
-        self.mpv_socket_path = os.path.join(self._mpv_socket_dir, "ipc")
+            self._mpv_socket_dir = tempfile.mkdtemp(prefix="snatch-mpv-",
+                                                    dir=runtime_dir)
+            self.mpv_socket_path = os.path.join(self._mpv_socket_dir, "ipc")
+            ipc_args = [f"--input-ipc-server={self.mpv_socket_path}"]
 
         wid = str(self.player_frame.winfo_id())
 
         cmd = [
             mpv_bin,
             f"--wid={wid}",
-            f"--input-ipc-server={self.mpv_socket_path}",
+            *ipc_args,
             "--keep-open=yes",
             "--force-window=yes",
             "--no-terminal",
@@ -175,7 +179,8 @@ class PlayerMixin:
                 env=_embedding_env())
         except FileNotFoundError:
             # mpv never started, so nothing will use the socket directory.
-            shutil.rmtree(self._mpv_socket_dir, ignore_errors=True)
+            if self._mpv_socket_dir:
+                shutil.rmtree(self._mpv_socket_dir, ignore_errors=True)
             self._mpv_socket_dir = None
             self.mpv_socket_path = ""
             self.player_status_label.config(text=_no_player_message())

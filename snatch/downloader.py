@@ -36,6 +36,9 @@ OUTPUT_TEMPLATE = "%(title)s.%(ext)s"
 # Two videos with one title would write one file. yt-dlp's lock does not stop
 # that: sanitize_open falls back to a plain open, and never locks on Windows.
 PARALLEL_OUTPUT_TEMPLATE = "%(title)s [%(id)s].%(ext)s"
+# yt-dlp output lines never shown in the status bar. [Cookies] lines can name
+# the browser's cookie-store path (STANDARDS.md 5.2).
+STATUS_HIDDEN_PREFIXES = ("[debug]", "[Cookies]")
 QUEUE_FINISHED_STATES = ("Done", "Failed", "Cancelled")
 QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
@@ -1011,9 +1014,14 @@ class DownloaderMixin:
         cmd = self._get_base_cmd()
         cmd.extend(self._get_cookie_args(options["cookie_state"]))
 
+        # The folder goes through -P, not into -o: yt-dlp reads % in -o as
+        # template syntax, so a folder named with one would change where the
+        # file lands. "home:" names the path type, so a colon in the folder
+        # is never read as one.
         cmd.extend([
             "-f", job.format_spec,
-            "-o", os.path.join(job.save_path, template),
+            "-P", "home:" + job.save_path,
+            "-o", template,
             "--newline",
             "--progress"
         ])
@@ -1091,7 +1099,7 @@ class DownloaderMixin:
                         pending_status = None
                         continue
 
-                    if line and not line.startswith('[debug]'):
+                    if line and not line.startswith(STATUS_HIDDEN_PREFIXES):
                         pending_status = line[:80]
 
                     # Flush pending updates at most every 150ms
