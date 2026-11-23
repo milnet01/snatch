@@ -40,7 +40,7 @@ AppImage: `scripts/check-appimage-newer-distro.sh dist/Snatch-x86_64.AppImage`.
 ```bash
 scripts/local-ci.sh          # lint, then execute ci.yml's Linux jobs via act
 scripts/local-ci.sh --lint   # lint only; enough for a documentation-only change
-scripts/local-ci.sh --no-act # lint, then build natively instead of in a container
+scripts/local-ci.sh --no-act # lint, pytest, then build natively; a partial check (no pip-audit, ruff, zizmor), not a push gate
 ```
 
 `local-ci.sh` does not describe the pipeline — it **runs** `ci.yml` through

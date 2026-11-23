@@ -129,7 +129,12 @@ if [ "$MODE" = "full" ]; then
         prepare_runner_image() {
             local ctr base_id tag
             ctr="$(command -v podman || command -v docker)" || return 1
-            "$ctr" pull -q "$RUNNER_BASE" >/dev/null || return 1
+            if ! "$ctr" pull -q "$RUNNER_BASE" >/dev/null; then
+                # Offline, or the registry is down: a cached base still
+                # runs the workflow, so say so and use it rather than block.
+                "$ctr" image inspect "$RUNNER_BASE" >/dev/null 2>&1 || return 1
+                echo "   WARNING: could not pull $RUNNER_BASE; using the cached copy, which may be out of date"
+            fi
             base_id="$("$ctr" image inspect --format '{{.Id}}' "$RUNNER_BASE")" || return 1
             base_id="${base_id#sha256:}"
             tag="localhost/snatch-act-runner:22.04-${base_id:0:12}"
@@ -143,6 +148,22 @@ if [ "$MODE" = "full" ]; then
             RUNNER_IMAGE="$tag"
             echo "   runner image: $RUNNER_IMAGE"
         }
+        # Without --quiet act prints each step's output, so a failing pytest
+        # test is named. The output goes to a log and its tail is printed on
+        # failure, so a green run stays short and a red one says why.
+        ACT_LOG="build/local-ci-act.log"
+        # shellcheck disable=SC2329  # called through step, below
+        run_act() {
+            mkdir -p build
+            if ! act push --workflows "$WORKFLOW" --job build-linux \
+                    -P "ubuntu-22.04=$RUNNER_IMAGE" --pull=false \
+                    --container-architecture linux/amd64 >"$ACT_LOG" 2>&1; then
+                echo "   last lines of $ACT_LOG:" >&2
+                tail -n 80 "$ACT_LOG" >&2
+                return 1
+            fi
+            echo "   full act output: $ACT_LOG"
+        }
         step "runner image (CI's, with a relative /var/run link)" prepare_runner_image
         if [ -n "$RUNNER_IMAGE" ]; then
             # ONE call. build-linux `needs: static-checks`, so act runs
@@ -152,9 +173,7 @@ if [ "$MODE" = "full" ]; then
             # under the build-linux label (SNAT-0078). act prefixes every
             # line with its job, so a failure still names the right one.
             step "act: static-checks, then build-linux (the real workflow, in containers)" \
-                act push --workflows "$WORKFLOW" --job build-linux \
-                    -P "ubuntu-22.04=$RUNNER_IMAGE" --pull=false \
-                    --container-architecture linux/amd64 --quiet
+                run_act
         else
             red "   no runner image, so neither act job ran"
         fi
@@ -164,6 +183,10 @@ if [ "$MODE" = "full" ]; then
         FAILED=1
     fi
 else
+    # ci.yml's static-checks job also runs the tests; act does that above,
+    # so the native path runs them itself.
+    step "pytest (the suite static-checks runs)" \
+        env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -q tests
     step "native Linux build (scripts/build-linux.sh — same script CI runs)" \
         scripts/build-linux.sh
 fi
@@ -171,18 +194,35 @@ fi
 # ── Report ────────────────────────────────────────────────────────────
 printf '\n'
 bold "── Coverage of this run"
-cat <<'REPORT'
+if [ "$MODE" = "full" ]; then
+    cat <<'REPORT'
    RAN HERE : static-checks, build-linux  (executed from ci.yml itself)
+REPORT
+else
+    cat <<'REPORT'
+   RAN HERE : the lint steps above, pytest, and scripts/build-linux.sh
+              natively. This is NOT the workflow: no container, no job.
+   NOT RUN  : static-checks as CI runs it -- pip-audit, ruff and zizmor
+              did not run here. Run without --no-act for the real job.
+REPORT
+fi
+cat <<'REPORT'
    NOT RUN  : build-windows, build-macos
               act runs Linux containers only, and this machine is Linux.
               Nothing local can execute those two jobs. They are verified by
-              pushing and reading the CI result — a green local run is NOT
+              pushing and reading the CI result -- a green local run is NOT
               evidence about them.
    NOT RUN  : release  (fires on a v* tag only)
+REPORT
+if [ "$MODE" = "full" ]; then
+    cat <<'REPORT'
    NOT RUN  : build-linux's current-distro check (SNAT-0089), under act
               act's job container has no podman or docker, so the build
               skips it. --no-act runs it, or run it by hand on an AppImage:
               scripts/check-appimage-newer-distro.sh <AppImage>
+REPORT
+fi
+cat <<'REPORT'
 
    CAVEAT   : even build-linux is not an exact mirror. act runs
               catthehacker/ubuntu, not GitHub's runner image, so the two
@@ -195,7 +235,11 @@ REPORT
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
-    green "LOCAL CI PASS — safe to push (Windows/macOS still unverified)"
+    if [ "$MODE" = "full" ]; then
+        green "LOCAL CI PASS — safe to push (Windows/macOS still unverified)"
+    else
+        green "NO-ACT PASS — partial: pip-audit, ruff, zizmor and the real workflow did NOT run; run without --no-act before pushing"
+    fi
 else
     red "LOCAL CI FAIL — do not push"
 fi
