@@ -108,5 +108,11 @@ def test_find_ytdlp_falls_through_to_bundled_then_path(monkeypatch):
     assert pu.find_ytdlp() == "/bundled/yt-dlp"
 
     monkeypatch.setattr(pu, "_find_bundled_binary", lambda name: None)
-    # With neither, it must still return something the caller can try.
-    assert pu.find_ytdlp()
+    monkeypatch.setattr(pu.shutil, "which",
+                        lambda name: f"/usr/local/bin/{name}")
+    assert pu.find_ytdlp() == "/usr/local/bin/yt-dlp"
+
+    # With nothing at all it returns the bare name, so the caller's
+    # FileNotFoundError names the program that is missing.
+    monkeypatch.setattr(pu.shutil, "which", lambda name: None)
+    assert pu.find_ytdlp() == "yt-dlp"

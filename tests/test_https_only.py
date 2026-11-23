@@ -94,3 +94,59 @@ def test_a_redirect_hop_off_https_is_refused(monkeypatch):
     with pytest.raises(ValueError):
         version._open_https("https://example.com/start", 5)
     assert plain_hops == []
+
+
+# ── The scan above only sees urlopen / OPENER.open calls ─────────────
+#
+# A module could fetch with requests, http.client or a bare opener and the
+# first scan would say nothing. This one looks at what is imported and which
+# connection classes are named, so the rule holds for the other spellings too
+# (SNAT-0114). http.client is allowed only for its exception types, which
+# version.py and self_update.py use to name what a failed fetch raises.
+
+_CLIENT_PACKAGES = ("requests", "urllib3", "httpx", "aiohttp")
+_CONNECTION_CLASSES = ("HTTPConnection", "HTTPSConnection")
+
+
+def _network_uses(package=PACKAGE):
+    for path in sorted(package.rglob("*.py")):
+        rel = str(path.relative_to(package.parent))
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+                names += [f"{node.module}.{alias.name}" for alias in node.names]
+            for name in names:
+                if name.split(".")[0] in _CLIENT_PACKAGES \
+                        or name.startswith("urllib.request"):
+                    yield rel, f"import {name.split('.')[0]}"
+                    break
+            if isinstance(node, (ast.Attribute, ast.Name)):
+                tail = node.attr if isinstance(node, ast.Attribute) else node.id
+                if tail in _CONNECTION_CLASSES:
+                    yield rel, f"uses {tail}"
+
+
+def test_only_version_py_names_a_network_client():
+    outside = sorted({(rel, what) for rel, what in _network_uses()
+                      if rel != "snatch/version.py"})
+    assert outside == [], (
+        "fetch through version._open_https instead (STANDARDS.md 5.2):\n  "
+        + "\n  ".join(f"{rel}: {what}" for rel, what in outside))
+
+
+def test_the_network_scan_sees_the_spellings_it_claims_to(tmp_path):
+    """Guards the scan: a matcher that matched nothing would pass the test above."""
+    assert ("snatch/version.py", "import urllib") in set(_network_uses())
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    for source, expected in [("import requests", "import requests"),
+                             ("from urllib.request import urlopen",
+                              "import urllib"),
+                             ("import http.client as h\nh.HTTPSConnection('x')",
+                              "uses HTTPSConnection")]:
+        (pkg / "m.py").write_text(source, encoding="utf-8")
+        assert expected in {what for _, what in _network_uses(pkg)}, source

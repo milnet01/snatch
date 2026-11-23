@@ -18,6 +18,7 @@ the tests run wherever the suite does.
 """
 
 import os
+import shutil
 import stat
 
 import pytest
@@ -166,6 +167,29 @@ def test_stopping_survives_a_directory_that_cannot_be_removed(host):
     host._stop_player()  # must not raise
 
     assert host._mpv_socket_dir is None
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can remove anything")
+def test_stopping_survives_a_directory_that_exists_but_cannot_be_removed(
+        host, tmp_path):
+    """The case above is a missing folder; this one is present and refused."""
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    stuck = locked / "snatch-mpv-stuck"
+    stuck.mkdir()
+    locked.chmod(0o500)  # a child of a read-only folder cannot be removed
+    try:
+        host._play_in_mpv("https://example.com/v.mp4")
+        real = host._mpv_socket_dir
+        host._mpv_socket_dir = str(stuck)
+
+        host._stop_player()  # must not raise
+
+        assert stuck.exists(), "the fixture was not actually unremovable"
+        assert host._mpv_socket_dir is None
+    finally:
+        locked.chmod(0o700)
+        shutil.rmtree(real, ignore_errors=True)
 
 
 def test_the_cookie_path_is_passed_as_a_single_pair(host, tmp_path):
