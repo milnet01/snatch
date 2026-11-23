@@ -52,7 +52,9 @@ _ASSET_LINE_RE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9._-]+)")
 # What a failed fetch raises. ValueError is _open_https refusing a non-HTTPS
 # hop; HTTPException is a body cut short (IncompleteRead), which is not an
 # OSError.
-_NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException)
+# RecursionError: json.loads on JSON nested past Python's recursion limit.
+_NETWORK_ERRORS = (OSError, ValueError, RecursionError,
+                   http.client.HTTPException)
 
 
 class UpdateError(Exception):

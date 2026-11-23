@@ -4,6 +4,7 @@ import os
 import re
 import json
 import hashlib
+import http.client
 import subprocess
 import threading
 import tkinter as tk
@@ -40,6 +41,9 @@ UPDATE_CHECK_TIMEOUT_SEC = 10
 YTDLP_NIGHTLY_REPO = "yt-dlp/yt-dlp-nightly-builds"
 YTDLP_RELEASE_API = (
     f"https://api.github.com/repos/{YTDLP_NIGHTLY_REPO}/releases/latest")
+# The release API's JSON for one release. A real reply is a few hundred KB;
+# anything past this is refused rather than read into memory.
+YTDLP_RELEASE_API_MAX_BYTES = 2 * 1024 * 1024
 YTDLP_DOWNLOAD_TIMEOUT = 180
 YTDLP_PROBE_TIMEOUT = 30
 YTDLP_CHUNK_BYTES = 256 * 1024
@@ -54,6 +58,15 @@ YTDLP_SUMS_MAX_BYTES = 64 * 1024
 # arrives from the GitHub API and is interpolated into a download path, so a
 # value containing "/" or ".." would re-point that path within github.com.
 YTDLP_TAG_RE = re.compile(r"\A[0-9][0-9.]{0,31}\Z")
+
+
+# What a release-API fetch and parse can raise besides the cases named in
+# _check_version_thread: a connection dropped mid-read (OSError), a short
+# body (http.client.IncompleteRead), a reply that is not an object or has a
+# null tag_name (AttributeError), and JSON nested past Python's recursion
+# limit (RecursionError).
+_RELEASE_CHECK_ERRORS = (OSError, ValueError, AttributeError,
+                         RecursionError, http.client.HTTPException)
 
 
 # Snatch's own releases, which have nothing to do with yt-dlp's version line.
@@ -177,7 +190,7 @@ class VersionMixin:
             with _open_https(SNATCH_RELEASE_API, UPDATE_CHECK_TIMEOUT_SEC) as resp:
                 data = json.loads(resp.read(SNATCH_RELEASE_MAX_BYTES))
             latest = newer_app_version(data.get("tag_name"), __version__)
-        except (OSError, ValueError, AttributeError):
+        except _RELEASE_CHECK_ERRORS:
             log.debug("Could not check for a newer Snatch", exc_info=True)
             return
         if not latest:
@@ -269,15 +282,20 @@ class VersionMixin:
         try:
             with _open_https(YTDLP_RELEASE_API,
                              UPDATE_CHECK_TIMEOUT_SEC) as response:
-                data = json.loads(response.read().decode())
-                self.latest_version = data.get("tag_name", "").lstrip("v")
-                del data  # Free API response JSON
+                raw = response.read(YTDLP_RELEASE_API_MAX_BYTES + 1)
+            if len(raw) > YTDLP_RELEASE_API_MAX_BYTES:
+                raise ValueError("release reply larger than expected")
+            data = json.loads(raw.decode())
+            del raw
+            self.latest_version = (data.get("tag_name") or "").lstrip("v")
+            del data  # Free API response JSON
 
-                if self.latest_version and self.current_version:
-                    if self._version_compare(self.latest_version, self.current_version) > 0:
-                        self.root.after(0, self._show_update_available)
-                    else:
-                        self.root.after(0, self._refresh_idle_button)
+            if not (self.latest_version and self.current_version):
+                raise ValueError("no version to compare")
+            if self._version_compare(self.latest_version, self.current_version) > 0:
+                self.root.after(0, self._show_update_available)
+            else:
+                self.root.after(0, self._refresh_idle_button)
         except urllib.error.HTTPError as exc:
             # 403 and 429 here are GitHub's unauthenticated rate limit, not a
             # broken app -- observed on this machine 2026-09-02. Saying so
@@ -294,8 +312,16 @@ class VersionMixin:
         except ValueError:
             # json.JSONDecodeError and UnicodeDecodeError are both ValueError:
             # something answered, but not the JSON this expects. So is
-            # _open_https refusing a redirect off HTTPS (SNAT-0074).
+            # _open_https refusing a redirect off HTTPS (SNAT-0074), a reply
+            # over the size cap, and a reply with no version in it.
             log.warning("Update check got an unreadable response", exc_info=True)
+            self.root.after(0, lambda: self.update_btn.config(
+                text="Check failed", state=tk.DISABLED))
+        except _RELEASE_CHECK_ERRORS:
+            # The rest: a dropped connection mid-read, a short body, a reply
+            # of the wrong shape, JSON nested too deep. Each leaves the button
+            # in a defined state instead of ending the thread with a trace.
+            log.warning("Update check failed", exc_info=True)
             self.root.after(0, lambda: self.update_btn.config(
                 text="Check failed", state=tk.DISABLED))
 

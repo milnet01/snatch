@@ -151,3 +151,91 @@ def test_a_normal_thumbnail_still_decodes():
     Image.new("RGB", (1280, 720)).save(buf, "PNG")
     img = DownloaderMixin._decode_thumbnail(buf.getvalue())
     assert max(img.size) <= max(DownloaderMixin.THUMBNAIL_SIZE)
+
+
+# -- SNAT-0100: bounded release-API reads, every failure handled ------------
+
+import http.client  # noqa: E402
+
+from snatch import self_update, version as version_module  # noqa: E402
+from test_version_check_errors import _Host, _probe_ok  # noqa: E402
+
+
+class _Response:
+    """A context-manager response whose read() honours its size argument."""
+
+    def __init__(self, body=b"", raise_on_read=None):
+        self.body = body
+        self.raise_on_read = raise_on_read
+        self.asked = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, amt=-1):
+        self.asked.append(amt)
+        if self.raise_on_read is not None:
+            raise self.raise_on_read
+        return self.body if amt is None or amt < 0 else self.body[:amt]
+
+
+def _serve(monkeypatch, response):
+    monkeypatch.setattr(version_module, "_open_https",
+                        lambda url, timeout: response)
+
+
+@pytest.fixture
+def vhost(monkeypatch):
+    _probe_ok(monkeypatch)
+    h = _Host()
+    h._show_update_available = MagicMock()
+    h._refresh_idle_button = MagicMock()
+    return h
+
+
+def test_an_oversized_release_reply_is_refused(vhost, monkeypatch):
+    cap = version_module.YTDLP_RELEASE_API_MAX_BYTES
+    body = b'{"tag_name": "2099.01.01"}' + b" " * cap
+    response = _Response(body)
+    _serve(monkeypatch, response)
+    vhost._check_version_thread()
+    assert response.asked == [cap + 1]
+    assert vhost.update_btn.text == "Check failed"
+    assert not vhost._show_update_available.called
+
+
+@pytest.mark.parametrize("body, raised", [
+    (b"", http.client.IncompleteRead(b"partial")),
+    (b"", ConnectionResetError("reset mid-read")),
+    (b'{"tag_name": null}', None),
+    (b'["not", "an", "object"]', None),
+    (b"[" * 100000, None),
+    (b'{"tag_name": ""}', None),
+], ids=["incomplete-read", "reset-mid-read", "null-tag", "not-an-object",
+        "deeply-nested", "empty-tag"])
+def test_a_bad_release_reply_sets_a_defined_state(vhost, monkeypatch,
+                                                  body, raised):
+    _serve(monkeypatch, _Response(body, raise_on_read=raised))
+    vhost._check_version_thread()
+    assert vhost.update_btn.text == "Check failed"
+
+
+def test_a_deeply_nested_app_release_reply_is_silent(monkeypatch):
+    _serve(monkeypatch, _Response(b"[" * 100000))
+    h = _Host()
+    h._show_app_update = MagicMock()
+    h._check_app_update_thread()
+    assert not h._show_app_update.called
+
+
+def test_a_deeply_nested_release_list_falls_back_to_the_offer_notes(
+        monkeypatch):
+    monkeypatch.setattr(self_update, "_open_https",
+                        lambda url, timeout: _Response(b"[" * 100000))
+    offer = self_update.UpdateOffer("9.9.9", "a", "https://x/a",
+                                    "https://x/m", "https://x/s", "notes")
+    result = self_update.with_notes(offer, "1.0.0")
+    assert "notes" in result.notes

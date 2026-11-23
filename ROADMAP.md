@@ -4282,7 +4282,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: cookies.
 
-- 📋 [SNAT-0099] **Bound decoded thumbnail size (pixels), not only downloaded bytes.**
+- ✅ [SNAT-0099] **Bound decoded thumbnail size (pixels), not only downloaded bytes.**
   Review type: Codebase.
   - snatch/downloader.py:585-586 (medium, code B1 M): the 8 MB cap
     limits compressed bytes, not decoded pixels, so the comment at :173
@@ -4291,6 +4291,10 @@ Work order, by batch (each batch ends with the full local gate green):
     width*height exceeds a named constant, before thumbnail().
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in b3a5e69: header width x height checked against
+  MAX_THUMBNAIL_PIXELS before decoding; verified by
+  test_a_thumbnail_claiming_huge_dimensions_is_refused_before_decoding
+  (red before the check).
   **Layman:** A huge image from a web server could make Snatch use a lot of memory.
   Kind: security.
   Source: review-2026-11-23.

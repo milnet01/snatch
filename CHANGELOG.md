@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A thumbnail can no longer make Snatch use a lot of memory** (SNAT-0099)
   A preview image that claims enormous dimensions is now refused before it is
   decoded, and the preview shows "No thumbnail".
+- **The yt-dlp update check reads a bounded reply** (SNAT-0100)
+  The check now refuses a reply from GitHub that is far larger than a real
+  one. A dropped connection or a malformed reply now shows "Check failed" on
+  the update button instead of leaving it unchanged.
 
 ## [1.5.0] - 2026-11-16
 

@@ -158,7 +158,7 @@ def test_an_unreadable_response_is_not_reported_as_offline(host, monkeypatch):
         def __exit__(self, *exc):
             return False
 
-        def read(self):
+        def read(self, amt=-1):  # The check reads a bounded amount (SNAT-0100)
             return b"<html>not json</html>"
 
         # _open_https checks where the response ended up (SNAT-0074).
