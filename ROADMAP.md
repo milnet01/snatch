@@ -4423,7 +4423,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine, media-info, platform, player.
 
-- 📋 [SNAT-0104] **Fix fetch races and stale session state: formats and notes shared between fetches, history title and format read at completion time.**
+- ✅ [SNAT-0104] **Fix fetch races and stale session state: formats and notes shared between fetches, history title and format read at completion time.**
   Review type: Codebase.
   - snatch/downloader.py:618,459 (medium, code B1 M + read L1 lead): two
     fetch workers reset and append to the same self.formats and
@@ -4443,12 +4443,16 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 57a3659: fetch generation token, history
+  title/format snapshot at start, Busy check before assignments,
+  readable format label, No thumbnail; verified by
+  tests/test_review_batch3.py (red on old code).
   **Layman:** Starting a second fetch or download can mix up titles and formats in the list and in History.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: download-engine.
 
-- 📋 [SNAT-0105] **Download process and queue lifecycle: reap yt-dlp after errors, reach ffmpeg children on cancel, keep failure reasons, log failures, protect queue.json.**
+- ✅ [SNAT-0105] **Download process and queue lifecycle: reap yt-dlp after errors, reach ffmpeg children on cancel, keep failure reasons, log failures, protect queue.json.**
   Review type: Codebase.
   - snatch/downloader.py:1069 (medium, code B1 M): an exception after
     Popen reports failure but never terminates or reaps yt-dlp;
@@ -4475,6 +4479,11 @@ Work order, by batch (each batch ends with the full local gate green):
     writer of queue.json wins; fix: advisory lock or merge on save.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in ab63e93: own session + killpg on POSIX, reap after
+  errors, utf-8/replace, bounded waits, exit logged, failure reasons and
+  outcome wording, queue.json.bad; verified by test_review_batch3.py
+  incl. a real sh/sleep child. Left: Windows job object; two running
+  copies sharing queue.json (needs a lock/merge design).
   **Layman:** Cancelling or failing a download can leave helper programs running, and failed queue rows give no reason.
   Kind: fix.
   Source: review-2026-11-23.
@@ -4502,12 +4511,16 @@ Work order, by batch (each batch ends with the full local gate green):
   opens the file, old folder entries still open; identical branches
   merged. Left: the open_path error wrapper (low) not done. Verified by
   test_review_batch1.py; not run against live yt-dlp.
+  Follow-up 2026-11-23 in addcebc: the open_path error wrapper is done
+  as utils.open_or_report (History Open File and Open Folder, Download
+  tab Open Folder, donate menu, log-folder offer); verified by
+  test_review_batch3.py.
   **Layman:** The Open File button in History opens the folder instead of the file.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: history, download-engine.
 
-- 📋 [SNAT-0107] **Search tab: bound the per-row upload-date fan-out, drop results of a cleared search, and make the date fetch accept bare video ids.**
+- ✅ [SNAT-0107] **Search tab: bound the per-row upload-date fan-out, drop results of a cleared search, and make the date fetch accept bare video ids.**
   Review type: Codebase.
   - snatch/tabs/search.py:537,574 (medium, code B2 M + perf P2 M): every
     selection change starts a full yt-dlp extraction with no concurrency
@@ -4525,12 +4538,16 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 9a68737: 350 ms debounce, one date extraction at a
+  time (latest waits), stale search results dropped, shared _entry_url
+  for bare ids; verified by test_review_batch3.py. Process count not
+  measured against live yt-dlp.
   **Layman:** Arrowing through search results starts many yt-dlp runs at once, and a cleared search can still fill the list.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: search.
 
-- 📋 [SNAT-0108] **Player: stop duplicate poll loops, match mpv replies by request_id, handle launch errors, quote --script-opts, fix mpv-bundle detection.**
+- ✅ [SNAT-0108] **Player: stop duplicate poll loops, match mpv replies by request_id, handle launch errors, quote --script-opts, fix mpv-bundle detection.**
   Review type: Codebase.
   - snatch/player.py:431 (medium, code B3 M): a late poll reply after a
     new player starts schedules a second permanent loop; the docstring
@@ -4560,12 +4577,17 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in e2cd27a: poll reply guarded by proc, request_id
+  matching, --script-opts-append, any OSError at launch undone, mpv stop
+  waits off the Tk thread, own 2 s kill wait, Windows hint once,
+  find_mpv via shared lookup (_find_bundled_mpv) and self-test checks
+  the bundle only; verified by test_review_batch3.py.
   **Layman:** Switching videos can leave several background pollers running, and some mpv start-up failures are not reported.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: player, platform.
 
-- 📋 [SNAT-0109] **Offer Revert when the fetched yt-dlp will not run or the network check fails.**
+- ✅ [SNAT-0109] **Offer Revert when the fetched yt-dlp will not run or the network check fails.**
   Review type: Codebase.
   - snatch/version.py:245-266,290-300 (medium, code B3 M): Revert is set
     only after both the local probe and the GitHub check succeed; a
@@ -4575,12 +4597,15 @@ Work order, by batch (each batch ends with the full local gate green):
     action; check update_btn's starting state in app.py.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in ea6bc3b: _check_failed shows Revert on any probe
+  or network failure when a fetched yt-dlp is in use; verified by
+  test_review_batch3.py.
   **Layman:** If a downloaded yt-dlp breaks, the button to go back to the old one can disappear.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: update, version.
 
-- 📋 [SNAT-0110] **UI state and release-on-close: theme switch during a download, non-numeric toggles in config, history cache, overlapping Media Info runs.**
+- ✅ [SNAT-0110] **UI state and release-on-close: theme switch during a download, non-numeric toggles in config, history cache, overlapping Media Info runs.**
   Review type: Codebase.
   - snatch/app.py:417-420 (medium, code B2 M + read L2 lead): theme
     rebuild leaves Cancel disabled and Download enabled during a running
@@ -4603,6 +4628,10 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 55142ae: buttons re-applied after theme rebuild,
+  toggle_value coercion, instance history cache cleared on close, Media
+  Info generation token, wheel path-boundary; verified by
+  test_review_batch3.py and a headless start with bad toggles.
   **Layman:** Changing theme mid-download loses the Cancel button, and a bad value in the settings file can stop the app starting.
   Kind: fix.
   Source: review-2026-11-23.
