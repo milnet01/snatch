@@ -169,8 +169,9 @@ class _Tree:
     def selection(self):
         return ["i"]
 
-    def item(self, _i):
-        return {"values": ["d", "t", "f", self.path]}
+    def set(self, _i, column):
+        assert column == "path"
+        return self.path
 
 
 def _open_with(monkeypatch, path):

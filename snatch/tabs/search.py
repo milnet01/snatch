@@ -22,7 +22,7 @@ SEARCH_TIMEOUT_SEC = 120
 # Duration filter boundaries, in seconds, matching the combobox labels:
 # Short (< 4 min), Medium (4-20 min), Long (> 20 min).
 SHORT_MAX_SEC = 4 * 60
-LONG_MIN_SEC = 20 * 60
+MEDIUM_MAX_SEC = 20 * 60
 # One full extraction, run for the single row a user clicks: measured 4.1 s
 # on 2026-09-03. This bounds one that has stopped answering.
 DATE_FETCH_TIMEOUT_SEC = 60
@@ -120,9 +120,9 @@ def _matches_duration(seconds, duration_filter):
     if duration_filter.startswith("Short"):
         return dur < SHORT_MAX_SEC
     if duration_filter.startswith("Medium"):
-        return SHORT_MAX_SEC <= dur <= LONG_MIN_SEC
+        return SHORT_MAX_SEC <= dur <= MEDIUM_MAX_SEC
     if duration_filter.startswith("Long"):
-        return dur > LONG_MIN_SEC
+        return dur > MEDIUM_MAX_SEC
     return True
 
 
@@ -692,7 +692,7 @@ class SearchTabMixin:
             messagebox.showinfo("Info", "Select a search result first")
             return
         self.url_var.set(url)
-        self.notebook.select(0)
+        self.notebook.select(self.download_tab)
         self.last_download_title = title
         self.quick_download("best", label="best")
 
@@ -703,7 +703,7 @@ class SearchTabMixin:
             messagebox.showinfo("Info", "Select a search result first")
             return
         self.url_var.set(url)
-        self.notebook.select(0)
+        self.notebook.select(self.download_tab)
         self.fetch_formats()
 
     def _play_search_result(self):

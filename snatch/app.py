@@ -59,15 +59,18 @@ def toggle_value(value, default):
 class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                HistoryTabMixin, PlayerMixin, VersionMixin, DownloaderMixin):
 
-    # The narrowest the window gets (minsize) less main_frame's padding, so
-    # the disclaimer wraps instead of being cut off.
-    DISCLAIMER_WRAP_PX = 960
+    # The narrowest the window gets, and the padding round main_frame. The
+    # disclaimer wraps at what is left, so it is not cut off.
+    MIN_WINDOW_WIDTH = 1000
+    MIN_WINDOW_HEIGHT = 750
+    MAIN_FRAME_PADDING = 20
+    DISCLAIMER_WRAP_PX = MIN_WINDOW_WIDTH - 2 * MAIN_FRAME_PADDING
 
     def __init__(self, root):
         self.root = root
         self.root.title(f"Snatch v{__version__}")
         self.root.resizable(True, True)
-        self.root.minsize(1000, 750)
+        self.root.minsize(self.MIN_WINDOW_WIDTH, self.MIN_WINDOW_HEIGHT)
 
         # Variables
         self.url_var = tk.StringVar()
@@ -130,6 +133,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # A distro package asks once ever to fetch yt-dlp (SNAT-0028).
         self.ytdlp_offer_shown = saved_config.get("ytdlp_offer_shown") is True
         self.available_app_version = None
+        # Every ToggleSwitch made by _make_toggle, so _cleanup_toggles reaches
+        # each one without a list of names.
+        self._toggles = []
         # None unless this build can replace itself (SNAT-0038).
         self.update_installer = detect_installer()
         if self.update_installer is not None:
@@ -179,9 +185,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # Restore last active tab. A config carrying "2" rather than 2 makes
         # the comparison raise TypeError, which happens after the widgets are
         # built but still inside __init__, so the window never appears.
+        # The file keeps the tab's position, which is all it can hold.
         last_tab = saved_config.get("last_tab", 0)
-        if isinstance(last_tab, int) and 0 <= last_tab < self.notebook.index("end"):
-            self.notebook.select(last_tab)
+        if isinstance(last_tab, int):
+            self._select_tab_at(last_tab)
 
         self.check_version()
         self.check_app_update()
@@ -275,7 +282,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             "dismissed_app_version": self.dismissed_app_version,
             "ytdlp_offer_shown": self.ytdlp_offer_shown,
             "theme": self.theme_var.get(),
-            "last_tab": self.notebook.index(self.notebook.select()),
+            "last_tab": self._current_tab_position(),
         }
         try:
             write_private_json(self.config_file, config)
@@ -300,7 +307,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
     def create_widgets(self):
         # Main container with padding
-        self.main_frame = ttk.Frame(self.root, padding="20")
+        self.main_frame = ttk.Frame(self.root, padding=self.MAIN_FRAME_PADDING)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
 
         # Header with title and version
@@ -361,31 +368,39 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.notebook.pack(fill=tk.BOTH, expand=True)
 
         # Tab 1: Download
-        download_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(download_tab, text="Download")
-        self._create_download_tab(download_tab)
+        self.download_tab = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(self.download_tab, text="Download")
+        self._create_download_tab(self.download_tab)
 
         # Tab 2: Search
-        search_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(search_tab, text="Search")
-        self._create_search_tab(search_tab)
+        self.search_tab = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(self.search_tab, text="Search")
+        self._create_search_tab(self.search_tab)
 
         # Tab 3: Media Info
-        media_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(media_tab, text="Media Info")
-        self._create_media_info_tab(media_tab)
+        self.media_tab = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(self.media_tab, text="Media Info")
+        self._create_media_info_tab(self.media_tab)
 
         # Tab 4: History
-        history_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(history_tab, text="History")
-        self._create_history_tab(history_tab)
+        self.history_tab = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(self.history_tab, text="History")
+        self._create_history_tab(self.history_tab)
+
+    def _current_tab_position(self):
+        """Where the shown tab sits in the notebook (what config.json keeps)."""
+        return self.notebook.index(self.notebook.select())
+
+    def _select_tab_at(self, position):
+        """Show the tab at `position`; an out-of-range one is ignored."""
+        if 0 <= position < self.notebook.index("end"):
+            self.notebook.select(position)
 
     def _cleanup_toggles(self):
         """Remove trace callbacks from all ToggleSwitch widgets"""
-        for name in ('merge_toggle', 'subtitle_toggle', 'sponsorblock_toggle'):
-            widget = getattr(self, name, None)
-            if widget:
-                widget.cleanup()
+        for widget in self._toggles:
+            widget.cleanup()
+        self._toggles = []
 
     def _show_donate_menu(self):
         """Offer the donation pages, just below the Donate button."""
@@ -432,11 +447,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.search_results = []
 
         # Rebuild UI — destroy and recreate all widgets
-        current_tab = self.notebook.index(self.notebook.select())
+        current_tab = self._current_tab_position()
         self.main_frame.destroy()
         self.create_widgets()
-        if 0 <= current_tab < self.notebook.index("end"):
-            self.notebook.select(current_tab)
+        self._select_tab_at(current_tab)
 
         # Re-apply drag & drop on new widgets
         if HAS_DND:
@@ -489,20 +503,20 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.root.bind("<Control-o>", lambda e: self._open_download_folder())
         self.root.bind("<Control-l>", lambda e: self._focus_url_entry())
         self.root.bind("<Control-f>", lambda e: self._focus_search_entry())
-        self.root.bind("<Control-Key-1>", lambda e: self.notebook.select(0))
-        self.root.bind("<Control-Key-2>", lambda e: self.notebook.select(1))
-        self.root.bind("<Control-Key-3>", lambda e: self.notebook.select(2))
-        self.root.bind("<Control-Key-4>", lambda e: self.notebook.select(3))
+        self.root.bind("<Control-Key-1>", lambda e: self.notebook.select(self.download_tab))
+        self.root.bind("<Control-Key-2>", lambda e: self.notebook.select(self.search_tab))
+        self.root.bind("<Control-Key-3>", lambda e: self.notebook.select(self.media_tab))
+        self.root.bind("<Control-Key-4>", lambda e: self.notebook.select(self.history_tab))
 
     def _focus_url_entry(self):
         """Focus the URL entry and switch to Download tab"""
-        self.notebook.select(0)
+        self.notebook.select(self.download_tab)
         self.url_entry.focus_set()
         self.url_entry.select_range(0, tk.END)
 
     def _focus_search_entry(self):
         """Focus the search entry and switch to Search tab"""
-        self.notebook.select(1)
+        self.notebook.select(self.search_tab)
         self.search_entry.focus_set()
         self.search_entry.select_range(0, tk.END)
 

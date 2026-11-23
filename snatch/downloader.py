@@ -46,6 +46,9 @@ QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
 MAX_SAVED_QUEUE_ROWS = 1000
 QUEUE_TITLE_CHARS = 60
+# The first column of the playlist tree: whether a video will be downloaded.
+PLAYLIST_CHECKED = "[x]"
+PLAYLIST_UNCHECKED = "[ ]"
 # Bound on `taskkill /T`, which ends a download's whole process tree.
 TASKKILL_TIMEOUT_SEC = 10
 
@@ -955,12 +958,12 @@ class DownloaderMixin:
         if not self.preferred_resolution or not self.preferred_ext:
             return
         for item_id in self.format_tree.get_children():
-            vals = self.format_tree.item(item_id, "values")
-            if len(vals) >= 3:
-                if str(vals[2]) == self.preferred_resolution and str(vals[1]) == self.preferred_ext:
-                    self.format_tree.selection_set(item_id)
-                    self.format_tree.see(item_id)
-                    return
+            resolution = self.format_tree.set(item_id, "resolution")
+            ext = self.format_tree.set(item_id, "ext")
+            if resolution == self.preferred_resolution and ext == self.preferred_ext:
+                self.format_tree.selection_set(item_id)
+                self.format_tree.see(item_id)
+                return
 
     def _preferred_format_label(self):
         """What History shows for a queue download: the saved preference
@@ -1026,8 +1029,7 @@ class DownloaderMixin:
             messagebox.showwarning("Warning", "Please select a format to download")
             return
 
-        item = self.format_tree.item(selection[0])
-        format_id = str(item["values"][0])
+        format_id = self.format_tree.set(selection[0], "format_id")
 
         fmt_data = None
         for fmt in self.formats:
@@ -1635,7 +1637,7 @@ class DownloaderMixin:
             # `or`, not .get() defaults: a flat playlist sends "title": null.
             etitle = entry.get("title") or entry.get("url") or f"Video {i}"
             self.playlist_tree.insert("", tk.END, iid=str(i),
-                                      values=("[x]", i, etitle, dur_str))
+                                      values=(PLAYLIST_CHECKED, i, etitle, dur_str))
 
         self.preview_title_var.set(f"Playlist: {title}")
         self.preview_uploader_var.set(f"{len(entries)} videos")
@@ -1657,29 +1659,25 @@ class DownloaderMixin:
         item_id = self.playlist_tree.identify_row(event.y)
         if not item_id:
             return
-        vals = list(self.playlist_tree.item(item_id, "values"))
-        vals[0] = "[ ]" if vals[0] == "[x]" else "[x]"
-        self.playlist_tree.item(item_id, values=vals)
+        checked = self.playlist_tree.set(item_id, "select") == PLAYLIST_CHECKED
+        self.playlist_tree.set(
+            item_id, "select",
+            PLAYLIST_UNCHECKED if checked else PLAYLIST_CHECKED)
 
     def _playlist_select_all(self):
         for item_id in self.playlist_tree.get_children():
-            vals = list(self.playlist_tree.item(item_id, "values"))
-            vals[0] = "[x]"
-            self.playlist_tree.item(item_id, values=vals)
+            self.playlist_tree.set(item_id, "select", PLAYLIST_CHECKED)
 
     def _playlist_deselect_all(self):
         for item_id in self.playlist_tree.get_children():
-            vals = list(self.playlist_tree.item(item_id, "values"))
-            vals[0] = "[ ]"
-            self.playlist_tree.item(item_id, values=vals)
+            self.playlist_tree.set(item_id, "select", PLAYLIST_UNCHECKED)
 
     def _download_playlist_selected(self):
         """Add selected playlist videos to queue and process"""
         selected_indices = []
         for item_id in self.playlist_tree.get_children():
-            vals = self.playlist_tree.item(item_id, "values")
-            if vals[0] == "[x]":
-                idx = int(vals[1]) - 1
+            if self.playlist_tree.set(item_id, "select") == PLAYLIST_CHECKED:
+                idx = int(self.playlist_tree.set(item_id, "index")) - 1
                 selected_indices.append(idx)
 
         if not selected_indices:

@@ -146,8 +146,7 @@ class HistoryTabMixin:
         if not sel:
             messagebox.showinfo("Info", "Select a history entry first")
             return
-        item = self.history_tree.item(sel[0])
-        path = str(item["values"][3]) if len(item["values"]) > 3 else ""
+        path = self.history_tree.set(sel[0], "path")
         resolved = self._safe_resolve_path(path)
         # A file for entries that recorded one; older entries hold only the
         # folder, which opens as well.
@@ -162,8 +161,7 @@ class HistoryTabMixin:
         if not sel:
             messagebox.showinfo("Info", "Select a history entry first")
             return
-        item = self.history_tree.item(sel[0])
-        path = str(item["values"][3]) if len(item["values"]) > 3 else ""
+        path = self.history_tree.set(sel[0], "path")
         resolved = self._safe_resolve_path(path)
         # path may be a file or directory — get the containing folder if it's a file
         if resolved and os.path.isfile(resolved):

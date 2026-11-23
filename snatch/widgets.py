@@ -144,7 +144,7 @@ class ToggleSwitch(tk.Canvas):
     HEIGHT = 26
     PAD = 3
 
-    def __init__(self, parent, variable, on_text="Merge Audio", off_text="Format Only",
+    def __init__(self, parent, variable, on_text, off_text,
                  on_color=None, off_color=None, **kwargs):
         theme = get_theme()
         if on_color is None:

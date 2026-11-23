@@ -350,7 +350,7 @@ fullscreen do not use IPC and stay live.
 
 **Mandatory practices:**
 
-1. **ToggleSwitch trace cleanup:** Always call `cleanup()` before destroying ToggleSwitch widgets (theme switch, app close) to remove `trace_add` callbacks. Accumulated traces hold references to destroyed widgets.
+1. **ToggleSwitch trace cleanup:** Always call `cleanup()` before destroying ToggleSwitch widgets (theme switch, app close) to remove `trace_add` callbacks. Accumulated traces hold references to destroyed widgets. Create each one with `_make_toggle`, which records it for `_cleanup_toggles`.
 2. **PhotoImage references:** Store all `tk.PhotoImage` objects as instance attributes (`self._icon`, `self.video_thumbnail`). Local-only references get garbage collected while tkinter still uses them.
 3. **Subprocess pipes:** Always close `stdout`/`stderr` pipes in a `finally` block after reading. On cancel, `terminate()`, `wait(timeout)`, then `kill()` and `wait(timeout)` to reap it. The download runs in its own session on POSIX and `stop_processes` signals the process group, so yt-dlp's ffmpeg children stop with it. Windows has no equivalent yet (SNAT-0105).
 4. **Socket cleanup:** Close sockets in `finally` blocks. Cap recv buffers (`while len(data) < 65536`).
@@ -407,7 +407,7 @@ MANIFEST_MAX_BYTES = 64 * 1024         # self_update: cap on SNATCH-UPDATE
 | `dismissed_app_version` | string | `""` | The newer Snatch the user said No or Skip this version to; a later one shows again |
 | `queue_at_once` | string | `"1"` | Queue items run together; see `docs/specs/SNAT-0069-parallel-queue.md` |
 | `theme` | string | `"Dark"` | Active theme name |
-| `last_tab` | int | `0` | Index of the notebook tab to reopen on launch |
+| `last_tab` | int | `0` | Position of the notebook tab to reopen on launch (the file can only hold a number; the code selects tabs by frame) |
 
 ### 7.2 History File
 
@@ -567,7 +567,7 @@ A Canvas-based toggle switch in `widgets.py`.
 **Constructor:**
 ```python
 ToggleSwitch(parent, variable,
-             on_text="Label On", off_text="Label Off",
+             on_text, off_text,           # both required
              on_color=theme.SUCCESS, off_color=theme.BG_LIGHTER)
 ```
 

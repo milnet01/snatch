@@ -322,7 +322,7 @@ class DownloadTabMixin:
 
         sb_frame = ttk.Frame(toggle_outer)
         sb_frame.pack(side=tk.RIGHT, padx=(12, 0))
-        self.sponsorblock_toggle = ToggleSwitch(sb_frame, variable=self.sponsorblock_var,
+        self.sponsorblock_toggle = self._make_toggle(sb_frame, variable=self.sponsorblock_var,
                                                 on_text="SponsorBlock On", off_text="SponsorBlock Off",
                                                 on_color=theme.SPONSORBLOCK_ON, off_color=theme.BG_LIGHTER)
         self.sponsorblock_toggle.label.pack(side=tk.RIGHT, padx=(6, 0))
@@ -330,7 +330,7 @@ class DownloadTabMixin:
 
         sub_frame = ttk.Frame(toggle_outer)
         sub_frame.pack(side=tk.RIGHT, padx=(12, 0))
-        self.subtitle_toggle = ToggleSwitch(sub_frame, variable=self.subtitle_var,
+        self.subtitle_toggle = self._make_toggle(sub_frame, variable=self.subtitle_var,
                                             on_text="Subtitles On", off_text="Subtitles Off",
                                             on_color=theme.SUBTITLE_ON, off_color=theme.BG_LIGHTER)
         self.subtitle_toggle.label.pack(side=tk.RIGHT, padx=(6, 0))
@@ -338,11 +338,18 @@ class DownloadTabMixin:
 
         merge_frame = ttk.Frame(toggle_outer)
         merge_frame.pack(side=tk.RIGHT)
-        self.merge_toggle = ToggleSwitch(merge_frame, variable=self.merge_audio_var)
+        self.merge_toggle = self._make_toggle(merge_frame, variable=self.merge_audio_var,
+                                              on_text="Merge Audio", off_text="Format Only")
         self.merge_toggle.label.pack(side=tk.RIGHT, padx=(6, 0))
         self.merge_toggle.pack(side=tk.RIGHT)
 
     # ── Download tab helpers ────────────────────────────────────────
+
+    def _make_toggle(self, parent, **kwargs):
+        """A ToggleSwitch, recorded so _cleanup_toggles can reach it."""
+        toggle = ToggleSwitch(parent, **kwargs)
+        self._toggles.append(toggle)
+        return toggle
 
     def _on_browser_changed(self):
         """Clear cookies file when a browser is selected for extraction"""
