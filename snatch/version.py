@@ -7,6 +7,7 @@ import hashlib
 import http.client
 import subprocess
 import threading
+import time
 import tkinter as tk
 from tkinter import messagebox
 import tempfile
@@ -18,6 +19,7 @@ from .platform_utils import (find_ytdlp, is_macos, is_package_install,
                              is_windows, open_path, updated_ytdlp_path,
                              user_bin_dir)
 from .logging_setup import get_logger
+from .utils import fsync_directory
 
 log = get_logger(__name__)
 
@@ -41,10 +43,15 @@ UPDATE_CHECK_TIMEOUT_SEC = 10
 YTDLP_NIGHTLY_REPO = "yt-dlp/yt-dlp-nightly-builds"
 YTDLP_RELEASE_API = (
     f"https://api.github.com/repos/{YTDLP_NIGHTLY_REPO}/releases/latest")
-# The release API's JSON for one release. A real reply is a few hundred KB;
-# anything past this is refused rather than read into memory.
+# The release API's JSON for one release: its metadata and asset list.
+# 2 MB leaves wide room; anything past it is refused rather than read into
+# memory.
 YTDLP_RELEASE_API_MAX_BYTES = 2 * 1024 * 1024
 YTDLP_DOWNLOAD_TIMEOUT = 180
+# An update writes under this prefix and renames into place. A run that was
+# killed leaves its temp file; one older than this is not a run in progress.
+YTDLP_TEMP_PREFIX = ".yt-dlp-new-"
+YTDLP_STALE_TEMP_AGE_SEC = 3600
 YTDLP_PROBE_TIMEOUT = 30
 YTDLP_CHUNK_BYTES = 256 * 1024
 # yt-dlp's own binaries run ~30 MB. The cap only has to stop a redirect to
@@ -144,6 +151,26 @@ def _expected_digest(tag, asset):
                 raise ValueError(f"{YTDLP_SUMS_ASSET} gave a malformed digest")
             return digest
     raise ValueError(f"{YTDLP_SUMS_ASSET} does not list {asset}")
+
+
+def _sweep_stale_ytdlp_temps(folder):
+    """Delete update temp files a killed run left in `folder`. Never raises."""
+    now = time.time()
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return
+    for entry in entries:
+        if not entry.name.startswith(YTDLP_TEMP_PREFIX):
+            continue
+        try:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            if now - entry.stat(follow_symlinks=False).st_mtime < YTDLP_STALE_TEMP_AGE_SEC:
+                continue
+            os.unlink(entry.path)
+        except OSError:
+            log.debug("Left %s for next time", entry.path, exc_info=True)
 
 
 def _fallback_words():
@@ -516,7 +543,9 @@ class VersionMixin:
 
             url = (f"https://github.com/{YTDLP_NIGHTLY_REPO}/releases/download/"
                    f"{tag}/{asset}")
-            fd, tmp_path = tempfile.mkstemp(prefix=".yt-dlp-new-", dir=target_dir)
+            _sweep_stale_ytdlp_temps(target_dir)
+            fd, tmp_path = tempfile.mkstemp(prefix=YTDLP_TEMP_PREFIX,
+                                            dir=target_dir)
             written = 0
             digest = hashlib.sha256()
             with os.fdopen(fd, "wb") as out:
@@ -530,6 +559,10 @@ class VersionMixin:
                             raise ValueError("download far larger than expected")
                         digest.update(chunk)
                         out.write(chunk)
+                # On disk before the replace: a crash after it must not leave
+                # a truncated file preferred over the bundled copy.
+                out.flush()
+                os.fsync(out.fileno())
             if not written:
                 raise ValueError("the download was empty")
 
@@ -549,6 +582,7 @@ class VersionMixin:
 
             os.replace(tmp_path, final_path)
             tmp_path = None
+            fsync_directory(target_dir)
             self.root.after(0, lambda: self._update_complete(new_version))
         except Exception as e:
             # Deliberately broad, unlike the two handlers above (SNAT-0053).

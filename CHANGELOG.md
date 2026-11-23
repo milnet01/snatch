@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   The check now refuses a reply from GitHub that is far larger than a real
   one. A dropped connection or a malformed reply now shows "Check failed" on
   the update button instead of leaving it unchanged.
+- **Settings, history and an updated yt-dlp survive a crash intact** (SNAT-0102)
+  Snatch now makes sure each file is fully on disk before it replaces the
+  old one, so a crash or power cut can no longer leave an empty settings or
+  history file. The diagnostic log is created private from the start, and
+  leftovers from an interrupted yt-dlp update are cleaned up.
 
 ## [1.5.0] - 2026-11-16
 

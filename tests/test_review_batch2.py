@@ -239,3 +239,126 @@ def test_a_deeply_nested_release_list_falls_back_to_the_offer_notes(
                                     "https://x/m", "https://x/s", "notes")
     result = self_update.with_notes(offer, "1.0.0")
     assert "notes" in result.notes
+
+
+# -- SNAT-0102: durable, private writes ------------------------------------
+
+import hashlib  # noqa: E402
+import io  # noqa: E402
+import time  # noqa: E402
+
+from snatch import logging_setup, platform_utils, utils  # noqa: E402
+
+
+def _record(monkeypatch, module, name, order):
+    real = getattr(module, name)
+
+    def spy(*args, **kwargs):
+        order.append(name)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, spy)
+
+
+def test_atomic_write_syncs_before_it_replaces(tmp_path, monkeypatch):
+    order = []
+    _record(monkeypatch, utils.os, "fsync", order)
+    _record(monkeypatch, utils.os, "replace", order)
+    utils.write_private_json(str(tmp_path / "config.json"), {"a": 1})
+    assert "fsync" in order
+    assert order.index("fsync") < order.index("replace")
+
+
+def test_atomic_write_closes_its_file_when_fchmod_fails(tmp_path, monkeypatch):
+    fds = []
+    real_mkstemp = tempfile.mkstemp
+
+    def spy(*args, **kwargs):
+        fd, path = real_mkstemp(*args, **kwargs)
+        fds.append(fd)
+        return fd, path
+
+    def refuse(fd, mode):
+        raise PermissionError("fchmod refused")
+
+    monkeypatch.setattr(utils.tempfile, "mkstemp", spy)
+    monkeypatch.setattr(utils.os, "fchmod", refuse, raising=False)
+    with pytest.raises(OSError):
+        utils.write_private_json(str(tmp_path / "config.json"), {})
+    with pytest.raises(OSError):
+        os.fstat(fds[0])
+    assert os.listdir(tmp_path) == []
+
+
+def test_tightening_does_not_follow_a_symlink(tmp_path):
+    outside = tmp_path / "outside"
+    outside.write_text("x")
+    os.chmod(outside, 0o644)
+    data = tmp_path / "data"
+    data.mkdir()
+    os.symlink(outside, data / "config.json")
+    (data / "history.json").write_text("[]")
+    os.chmod(data / "history.json", 0o644)
+    assert utils.tighten_user_data_permissions(str(data)) == ["history.json"]
+    assert stat.S_IMODE(os.stat(outside).st_mode) == 0o644
+    assert stat.S_IMODE(os.stat(data / "history.json").st_mode) == 0o600
+
+
+def test_the_log_file_is_created_owner_only(tmp_path, monkeypatch):
+    # With the after-the-fact chmod disabled, only the create mode is left.
+    monkeypatch.setattr(logging_setup.os, "chmod", lambda *a, **k: None)
+    old = os.umask(0o022)
+    try:
+        handler = logging_setup._PrivateRotatingFileHandler(
+            str(tmp_path / "snatch.log"), maxBytes=1000, backupCount=1)
+        handler.close()
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(os.stat(tmp_path / "snatch.log").st_mode) == 0o600
+
+
+def _ytdlp_update_host(monkeypatch, target, body=b"new yt-dlp"):
+    monkeypatch.setattr(version_module, "user_bin_dir", lambda: str(target))
+    monkeypatch.setattr(version_module, "_expected_digest",
+                        lambda tag, asset: hashlib.sha256(body).hexdigest())
+    monkeypatch.setattr(version_module, "_open_https",
+                        lambda url, timeout: io.BytesIO(body))
+    h = _Host()
+    h.latest_version = "2026.09.01.000000"
+    h._probe_version = lambda path: "2026.09.01"
+    h._update_complete = MagicMock()
+    h._update_failed = MagicMock()
+    return h
+
+
+def test_a_promoted_ytdlp_is_synced_before_it_replaces(tmp_path, monkeypatch):
+    h = _ytdlp_update_host(monkeypatch, tmp_path)
+    order = []
+    _record(monkeypatch, version_module.os, "fsync", order)
+    _record(monkeypatch, version_module.os, "replace", order)
+    h._update_ytdlp_thread()
+    assert h._update_complete.called, h._update_failed.call_args
+    assert "fsync" in order
+    assert order.index("fsync") < order.index("replace")
+
+
+def test_an_old_ytdlp_temp_file_is_swept(tmp_path, monkeypatch):
+    old = tmp_path / ".yt-dlp-new-abandoned"
+    old.write_bytes(b"half")
+    hours_ago = time.time() - 2 * 3600
+    os.utime(old, (hours_ago, hours_ago))
+    fresh = tmp_path / ".yt-dlp-new-running"
+    fresh.write_bytes(b"in use")
+    h = _ytdlp_update_host(monkeypatch, tmp_path)
+    h._update_ytdlp_thread()
+    assert not old.exists()
+    assert fresh.exists()
+
+
+def test_the_write_probe_does_not_follow_a_planted_link(tmp_path):
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    outside = tmp_path / "outside"
+    os.symlink(outside, folder / ".snatch-write-probe")
+    assert platform_utils._is_writable_dir(str(folder))
+    assert not outside.exists()

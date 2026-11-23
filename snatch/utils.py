@@ -39,27 +39,54 @@ def atomic_private_write(path):
     is atomic only within one filesystem. Encoding is explicit: the callers
     were text-mode with no `encoding=`, so the locale decided, and a non-ASCII
     cookie value raised UnicodeEncodeError under LC_ALL=C.
+
+    The content is fsynced before the replace: without it a crash soon after
+    can leave the new name pointing at an empty file.
     """
     directory = os.path.dirname(os.path.abspath(path)) or "."
     fd, tmp = tempfile.mkstemp(
         prefix="." + os.path.basename(path) + "-", dir=directory)
     try:
-        # os.fchmod reached Windows only in Python 3.13, and the Windows build
-        # runs 3.12: unguarded, it raised AttributeError and no private file
-        # was ever written there (SNAT-0073). Windows mode bits are not the
-        # access mechanism anyway (STANDARDS.md 14).
-        if hasattr(os, "fchmod"):
-            os.fchmod(fd, 0o600)
+        # Wrapped first, so the descriptor is closed on every path below.
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            # os.fchmod reached Windows only in Python 3.13, and the Windows
+            # build runs 3.12: unguarded, it raised AttributeError and no
+            # private file was ever written there (SNAT-0073). Windows mode
+            # bits are not the access mechanism anyway (STANDARDS.md 14).
+            if hasattr(os, "fchmod"):
+                os.fchmod(handle.fileno(), 0o600)
             yield handle
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp, path)
         tmp = None
+        fsync_directory(directory)
     finally:
         if tmp is not None:
             try:
                 os.unlink(tmp)
             except OSError:
                 pass
+
+
+def fsync_directory(directory):
+    """Best effort: make a rename inside `directory` survive a crash.
+
+    POSIX only; Windows cannot open a directory this way, and its rename
+    durability is not reached through fsync.
+    """
+    if is_windows():
+        return
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 def write_private_json(path, data):
@@ -88,7 +115,9 @@ def tighten_user_data_permissions(directory):
     startup and never converge.
 
     Symlinks are skipped rather than followed -- chmod follows a link, so
-    following one would re-mode a file outside the data directory.
+    following one would re-mode a file outside the data directory. The file
+    is opened with O_NOFOLLOW and re-moded through that descriptor, so a
+    link swapped in between the check and the chmod is not followed either.
 
     Never raises: this runs at startup, and a permission pass that stops the
     app launching is worse than the mode it was fixing.
@@ -99,17 +128,21 @@ def tighten_user_data_permissions(directory):
     for name in PRIVATE_DATA_FILES:
         path = os.path.join(directory, name)
         try:
-            info = os.lstat(path)
+            # O_NONBLOCK: opening a FIFO planted under this name must not hang.
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except OSError:
-            continue
-        if not stat.S_ISREG(info.st_mode):
-            continue
-        if stat.S_IMODE(info.st_mode) == PRIVATE_MODE:
-            continue
+            continue  # Absent, unreadable, or a symlink (ELOOP)
         try:
-            os.chmod(path, PRIVATE_MODE)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            if stat.S_IMODE(info.st_mode) == PRIVATE_MODE:
+                continue
+            os.fchmod(fd, PRIVATE_MODE)
         except OSError:
             continue
+        finally:
+            os.close(fd)
         fixed.append(name)
     return fixed
 

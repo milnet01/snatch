@@ -4300,7 +4300,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine.
 
-- 📋 [SNAT-0100] **Cap the yt-dlp release API read and catch the full set of network and parse errors in the version and update checks.**
+- ✅ [SNAT-0100] **Cap the yt-dlp release API read and catch the full set of network and parse errors in the version and update checks.**
   Review type: Codebase.
   - snatch/version.py:272 (medium, code B3 M + perf P3 open question +
     read L4 lead): the GitHub API body is read with no size limit,
@@ -4320,6 +4320,12 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 52ea2d6: release read capped at
+  YTDLP_RELEASE_API_MAX_BYTES; OSError mid-read, IncompleteRead, bad
+  shape, null or empty tag and RecursionError all handled (version.py
+  and self_update); verified by
+  test_an_oversized_release_reply_is_refused and
+  test_a_bad_release_reply_sets_a_defined_state (red on the old code).
   **Layman:** The update checks can read an unlimited reply or quietly crash their background job on a bad reply.
   Kind: security.
   Source: review-2026-11-23.

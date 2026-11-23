@@ -52,11 +52,15 @@ class _PrivateRotatingFileHandler(logging.handlers.RotatingFileHandler):
 
     The mode has to be applied on each open rather than once at setup: a
     rollover creates a fresh file, and that one would otherwise be born at
-    whatever the umask allows.
+    whatever the umask allows. A new file is created 0o600 by the opener; the
+    chmod after it tightens one that already existed with looser bits.
     """
 
     def _open(self):
-        stream = super()._open()
+        stream = open(self.baseFilename, self.mode, encoding=self.encoding,
+                      errors=self.errors,
+                      opener=lambda path, flags: os.open(path, flags,
+                                                         PRIVATE_MODE))
         # Nowhere to report this to -- we are the reporting mechanism, and a
         # log whose permissions could not be tightened is still better than
         # an app that would not start. Windows reaches here too, where mode

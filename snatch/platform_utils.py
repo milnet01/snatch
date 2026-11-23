@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 def is_windows():
@@ -201,11 +202,12 @@ def _is_writable_dir(path):
     os.access(W_OK) is not enough: it answers from the permission bits, and
     on Windows a directory can report writable and still refuse the write.
     Probing costs one create+unlink, which is why user_bin_dir() caches.
+    mkstemp makes a new, uniquely named file (O_EXCL), so the probe never
+    follows a link planted at a fixed name or collides with a second copy.
     """
-    probe = os.path.join(path, ".snatch-write-probe")
     try:
-        with open(probe, "w"):
-            pass
+        fd, probe = tempfile.mkstemp(prefix=".snatch-write-probe-", dir=path)
+        os.close(fd)
         os.unlink(probe)
         return True
     except OSError:

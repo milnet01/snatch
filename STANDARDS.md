@@ -256,8 +256,9 @@ through that call stays 0644, on all three of the files listed below. And
 `O_TRUNC` empties the target before the new content is written, so a failure
 part-way leaves a truncated file where a complete one was. The helper writes to
 a temp file in the same directory with an explicit mode and `os.replace`s it
-into place, so both properties hold whatever the target was. It also sets
-`encoding="utf-8"` rather than letting the locale decide.
+into place, so both properties hold whatever the target was. It fsyncs the
+temp file before the replace, so a crash cannot leave an empty file under the
+real name. It also sets `encoding="utf-8"` rather than letting the locale decide.
 
 **A new sensitive file written whole needs the helper AND a registry entry.** Writing it
 through the helper covers the file from then on; it does nothing for a copy that
@@ -275,11 +276,12 @@ the registry: a file left out of it is not caught.
 - `config.json` — user preferences
 - `cookies.txt` — browser cookies
 - `history.json` — download history
-- Temp cookie DB copies (`os.chmod(tmp_path, 0o600)` after copy)
+- Temp cookie DB copies — made inside a `tempfile.mkdtemp` directory (§5.5),
+  removed with it after reading
 - `snatch.log` — diagnostic log, off unless `SNATCH_LOG` is set. It is appended and
   rotated, so it cannot go through the whole-file helper:
-  `logging_setup._PrivateRotatingFileHandler` re-applies `0o600` on every open,
-  a rollover's new file included. A new appended or streamed private file follows
+  `logging_setup._PrivateRotatingFileHandler` creates each file `0o600` and
+  re-applies `0o600` on every open, a rollover's new file included. A new appended or streamed private file follows
   that pattern
 
 ### 5.4 Player Socket
