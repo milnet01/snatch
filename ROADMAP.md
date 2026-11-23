@@ -4995,7 +4995,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: gui, tabs.
 
-- 📋 [SNAT-0122] **Remove duplicated helpers: URL check, nothing-selected guard, queue-row builder, playlist test, Escape binding, JSON loaders, version parsing, path expressions.**
+- ✅ [SNAT-0122] **Remove duplicated helpers: URL check, nothing-selected guard, queue-row builder, playlist test, Escape binding, JSON loaders, version parsing, path expressions.**
   Review type: Debt.
   - snatch/downloader.py:377,918-923,1214-1219 (low, read L1):
     empty/invalid URL check written three times with different wording;
@@ -5025,6 +5025,13 @@ Work order, by batch (each batch ends with the full local gate green):
     helpers.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 1cbc4c3: shared URL check, queue_row,
+  is_playlist_data, _bind_escape, read_json_file,
+  version_tuple/tag_version, project_root/exe_name, search
+  nothing-selected message; verified by tests/test_shared_helpers.py,
+  suite, local-ci --lint. Left: the message still says HTTP/HTTPS where
+  ytsearch: also passes (text kept so behaviour does not change;
+  SNAT-0123 renames the check).
   **Layman:** The same small logic is written several times and has already drifted apart in places.
   Kind: refactor.
   Source: review-2026-11-23.
