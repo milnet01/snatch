@@ -147,9 +147,7 @@ class MediaInfoTabMixin:
             show(output)
 
         except FileNotFoundError:
-            # Was a two-way branch telling every non-Windows user to run
-            # apt -- wrong on macOS and on every non-Debian Linux
-            # (SNAT-0053).
+            # install_hint() names the right install step for this platform.
             hint = install_hint("ffmpeg")
             show(f"ffprobe not found.\n\n{hint}")
         except subprocess.TimeoutExpired:
@@ -170,6 +168,8 @@ class MediaInfoTabMixin:
 
         for line in stderr.splitlines():
             stripped = line.strip()
+            # Drop ffprobe's "Input #0, ..." line: it repeats the file path,
+            # which the user already chose.
             if stripped and not stripped.startswith("Input"):
                 lines.append(stripped)
 
@@ -213,7 +213,7 @@ class MediaInfoTabMixin:
         file with thousands of either produces far more than a person will
         read -- all of it inserted into a tk.Text, which then has to lay it
         out. The cap is on what reaches the widget; the process itself is
-        bounded by its 30 s timeout rather than by a byte limit (SNAT-0050).
+        bounded by FFPROBE_TIMEOUT_SEC rather than by a byte limit.
         """
         text = str(text)
         if len(text) > self.MAX_MEDIA_INFO_CHARS:

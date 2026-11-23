@@ -23,8 +23,6 @@ from .update_installer import cleanup_stale, detect_installer
 
 log = get_logger(__name__)
 
-# Shown along the bottom of the window. The README carries the same text,
-# and so do the project website and trailers, so change all of them together.
 # Where Donate leads. .github/FUNDING.yml is the source of truth, but it is not
 # bundled, so the app cannot read it; tests/test_donate_links.py holds these to it.
 DONATE_LINKS = (
@@ -33,6 +31,8 @@ DONATE_LINKS = (
     ("PayBru", "https://paybru.co.za/tip/ants-projects-hub"),
 )
 
+# Shown along the bottom of the window. The README carries the same text,
+# and so do the project website and trailers, so change all of them together.
 DISCLAIMER = (
     "Only download videos you have the right to download. Respect copyright "
     "and each site's terms of service. Snatch is not affiliated with or "
@@ -83,7 +83,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.merge_audio_var = tk.IntVar(value=1)
         self._base_title = f"Snatch v{__version__}"
 
-        # Paths - use the project root (parent of snatch package)
+        # User-data folder (config, history, queue). From source it is the
+        # project root; a packaged or distro install keeps it elsewhere, so
+        # app_data_dir() decides (STANDARDS.md 14).
         self.script_dir = app_data_dir()
         # One-time tightening of user data files that predate the 0o600 write
         # path. atomic_private_write only fixes a file on SAVE; one that is

@@ -219,8 +219,7 @@ class SearchTabMixin:
         results_frame = ttk.LabelFrame(content, text="Search Results", padding="8")
         results_frame.grid(row=0, column=0, sticky="nsew")
 
-        # "uploaded" replaced a Resolution column the flat search never
-        # filled (SNAT-0071). The date is fetched for a row when it is clicked.
+        # The date for a row is fetched when the row is clicked.
         r_columns = ("num", "title", "channel", "duration", "views", "uploaded")
         self.search_tree = ttk.Treeview(results_frame, columns=r_columns,
                                          show="headings", selectmode="browse",
@@ -426,8 +425,8 @@ class SearchTabMixin:
         self.is_searching = True
         # Read on this thread and passed in. Depending on the _tkinter build,
         # a .get() from a worker either takes the Tcl lock or raises
-        # RuntimeError; STANDARDS.md 4.1 rule 2 forbids it either way, and
-        # search_target and count are already passed this way (SNAT-0048).
+        # RuntimeError; test_thread_discipline.py fails any worker that
+        # reads a Tk variable, so values go in as arguments.
         thread = threading.Thread(
             target=self._search_thread,
             args=(search_target, count, self.search_duration_var.get(),

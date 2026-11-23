@@ -461,6 +461,7 @@ class DownloadTabMixin:
     def _on_url_drop(self, event):
         """Handle dropped URL - validate before accepting"""
         data = event.data.strip()
+        # Tk wraps dropped text containing spaces in braces.
         if data.startswith("{") and data.endswith("}"):
             data = data[1:-1]
         data = data.strip()
