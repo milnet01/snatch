@@ -4243,7 +4243,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: tests, player.
 
-- 📋 [SNAT-0097] **Fix GUI and tab comments that are misplaced, stale or history-only (DISCLAIMER comment placement first).**
+- ✅ [SNAT-0097] **Fix GUI and tab comments that are misplaced, stale or history-only (DISCLAIMER comment placement first).**
   Review type: Debt.
   - snatch/app.py:25 (high, read L2): the two lines about DISCLAIMER sit
     above DONATE_LINKS, so rewording the disclaimer misses the README,
@@ -4270,6 +4270,9 @@ Work order, by batch (each batch ends with the full local gate green):
     of FFPROBE_TIMEOUT_SEC; fix: name the constant.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 6f61e44: DISCLAIMER note moved, app_data_dir,
+  search and media_info comments; the search.py 'Resolution' clause was
+  dropped (test anchor kept); verified by suite and py_compile.
   **Layman:** Some code comments in the window and tabs point at the wrong thing and could mislead the next editor.
   Kind: doc-fix.
   Source: review-2026-11-23.
@@ -4815,7 +4818,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: tests.
 
-- 📋 [SNAT-0116] **Fix README and docs that promise what the code does not: Check version, progress bar, drag-and-drop, STANDARDS callers, building.md and spec docstring.**
+- ✅ [SNAT-0116] **Fix README and docs that promise what the code does not: Check version, progress bar, drag-and-drop, STANDARDS callers, building.md and spec docstring.**
   Review type: Document.
   - README.md (Something's not working) (medium, verify V4): 'Click
     Check version' matches no control; the check runs at startup and the
@@ -4834,6 +4837,10 @@ Work order, by batch (each batch ends with the full local gate green):
     it also fetches qjs and, on Windows, mpv; fix: list all.
   Records: docs/reviews/local/verify-delivery-2026-11-23/report.md;
     docs/reviews/local/review-code-2026-11-23/message-1.md (gitignored).
+  Fixed 2026-11-23 in a293765: README update-button labels, shared
+  progress bar, Tumbleweed drag-and-drop caveat; STANDARDS 7.3 callers;
+  building.md and spec docstring list qjs/mpv; verified by check-doc.py
+  and local-ci --lint.
   **Layman:** The README describes a button, a progress bar and drag-and-drop that do not work the way it says.
   Kind: doc-fix.
   Source: review-2026-11-23.
@@ -4858,7 +4865,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine, readme.
 
-- 📋 [SNAT-0118] **Fix stale or history-only comments in the download engine, cookies and utils.**
+- ✅ [SNAT-0118] **Fix stale or history-only comments in the download engine, cookies and utils.**
   Review type: Debt.
   - snatch/downloader.py:283-285 (medium, read L1): says
     _download_thread takes eight parameters; it takes job; fix: point
@@ -4875,12 +4882,14 @@ Work order, by batch (each batch ends with the full local gate green):
     line, move history to the commit or ticket.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 771a484: downloader, cookies, utils comments state
+  the rule; verified by suite and py_compile.
   **Layman:** Comments in the download code describe old behaviour and could mislead the next editor.
   Kind: doc-fix.
   Source: review-2026-11-23.
   Lanes: download-engine, cookies, utils.
 
-- 📋 [SNAT-0119] **Fix stale comments in player, platform_utils and the update modules.**
+- ✅ [SNAT-0119] **Fix stale comments in player, platform_utils and the update modules.**
   Review type: Debt.
   - snatch/player.py:117-118 (medium, read L3): history comment calls
     the st_uid check moot but lines 124-126 still run it; fix: say why
@@ -4909,12 +4918,14 @@ Work order, by batch (each batch ends with the full local gate green):
     until with_notes runs.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in e571f77: player, platform_utils, version,
+  self_update comments; verified by suite and py_compile.
   **Layman:** Comments in the player and update code are out of date and could mislead.
   Kind: doc-fix.
   Source: review-2026-11-23.
   Lanes: player, platform, update.
 
-- 📋 [SNAT-0120] **Fix stale comments in build scripts, ci.yml and spec files; add pointers between hand-kept lists.**
+- ✅ [SNAT-0120] **Fix stale comments in build scripts, ci.yml and spec files; add pointers between hand-kept lists.**
   Review type: Debt.
   - scripts/fetch-binaries.sh:38 (medium, read L5): says mpv name
     resolved at fetch time; it is pinned; fix: delete the clause.
@@ -4941,6 +4952,9 @@ Work order, by batch (each batch ends with the full local gate green):
     branches; fix: add a header.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in f2b5f5e: build/CI/check script comments,
+  reciprocal pointers, wplay.ps1 header; verified by running both verify
+  scripts, bash -n, YAML parse, local-ci --lint.
   **Layman:** Comments in the build scripts say things that are no longer true and lists that must match do not point at each other.
   Kind: doc-fix.
   Source: review-2026-11-23.
