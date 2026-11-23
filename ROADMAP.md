@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=130 -->
+<!-- ants-roadmap-id-high-water: SNAT=131 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -5395,3 +5395,27 @@ Work order, by batch (each batch ends with the full local gate green):
   Kind: audit-fix.
   Source: review-2026-11-23.
   Lanes: platform, release, tests.
+
+- ✅ [SNAT-0131] **A subtitle that fails to download must not cost the user the video.**
+  Review type: Codebase.
+  Found 2026-11-23 by the final live check: a download of a Blender
+  Studio video with subtitles on ended in "Error" with no file; yt-dlp
+  had printed "Unable to download video subtitles for 'en': HTTP Error
+  429: Too Many Requests".
+  - snatch/downloader.py _download_cmd: with --write-sub/--write-auto-sub
+    and no --ignore-errors, yt-dlp raises DownloadError on a subtitle
+    failure and drops the video (YoutubeDL._write_subtitles: "if
+    self.params.get('ignoreerrors') is not True: ... raise
+    DownloadError(msg)"; with ignoreerrors True it is a warning).
+    fix: pass --ignore-errors when subtitles are on, keep treating a
+    non-zero exit as a failure (report_error still sets exit 1 for a real
+    video failure), and tell the user when a "Unable to download video
+    subtitles" warning was seen.
+  Fixed 2026-11-23 in e251e99: --ignore-errors added when subtitles are
+  on; the "Unable to download video subtitles" warning sets a note shown
+  on completion; verified by tests/test_subtitle_failure.py (red before,
+  green after) and the full suite.
+  **Layman:** With subtitles switched on, a hiccup fetching the subtitle file (for example YouTube saying "too many requests") made the whole download fail; the video should still download and Snatch should say the subtitles were skipped.
+  Kind: fix.
+  Source: review-2026-11-23.
+  Lanes: download-engine.
