@@ -21,27 +21,18 @@ ZENITY_DIALOG_TIMEOUT_SEC = 300
 def atomic_private_write(path):
     """Write `path` atomically, owner-only (0o600), yielding a text handle.
 
-    Replaces `os.open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)`, which was
-    used for config.json, cookies.txt and history.json and does not deliver
-    what those three need.
+    Used for config.json, cookies.txt and history.json. The content goes to a
+    fresh temp file whose mode is set explicitly, and os.replace installs that
+    inode, so the 0o600 holds whatever mode an existing target had (the mode
+    argument of os.open applies only when a file is created).
 
-    The mode argument applies ONLY when the file is created. An existing file
-    -- from an older build, a restore, a copy -- keeps whatever bits it
-    already had, so the 0o600 that CLAUDE.md states as a guarantee for all
-    user data files was merely usual. Here the content is written to a fresh
-    temp file whose mode is set explicitly, and os.replace installs that
-    inode, so the permissions hold whatever the target was.
-
-    O_TRUNC also empties the target before the new content arrives, so a
-    failure part-way (disk full, quota) left a truncated file where a
-    complete one had been -- and for history.json that truncation then read
-    back as "no history" and was overwritten on the next save. Nothing is
-    destroyed here until a complete file is ready to take its place.
+    Nothing is destroyed until a complete file is ready to take its place, so
+    a failure part-way (disk full, quota) leaves the old file, not a
+    truncated one that would read back as "no history".
 
     The temp file is created in the target's own directory because os.replace
-    is atomic only within one filesystem. Encoding is explicit: the callers
-    were text-mode with no `encoding=`, so the locale decided, and a non-ASCII
-    cookie value raised UnicodeEncodeError under LC_ALL=C.
+    is atomic only within one filesystem. Encoding is explicit, so the locale
+    cannot decide it (a non-ASCII cookie value fails under LC_ALL=C).
 
     The content is fsynced before the replace: without it a crash soon after
     can leave the new name pointing at an empty file.

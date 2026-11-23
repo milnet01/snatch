@@ -65,7 +65,8 @@ def find_firefox_cookies_db():
 
 def extract_browser_cookies(browser, cookies_out):
     """Extract cookies from browser's DB and save as cookies.txt.
-    Returns the output path on success, or None on failure.
+    Only Firefox is extracted here. Returns the output path on success, or
+    None on failure or for any other browser (yt-dlp reads those itself).
     """
     if not browser or browser == "none":
         return None
@@ -121,12 +122,12 @@ def extract_browser_cookies(browser, cookies_out):
             # a locked, encrypted or corrupt cookies.sqlite raises
             # sqlite3.Error. Those are the two things that go wrong here.
             #
-            # Was a print(), which reaches nobody in a windowed build and can
-            # itself raise when there is no stdout to write to.
+            # Logged rather than printed: a windowed build has no stdout.
             log.warning("Cookie extraction failed", exc_info=True)
             return None
     else:
-        # For non-Firefox browsers, fall back to yt-dlp's --cookies-from-browser
+        # Other browsers are not extracted here: yt-dlp's
+        # --cookies-from-browser reads them.
         return None
 
 

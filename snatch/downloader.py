@@ -337,9 +337,9 @@ class DownloaderMixin:
 
         STANDARDS.md 4.1 rule 2 forbids a worker touching a Tk variable, and
         depending on the _tkinter build a .get() from one either takes the
-        Tcl lock or raises RuntimeError. _get_cookie_args used to read these
-        two itself and is called from all three workers, so the read went
-        wherever the call did (SNAT-0048).
+        Tcl lock or raises RuntimeError. _get_cookie_args is called from all
+        three workers, so it takes this snapshot instead of reading the
+        variables itself (SNAT-0048).
         """
         return (self.cookies_file_var.get().strip(), self.browser_var.get())
 
@@ -349,8 +349,7 @@ class DownloaderMixin:
         `parallel` says the job runs under a queue limit above 1.
 
         Passed in rather than read on the worker, for the reason above. One
-        object rather than four parameters, because _download_thread already
-        takes eight.
+        object keeps the worker's signature short.
         """
         return {
             "cookie_state": self._cookie_state(),
@@ -410,10 +409,8 @@ class DownloaderMixin:
     def check_nodejs(self):
         """Warn only if NO JavaScript runtime is available at all.
 
-        A packaged build bundles QuickJS, so this should never fire there. It
-        previously fired whenever deno/node were absent, which meant every
-        release nagged the user to install Node.js even though a working
-        runtime was shipped inside the app.
+        A packaged build bundles QuickJS, so this should never fire there:
+        any runtime counts, not only deno or node.
         """
         if not self._has_any_runtime():
             self._warn_no_jsruntime()
@@ -421,9 +418,8 @@ class DownloaderMixin:
     def _warn_no_jsruntime(self):
         """Show warning about missing JavaScript runtime."""
         self.status_var.set("No JS runtime found - required for YouTube downloads")
-        # The per-platform step is shared with the two other install
-        # messages. The non-Windows branch used to hardcode apt
-        # (SNAT-0053).
+        # The per-platform install step comes from install_hint(), shared
+        # with the two other install messages (SNAT-0053).
         body = (
             "No JavaScript runtime found.\n\n"
             "YouTube needs one to solve download challenges. Downloaded\n"
@@ -478,8 +474,8 @@ class DownloaderMixin:
 
         Warnings are deliberately NOT suppressed. A failed JS challenge is
         reported by yt-dlp as a warning -- it still exits 0 and still
-        returns a payload, just without the video formats -- so
-        --no-warnings threw away the only account of why they were gone.
+        returns a payload, just without the video formats -- so the warning
+        is the only account of why they are missing.
         """
         cmd = self._get_base_cmd()
         cmd.extend(cookie_args)
@@ -558,13 +554,11 @@ class DownloaderMixin:
 
             result = self._probe_formats(url, cookie_args)
 
-            # A cookied probe that fails OUTRIGHT used to skip the
-            # fallback below, which sits behind the success path -- and
-            # an outright failure is precisely what Windows produces,
-            # where Chromium cookie stores cannot be decrypted at all.
-            # Retry without cookies before reporting anything. Keyed on
-            # the exit code and on whether cookies were sent, so no
-            # rewording of yt-dlp's errors can stop it firing.
+            # A cookied probe that fails outright (Windows does this: it
+            # cannot decrypt Chromium cookie stores) is retried without
+            # cookies before anything is reported. Keyed on the exit code
+            # and on whether cookies were sent, so no rewording of yt-dlp's
+            # errors can stop it firing.
             if result.returncode != 0 and cookie_args:
                 self.root.after(0, fresh(lambda: self.status_var.set(
                     "Cookies failed - retrying without them...")))
@@ -584,10 +578,8 @@ class DownloaderMixin:
                 error_msg = result.stderr
                 # Only a MISSING runtime is fatal. A challenge that fails
                 # with a runtime present is a warning and exits 0, so it
-                # cannot be why this run failed -- and since warnings are
-                # no longer suppressed, testing for it here would blame
-                # the runtime for an unrelated failure. That case is now
-                # reported from the success path instead.
+                # cannot be why this run failed; it is reported from the
+                # success path instead.
                 if "JavaScript runtime" in error_msg:
                     self.root.after(0, fresh(lambda: self._show_error(
                         "YouTube JS challenge failed.\n\n"
@@ -750,12 +742,10 @@ class DownloaderMixin:
                 # stream -- vcodec "none" AND acodec "none" -- is not media at
                 # all: yt-dlp emits these on essentially every YouTube video
                 # as the sb0/sb1 storyboard sheets, ext mhtml. Both flags below
-                # come out False for it, which used to read as "muxed", so it
-                # was tagged [V+A], labelled "Audio: none", kept by the
-                # Video+Audio filter, and -- because it carries width and
-                # height -- filed into a resolution bucket. A user filtering to
-                # Video+Audio / 480p was offered a sheet of thumbnails
-                # presented as video, and downloading it reported success.
+                # come out False for it, so it must not be read as "muxed": it
+                # would be tagged [V+A], kept by the Video+Audio filter and,
+                # because it carries width and height, filed into a
+                # resolution bucket as if it were video.
                 is_media = not (vcodec == "none" and acodec == "none")
                 if not is_media:
                     continue
@@ -1213,7 +1203,7 @@ class DownloaderMixin:
                     if line and not line.startswith(STATUS_HIDDEN_PREFIXES):
                         pending_status = line[:80]
 
-                    # Flush pending updates at most every 150ms
+                    # Flush pending updates at most every PROGRESS_THROTTLE_SEC
                     now = time.monotonic()
                     if (pending_progress is not None or pending_status is not None) and now - last_ui_update >= self.PROGRESS_THROTTLE_SEC:
                         self._flush_job_updates(job, pending_progress, pending_status)
@@ -1342,7 +1332,7 @@ class DownloaderMixin:
         self.status_var.set("Merging audio and video...")
 
     def _show_queue_progress(self, force=False):
-        """Draw the queue's rows, bar, title and status line, at most every 150ms."""
+        """Draw the queue's rows, bar, title and status line, at most every PROGRESS_THROTTLE_SEC."""
         now = time.monotonic()
         if not force and now - self._last_queue_draw < self.PROGRESS_THROTTLE_SEC:
             return
@@ -1665,7 +1655,7 @@ class DownloaderMixin:
             if idx < len(self.playlist_entries):
                 entry = self.playlist_entries[idx]
                 url = entry.get("url") or entry.get("webpage_url") or ""
-                # `or`: a null title used to raise TypeError on the slice.
+                # `or`: a null title would raise TypeError on the slice.
                 title = entry.get("title") or f"Video {idx + 1}"
                 # The same scheme check as a typed URL: these come from
                 # remote JSON and are handed to yt-dlp as-is.
