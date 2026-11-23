@@ -59,7 +59,10 @@ class _Host(VersionMixin):
 
 
 @pytest.fixture
-def host():
+def host(monkeypatch):
+    # A fetched yt-dlp on the machine running the tests would make every
+    # failure show Revert instead (SNAT-0109); these tests are about the label.
+    monkeypatch.setattr(version_module, "updated_ytdlp_path", lambda: None)
     return _Host()
 
 

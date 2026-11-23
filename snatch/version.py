@@ -287,15 +287,18 @@ class VersionMixin:
                 self.root.after(0, lambda: self.version_var.set(f"v{self.current_version}"))
             else:
                 self.root.after(0, lambda: self.version_var.set("Version unknown"))
+                self.root.after(0, self._check_failed)
                 return
         except FileNotFoundError:
             log.warning("yt-dlp binary not found", exc_info=True)
             self.root.after(0, lambda: self.version_var.set("yt-dlp not found"))
+            self.root.after(0, self._check_failed)
             return
         except subprocess.TimeoutExpired:
             log.warning("yt-dlp --version did not answer in %ss",
                         VERSION_PROBE_TIMEOUT_SEC)
             self.root.after(0, lambda: self.version_var.set("Version check timed out"))
+            self.root.after(0, self._check_failed)
             return
         except OSError:
             # A binary that exists but cannot be executed: wrong architecture,
@@ -303,6 +306,7 @@ class VersionMixin:
             # found" sent people looking for a file that is right there.
             log.warning("yt-dlp is present but would not run", exc_info=True)
             self.root.after(0, lambda: self.version_var.set("yt-dlp will not run"))
+            self.root.after(0, self._check_failed)
             return
 
         # Check latest version from GitHub
@@ -330,27 +334,23 @@ class VersionMixin:
             rate_limited = exc.code in (403, 429)
             log.warning("Update check got HTTP %s from GitHub", exc.code)
             label = "Rate limited" if rate_limited else "Check failed"
-            self.root.after(0, lambda: self.update_btn.config(
-                text=label, state=tk.DISABLED))
+            self.root.after(0, lambda: self._check_failed(label))
         except (urllib.error.URLError, TimeoutError):
             log.warning("Update check could not reach GitHub", exc_info=True)
-            self.root.after(0, lambda: self.update_btn.config(
-                text="No connection", state=tk.DISABLED))
+            self.root.after(0, lambda: self._check_failed("No connection"))
         except ValueError:
             # json.JSONDecodeError and UnicodeDecodeError are both ValueError:
             # something answered, but not the JSON this expects. So is
             # _open_https refusing a redirect off HTTPS (SNAT-0074), a reply
             # over the size cap, and a reply with no version in it.
             log.warning("Update check got an unreadable response", exc_info=True)
-            self.root.after(0, lambda: self.update_btn.config(
-                text="Check failed", state=tk.DISABLED))
+            self.root.after(0, lambda: self._check_failed("Check failed"))
         except _RELEASE_CHECK_ERRORS:
             # The rest: a dropped connection mid-read, a short body, a reply
             # of the wrong shape, JSON nested too deep. Each leaves the button
             # in a defined state instead of ending the thread with a trace.
             log.warning("Update check failed", exc_info=True)
-            self.root.after(0, lambda: self.update_btn.config(
-                text="Check failed", state=tk.DISABLED))
+            self.root.after(0, lambda: self._check_failed("Check failed"))
 
     @staticmethod
     def _version_compare(v1, v2):
@@ -401,6 +401,19 @@ class VersionMixin:
             self.ytdlp_offer_shown = True
             self._save_config()
         self._prompt_update()
+
+    def _check_failed(self, label=None):
+        """A version probe or the GitHub check failed. Main thread.
+
+        A fetched yt-dlp in use keeps its way back: the Revert button is
+        shown whatever failed, because it needs neither a working probe nor a
+        network, and a fetched copy that will not run is exactly when it is
+        wanted (SNAT-0109). Otherwise `label`, if given, is shown disabled.
+        """
+        if updated_ytdlp_path():
+            self._refresh_idle_button()
+        elif label:
+            self.update_btn.config(text=label, state=tk.DISABLED)
 
     def _refresh_idle_button(self):
         """Set the button for the nothing-to-update case.

@@ -462,3 +462,66 @@ def test_the_bundled_mpv_self_test_ignores_a_path_mpv(monkeypatch):
     monkeypatch.setattr(platform_utils.shutil, "which", lambda n: "/usr/bin/mpv")
     with pytest.raises(RuntimeError, match="not in the bundle"):
         selftest._check_binary("mpv")()
+
+
+# -- SNAT-0109: Revert survives a failed probe or check ------------------
+
+import urllib.error
+
+from snatch import version as version_module
+from snatch.version import VersionMixin
+
+
+class _Btn:
+    text = state = None
+
+    def config(self, text=None, state=None):
+        self.text, self.state = text, state
+
+
+class _VHost(VersionMixin):
+    def __init__(self):
+        self.root = SimpleNamespace(after=lambda _ms, fn: fn())
+        self.version_var = FakeVar("")
+        self.update_btn = _Btn()
+        self.current_version = "2024.01.01"
+        self.latest_version = None
+
+
+def _check_with(monkeypatch, fetched, probe_ok=True):
+    monkeypatch.setattr(version_module, "updated_ytdlp_path",
+                        lambda: "/x/updated/yt-dlp" if fetched else None)
+    monkeypatch.setattr(version_module, "find_ytdlp", lambda: "/x/yt-dlp")
+
+    def run(*a, **kw):
+        if not probe_ok:
+            raise PermissionError("will not run")
+        return SimpleNamespace(returncode=0, stdout="2024.01.01\n")
+
+    monkeypatch.setattr(version_module.subprocess, "run", run)
+
+    def offline(*a, **kw):
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr(version_module, "_open_https", offline)
+    host = _VHost()
+    host._check_version_thread()
+    return host
+
+
+def test_offline_with_a_fetched_copy_still_offers_revert(monkeypatch):
+    host = _check_with(monkeypatch, fetched=True)
+    assert host.update_btn.text.startswith("Revert")
+    assert host.update_btn.state == "normal"
+
+
+def test_a_fetched_copy_that_will_not_run_still_offers_revert(monkeypatch):
+    host = _check_with(monkeypatch, fetched=True, probe_ok=False)
+    assert host.version_var.get() == "yt-dlp will not run"
+    assert host.update_btn.text.startswith("Revert")
+
+
+def test_offline_without_a_fetched_copy_is_unchanged(monkeypatch):
+    host = _check_with(monkeypatch, fetched=False)
+    assert host.update_btn.text == "No connection"
+    assert host.update_btn.state == "disabled"

@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Windows "install mpv" text says "restart" once. The packaged-build
   self-test no longer passes on an mpv found on PATH, and a source run
   finds mpv in bin/mpv/.
+- **The Revert yt-dlp button no longer disappears** (SNAT-0109)
+  If a downloaded yt-dlp will not run, or you are offline, the button to go
+  back to the bundled copy is still offered.
 
 ### Changed
 

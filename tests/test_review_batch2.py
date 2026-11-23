@@ -190,6 +190,8 @@ def _serve(monkeypatch, response):
 @pytest.fixture
 def vhost(monkeypatch):
     _probe_ok(monkeypatch)
+    # Machine state: a fetched yt-dlp would make a failure show Revert.
+    monkeypatch.setattr(version_module, "updated_ytdlp_path", lambda: None)
     h = _Host()
     h._show_update_available = MagicMock()
     h._refresh_idle_button = MagicMock()
