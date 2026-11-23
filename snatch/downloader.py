@@ -2,7 +2,9 @@
 
 import os
 import re
+import collections
 import json
+import signal
 import shutil
 import subprocess
 import tempfile
@@ -122,22 +124,53 @@ def _wait_all(procs, grace_sec, clock):
     return alive
 
 
+def _own_group(proc):
+    """The process group `proc` leads, or None when it does not lead one.
+
+    A download is started in its own session (SNAT-0105), so its group is
+    its pid and ffmpeg, which yt-dlp starts to merge, shares it. The check
+    keeps a signal from ever reaching our own group if that did not happen.
+    """
+    pid = getattr(proc, "pid", None)
+    if not isinstance(pid, int) or not hasattr(os, "killpg"):
+        return None
+    try:
+        return pid if os.getpgid(pid) == pid and pid != os.getpgid(0) else None
+    except OSError:
+        return None
+
+
+def _signal_tree(proc, sig, fallback):
+    """Send `sig` to `proc`'s whole group where it leads one, else call
+    `fallback` (terminate or kill) on the process alone."""
+    group = _own_group(proc)
+    if group is None:
+        fallback()
+        return
+    try:
+        os.killpg(group, sig)
+    except ProcessLookupError:
+        pass  # already gone
+
+
 def stop_processes(procs, terminate_grace_sec, kill_grace_sec,
                    clock=time.monotonic):
     """Ask every process to stop, then insist. Called on the main thread.
 
     The deadlines are shared, so the window waits no longer for three
-    processes than for one.
+    processes than for one. On POSIX the signal goes to the process group,
+    so ffmpeg children of yt-dlp stop with it (SNAT-0105).
     """
     for proc in procs:
         try:
-            proc.terminate()
+            _signal_tree(proc, signal.SIGTERM, proc.terminate)
         except OSError:
             log.debug("Terminating yt-dlp failed", exc_info=True)
     alive = _wait_all(procs, terminate_grace_sec, clock)
     for proc in alive:
         try:
-            proc.kill()
+            _signal_tree(proc, getattr(signal, "SIGKILL", signal.SIGTERM),
+                         proc.kill)
         except OSError:
             log.debug("Killing yt-dlp failed", exc_info=True)
     _wait_all(alive, kill_grace_sec, clock)
@@ -213,6 +246,10 @@ class DownloaderMixin:
     # so these two are what actually bound it (CLAUDE.md).
     TERMINATE_GRACE_SEC = 3
     KILL_GRACE_SEC = 2
+    # How long a worker waits for yt-dlp to exit once its output has closed.
+    EXIT_WAIT_SEC = 30
+    # Lines of yt-dlp output kept for the log when a download fails.
+    FAILURE_TAIL_LINES = 8
     # The pause before the queue starts its next item.
     QUEUE_NEXT_ITEM_DELAY_MS = 500
     _last_queue_draw = 0.0
@@ -1126,30 +1163,40 @@ class DownloaderMixin:
 
             # Bound to a local as well as to the job: the local is this
             # thread's own handle, and cancel_download only reads job.proc.
+            # A session of its own, so cancelling can stop yt-dlp's ffmpeg
+            # children with it (SNAT-0105). utf-8 with replacement: the
+            # locale's codec can raise on a title, which killed the reader.
             proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
-                bufsize=1
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                **self._new_session_kwargs()
             )
             job.proc = proc
             # A cancel that ran before job.proc was set could not reach this
-            # process, so it is honoured here.
+            # process, so it is honoured here, with the kill step.
             if job.cancelled:
-                proc.terminate()
+                stop_processes([proc], self.TERMINATE_GRACE_SEC,
+                               self.KILL_GRACE_SEC)
 
             try:
                 # Throttle UI updates to avoid flooding the event loop
                 last_ui_update = 0
                 pending_progress = None
                 pending_status = None
+                tail = collections.deque(maxlen=self.FAILURE_TAIL_LINES)
 
                 for line in proc.stdout:
                     if job.cancelled:
                         break
 
                     line = line.strip()
+                    if line:
+                        tail.append(line)
 
                     progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
                     if progress_match:
@@ -1186,7 +1233,12 @@ class DownloaderMixin:
                     log.debug("Closing the yt-dlp stdout pipe failed",
                               exc_info=True)
 
-            proc.wait()
+            try:
+                proc.wait(timeout=self.EXIT_WAIT_SEC)
+            except subprocess.TimeoutExpired:
+                log.warning("yt-dlp did not exit after closing its output")
+                stop_processes([proc], self.TERMINATE_GRACE_SEC,
+                               self.KILL_GRACE_SEC)
 
             if job.cancelled:
                 return
@@ -1194,14 +1246,25 @@ class DownloaderMixin:
             if proc.returncode == 0:
                 self.root.after(0, lambda: self._download_complete(job))
             else:
+                log.warning("yt-dlp exited with %s. Last output: %s",
+                            proc.returncode, " | ".join(tail))
                 self.root.after(0, lambda: self._download_failed(job, "Download failed"))
 
         except Exception as e:
             log.exception("Download failed")
+            # Whatever went wrong, do not leave yt-dlp running unseen.
+            if job.proc is not None:
+                stop_processes([job.proc], self.TERMINATE_GRACE_SEC,
+                               self.KILL_GRACE_SEC)
             message = f"Download error: {e}"
             self.root.after(0, lambda: self._download_failed(job, message))
         finally:
             self._remove_path_file(job.path_file)
+
+    @staticmethod
+    def _new_session_kwargs():
+        """Popen arguments that put a download in its own process group."""
+        return {"start_new_session": True} if os.name == "posix" else {}
 
     @staticmethod
     def _make_path_file():
@@ -1340,10 +1403,11 @@ class DownloaderMixin:
             self._finish_job(job)
             self._update_title_progress()
         else:
-            self._queue_item_failed(job)
+            self._queue_item_failed(job, message)
 
-    def _queue_item_failed(self, job):
-        """One row fails; the others carry on."""
+    def _queue_item_failed(self, job, message="Download failed"):
+        """One row fails; the others carry on. The reason stays on the row."""
+        job.entry["reason"] = message
         self._queue_job_ended(job, "Failed")
 
     def _queue_job_ended(self, job, status):
@@ -1402,6 +1466,13 @@ class DownloaderMixin:
             return
         except (OSError, ValueError) as exc:
             log.warning("Could not read %s: %s", self.queue_file, exc)
+            # Kept aside: the next save would otherwise overwrite it.
+            if isinstance(exc, ValueError):
+                try:
+                    os.replace(self.queue_file, self.queue_file + ".bad")
+                except OSError:
+                    log.debug("Could not set aside the damaged queue",
+                              exc_info=True)
             return
         self.download_queue = parse_saved_queue(data, self._is_valid_url)
 
@@ -1456,6 +1527,23 @@ class DownloaderMixin:
         self.progress_var.set(0)
         self._fill_queue_slots()
 
+    def _announce_queue_end(self):
+        """Say how the queue ended, by outcome: a queue that failed
+        throughout is not "complete" (SNAT-0105)."""
+        done = sum(e["status"] == "Done" for e in self.download_queue)
+        failed = [e for e in self.download_queue if e["status"] == "Failed"]
+        if not failed:
+            self.status_var.set("Queue complete!")
+            messagebox.showinfo("Queue Complete",
+                                "All queued downloads finished!")
+            return
+        self.status_var.set(f"Queue finished: {done} done, {len(failed)} failed")
+        reason = failed[0].get("reason") or "Download failed"
+        messagebox.showwarning(
+            "Queue Finished",
+            f"{done} downloaded, {len(failed)} failed.\n\n"
+            f"First failure: {failed[0]['url'][:70]}\n{reason}")
+
     def _fill_queue_slots(self):
         """Start queue items up to the limit; end the queue once none remain.
 
@@ -1499,8 +1587,7 @@ class DownloaderMixin:
             self.is_processing_queue = False
             self.progress_var.set(100)
             self._update_title_progress()
-            self.status_var.set("Queue complete!")
-            messagebox.showinfo("Queue Complete", "All queued downloads finished!")
+            self._announce_queue_end()
 
     # ── Playlist ────────────────────────────────────────────────────
 

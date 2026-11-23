@@ -119,3 +119,88 @@ def test_a_queue_download_is_filed_under_a_readable_format(host):
     host._process_queue()
     host._download_complete(host.started[0])
     assert host.history == [("q", "640x360 mp4")]
+
+
+# -- SNAT-0105: download process and queue lifecycle ---------------------
+
+def _run_one(host, monkeypatch, proc, kw_sink=None):
+    def popen(cmd, **kw):
+        if kw_sink is not None:
+            kw_sink.update(kw)
+        return proc
+
+    monkeypatch.setattr(downloader.subprocess, "Popen", popen)
+    host.download_queue = [{"url": URLS[0], "status": "Pending", "title": "t"}]
+    host._process_queue()
+    host._download_thread(host.started[0])
+    host.root.pump()
+
+
+def test_the_download_is_started_in_its_own_session_with_utf8(host, monkeypatch):
+    kw = {}
+    _run_one(host, monkeypatch, FakeProc([]), kw)
+    assert kw["encoding"] == "utf-8" and kw["errors"] == "replace"
+    assert kw["start_new_session"] is True
+
+
+def test_an_error_after_popen_stops_the_process(host, monkeypatch):
+    proc = FakeProc([])
+
+    def boom(_self):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")
+
+    proc.stdout.__iter__ = boom
+    _run_one(host, monkeypatch, proc)
+    assert proc.terminated
+
+
+def test_stopping_a_download_reaches_its_ffmpeg_child(tmp_path):
+    import os
+    import subprocess
+    import time
+    pidfile = tmp_path / "child.pid"
+    proc = subprocess.Popen(
+        ["sh", "-c", f"sleep 60 & echo $! > {pidfile}; wait"],
+        start_new_session=True)
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text().strip():
+            break
+        time.sleep(0.02)
+    child = int(pidfile.read_text())
+    downloader.stop_processes([proc], 3, 2)
+    for _ in range(100):          # the child is reaped by init, not by us
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.02)
+    else:
+        os.kill(child, 9)
+        pytest.fail("the sleep child outlived its parent's stop")
+
+
+def test_a_failed_exit_is_logged_with_the_last_output(host, monkeypatch, caplog):
+    import logging
+    with caplog.at_level(logging.WARNING):
+        _run_one(host, monkeypatch, FakeProc(["ERROR: no such video"], code=1))
+    assert "exited with 1" in caplog.text and "no such video" in caplog.text
+
+
+def test_a_failed_row_keeps_its_reason_and_the_end_says_so(host, monkeypatch):
+    host.download_queue = [{"url": URLS[0], "status": "Pending", "title": "t"}]
+    host._process_queue()
+    host._download_failed(host.started[0], "Download failed")
+    host.root.pump()
+    assert host.download_queue[0]["reason"] == "Download failed"
+    assert "failed" in host.status_var.get()
+    assert "complete" not in host.status_var.get().lower()
+    downloader.messagebox.showinfo.assert_not_called()
+    downloader.messagebox.showwarning.assert_called()
+
+
+def test_a_damaged_queue_file_is_set_aside_not_overwritten(host, tmp_path):
+    host.queue_file = str(tmp_path / "queue.json")
+    (tmp_path / "queue.json").write_text("{not json")
+    host._load_queue()
+    assert (tmp_path / "queue.json.bad").read_text() == "{not json"
+    assert host.download_queue == []

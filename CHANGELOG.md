@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   format it started with, in plain words rather than a yt-dlp selector. A
   click refused with "A download is already in progress" no longer changes
   them. The thumbnail box says "No thumbnail" when there is none.
+- **Cancelling or failing a download no longer leaves helpers running** (SNAT-0105)
+  On Linux and macOS, cancel also stops the ffmpeg that yt-dlp started. An
+  error mid-download now stops yt-dlp, a stuck one is forced to exit, and
+  odd characters in a title no longer break reading its output. A failed
+  queue row keeps its reason, and a queue with failures says "failed"
+  instead of "All queued downloads finished!". A failed download's last
+  output goes to the log. A damaged queue.json is kept as queue.json.bad.
 
 ### Changed
 
