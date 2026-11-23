@@ -153,6 +153,25 @@ def test_an_error_after_popen_stops_the_process(host, monkeypatch):
     assert proc.terminated
 
 
+def _running(pid):
+    """True while `pid` exists and is not a zombie.
+
+    The orphaned child is reaped by whatever is PID 1. A container with no
+    init (the act runner) never reaps it, so it stays a zombie: killed, yet
+    still answering kill(pid, 0). A zombie has stopped, so it counts as gone.
+    """
+    import os
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:          # no /proc (macOS): kill(pid, 0) is all we have
+        return True
+
+
 def test_stopping_a_download_reaches_its_ffmpeg_child(tmp_path):
     import os
     import subprocess
@@ -167,10 +186,8 @@ def test_stopping_a_download_reaches_its_ffmpeg_child(tmp_path):
         time.sleep(0.02)
     child = int(pidfile.read_text())
     downloader.stop_processes([proc], 3, 2)
-    for _ in range(100):          # the child is reaped by init, not by us
-        try:
-            os.kill(child, 0)
-        except ProcessLookupError:
+    for _ in range(100):
+        if not _running(child):
             break
         time.sleep(0.02)
     else:
