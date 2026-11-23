@@ -58,3 +58,25 @@ def test_theme_switches_leave_no_commands_behind(app):
         _switch_theme(app)
 
     assert _named_commands(app.root) == before
+
+
+def test_donate_clicks_leave_no_menu_behind(app):
+    app._show_donate_menu()
+    before = _named_commands(app.root)
+    children = len(app.donate_btn.winfo_children())
+
+    for _ in range(5):
+        app._show_donate_menu()
+        app.root.update()
+
+    assert len(app.donate_btn.winfo_children()) == children
+    assert _named_commands(app.root) == before
+
+
+def test_donate_after_a_theme_switch_still_works(app):
+    app._show_donate_menu()
+    _switch_theme(app)
+
+    app._show_donate_menu()
+
+    assert len(app.donate_btn.winfo_children()) == 1

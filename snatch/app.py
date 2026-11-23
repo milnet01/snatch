@@ -337,6 +337,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                                   self.app_update_offer)
 
         # Opens the donation pages .github/FUNDING.yml lists (SNAT-0015).
+        self._donate_menu = None
         self.donate_btn = ttk.Button(version_frame, text="Donate",
                                      command=self._show_donate_menu,
                                      style="Small.TButton")
@@ -412,7 +413,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
     def _show_donate_menu(self):
         """Offer the donation pages, just below the Donate button."""
         theme = get_theme()
-        menu = tk.Menu(self.donate_btn, tearoff=0,
+        # A menu per click, never freed, grew the process (SNAT-0128).
+        if self._donate_menu is not None:
+            self._donate_menu.destroy()
+        menu = self._donate_menu = tk.Menu(self.donate_btn, tearoff=0,
                        bg=theme.BG_LIGHT, fg=theme.FG,
                        activebackground=theme.ACCENT,
                        activeforeground=theme.BUTTON_FG)
