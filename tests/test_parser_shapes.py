@@ -24,9 +24,6 @@ import json
 import subprocess
 from types import SimpleNamespace
 
-import pytest
-
-from snatch import downloader
 from snatch.downloader import DownloaderMixin
 from snatch.tabs import search
 from snatch.tabs.media_info import MediaInfoTabMixin
@@ -63,10 +60,10 @@ class _SearchHost(SearchTabMixin):
     def _get_cookie_args(self, _state):
         return []
 
-    def _display_search_results(self, entries):
+    def _display_search_results(self, entries, generation=None):
         self.shown = entries
 
-    def _search_error(self, message):
+    def _search_error(self, message, generation=None):
         self.errors.append(message)
 
 
@@ -88,6 +85,7 @@ class _FormatsHost(DownloaderMixin):
         self.preview_title_var = _Var()
         self.preview_uploader_var = _Var()
         self.preview_duration_var = _Var()
+        self.thumb_label = SimpleNamespace(config=lambda **_kw: None)
         self.playlist = None
         self.format_list_updated = False
         self.errors = []
@@ -105,7 +103,10 @@ class _FormatsHost(DownloaderMixin):
     def _stop_indeterminate(self):
         pass
 
-    def _update_format_list(self):
+    def _update_format_list(self, formats, notes):
+        # The worker hands the parsed list over instead of setting
+        # self.formats itself (SNAT-0104); store it where the tests look.
+        self.formats = formats
         self.format_list_updated = True
 
     def _show_error(self, message):
@@ -164,11 +165,6 @@ def test_a_playlist_with_null_entries_falls_through_without_crashing():
     assert host.format_list_updated
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "SNAT-0095 found a real gap: _has_video_format iterates data['formats'] "
-    "without the isinstance(dict) filter, so a null format element raises "
-    "AttributeError and the user sees an error instead of the formats. Drop "
-    "this marker when that helper filters like the parser below it does."))
 def test_format_list_skips_null_and_non_dict_elements():
     video = {"format_id": "137", "ext": "mp4", "width": 1920, "height": 1080,
              "vcodec": "avc1", "acodec": "none"}

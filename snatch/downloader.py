@@ -498,7 +498,8 @@ class DownloaderMixin:
     def _has_video_format(data):
         """True if a -J payload offers at least one format carrying video."""
         return any(fmt.get("vcodec", "none") != "none"
-                   for fmt in (data.get("formats") or []))
+                   for fmt in (data.get("formats") or [])
+                   if isinstance(fmt, dict))
 
     def _cookie_failure_note(self, browser):
         """Word the note for cookies the app tried, failed on, and skipped.
