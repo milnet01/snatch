@@ -63,11 +63,10 @@ if os.path.isdir(MPV_DIR):
 else:
     print("[spec] no bin/mpv/ — in-app player will need a system mpv")
 
-# Data files (icons, etc.) bundled into the app.
+# Data files bundled into the app. Only icon.png is read at run time
+# (app._set_icon); icon_48.png and icon_64.png are for the distro packages.
 datas = [
     ("icon.png", "."),
-    ("icon_48.png", "."),
-    ("icon_64.png", "."),
 ]
 
 # ── Analysis ──────────────────────────────────────────────────────────

@@ -570,11 +570,11 @@ class DownloaderMixin:
 
         def fresh(fn):
             """`fn`, made a no-op once a newer fetch has started."""
-            return lambda: fn() if generation == self._fetch_generation else None
+            return (lambda fn=fn, generation=generation:
+                    fn() if generation == self._fetch_generation else None)
 
         notes = []
         try:
-            self.cookie_fallback_used = False
             cookie_args = self._get_cookie_args(cookie_state)
             cookies_requested = bool(cookie_args)
 
@@ -596,7 +596,6 @@ class DownloaderMixin:
                         self.failed_cookie_args = list(cookie_args)
                         result = retry
                         cookie_args = []
-                        self.cookie_fallback_used = True
                         notes.append(
                             self._cookie_failure_note(cookie_state[1]))
                 except subprocess.TimeoutExpired:
@@ -654,7 +653,6 @@ class DownloaderMixin:
                             # download rebuilds the same cookie arguments.
                             self.failed_cookie_args = list(cookie_args)
                             cookie_args = []
-                            self.cookie_fallback_used = True
                             notes.append(
                                 " Cookies returned audio only, so they were"
                                 " skipped.")
@@ -677,13 +675,15 @@ class DownloaderMixin:
             duration = data.get("duration")
             thumbnail_url = data.get("thumbnail", "")
 
-            self.root.after(0, fresh(lambda: self._set_fetched_title(title)))
+            self.root.after(0, fresh(lambda title=title: self._set_fetched_title(title)))
 
             dur_str = f"Duration: {format_duration(duration)}" if duration else ""
 
-            self.root.after(0, fresh(lambda: self.preview_title_var.set(title)))
-            self.root.after(0, fresh(lambda: self.preview_uploader_var.set(uploader)))
-            self.root.after(0, fresh(lambda: self.preview_duration_var.set(dur_str)))
+            self.root.after(0, fresh(lambda title=title: self.preview_title_var.set(title)))
+            self.root.after(0, fresh(lambda uploader=uploader:
+                                  self.preview_uploader_var.set(uploader)))
+            self.root.after(0, fresh(lambda dur_str=dur_str:
+                                  self.preview_duration_var.set(dur_str)))
 
             if thumbnail_url and HAS_PIL and thumbnail_url.startswith("https://"):
                 try:
@@ -725,9 +725,10 @@ class DownloaderMixin:
                 if entries:
                     del data  # Free large JSON before scheduling UI updates
                     pl_title = title or "Playlist"
-                    self.root.after(0, fresh(lambda: self._show_playlist(entries, pl_title)))
+                    self.root.after(0, fresh(lambda entries=entries, pl_title=pl_title:
+                                    self._show_playlist(entries, pl_title)))
                     self.root.after(0, fresh(self._stop_indeterminate))
-                    self.root.after(0, fresh(lambda: self.status_var.set(
+                    self.root.after(0, fresh(lambda entries=entries: self.status_var.set(
                         f"Playlist: {len(entries)} videos found")))
                     return
 
@@ -802,7 +803,8 @@ class DownloaderMixin:
                     "height": parsed_height,
                 })
 
-            self.root.after(0, fresh(lambda: self._update_format_list(parsed, notes)))
+            self.root.after(0, fresh(lambda parsed=parsed, notes=notes:
+                                    self._update_format_list(parsed, notes)))
 
         except subprocess.TimeoutExpired:
             self.root.after(0, fresh(lambda: self._show_error("Timeout while fetching formats")))
@@ -1223,7 +1225,7 @@ class DownloaderMixin:
                         pending_progress = float(progress_match.group(1))
 
                     if "[Merger]" in line or "[ExtractAudio]" in line:
-                        self.root.after(0, lambda: self._job_merging(job))
+                        self.root.after(0, lambda job=job: self._job_merging(job))
                         last_ui_update = time.monotonic()
                         pending_progress = None
                         pending_status = None
@@ -1264,11 +1266,11 @@ class DownloaderMixin:
                 return
             job.final_path = self._read_final_path(job.path_file)
             if proc.returncode == 0:
-                self.root.after(0, lambda: self._download_complete(job))
+                self.root.after(0, lambda job=job: self._download_complete(job))
             else:
                 log.warning("yt-dlp exited with %s. Last output: %s",
                             proc.returncode, " | ".join(tail))
-                self.root.after(0, lambda: self._download_failed(job, "Download failed"))
+                self.root.after(0, lambda job=job: self._download_failed(job, "Download failed"))
 
         except Exception as e:
             log.exception("Download failed")
@@ -1277,7 +1279,8 @@ class DownloaderMixin:
                 stop_processes([job.proc], self.TERMINATE_GRACE_SEC,
                                self.KILL_GRACE_SEC)
             message = f"Download error: {e}"
-            self.root.after(0, lambda: self._download_failed(job, message))
+            self.root.after(0, lambda job=job, message=message:
+                            self._download_failed(job, message))
         finally:
             self._remove_path_file(job.path_file)
 
@@ -1325,9 +1328,11 @@ class DownloaderMixin:
     def _flush_job_updates(self, job, progress, status):
         """Schedule a worker's pending updates onto the main thread."""
         if progress is not None:
-            self.root.after(0, lambda: self._job_progress(job, progress))
+            self.root.after(0, lambda job=job, progress=progress:
+                            self._job_progress(job, progress))
         if status is not None:
-            self.root.after(0, lambda: self._job_status(job, status))
+            self.root.after(0, lambda job=job, status=status:
+                            self._job_status(job, status))
 
     def _job_progress(self, job, percent):
         if job.cancelled:
@@ -1617,7 +1622,6 @@ class DownloaderMixin:
 
     def _show_playlist(self, entries, title):
         """Display playlist entries in the playlist treeview"""
-        self.is_playlist = True
         self.playlist_entries = entries
         # Before the format list, which is empty for a playlist: in a short
         # window the row packed first keeps its space (SNAT-0085).
@@ -1639,7 +1643,6 @@ class DownloaderMixin:
 
     def _hide_playlist(self):
         """Hide the playlist section"""
-        self.is_playlist = False
         self.playlist_entries = []
         self.playlist_frame.pack_forget()
 

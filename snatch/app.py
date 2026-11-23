@@ -112,7 +112,6 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
         # State variables
         self.video_title = ""
-        self.cookie_fallback_used = False
         self.fetch_notes = []
         self.failed_cookie_args = None
         self.video_thumbnail = None
@@ -140,7 +139,6 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.filter_res_var = tk.StringVar(value="All")
         self.filter_type_var = tk.StringVar(value="All")
         self.filter_ext_var = tk.StringVar(value="All")
-        self.is_playlist = False
         self.playlist_entries = []
         self.last_download_path = ""
         self.last_download_title = ""

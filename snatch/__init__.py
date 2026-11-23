@@ -3,7 +3,7 @@
 import shutil
 
 try:
-    from tkinterdnd2 import DND_TEXT, TkinterDnD
+    import tkinterdnd2  # noqa: F401 -- a presence probe, nothing is used here
     HAS_DND = True
 except ImportError:
     HAS_DND = False

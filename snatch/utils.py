@@ -140,6 +140,7 @@ def tighten_user_data_permissions(directory):
         fixed.append(name)
     return fixed
 
+
 def format_duration(seconds):
     """Format seconds into H:MM:SS or M:SS string"""
     if not seconds:

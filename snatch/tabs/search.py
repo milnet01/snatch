@@ -469,13 +469,15 @@ class SearchTabMixin:
             # Try parsing results even on non-zero exit (partial failures
             # like age-restricted videos still yield valid JSON output)
             if not result.stdout or not result.stdout.strip():
-                self.root.after(0, lambda: self._search_error(result.stderr, generation))
+                self.root.after(0, lambda result=result, generation=generation:
+                                self._search_error(result.stderr, generation))
                 return
 
             try:
                 data = json.loads(result.stdout)
             except json.JSONDecodeError:
-                self.root.after(0, lambda: self._search_error(result.stderr, generation))
+                self.root.after(0, lambda result=result, generation=generation:
+                                self._search_error(result.stderr, generation))
                 return
 
             # yt-dlp emits JSON null here for a playlist with no listable
@@ -489,7 +491,8 @@ class SearchTabMixin:
             del data  # Free large JSON response
 
             if not entries and result.returncode != 0:
-                self.root.after(0, lambda: self._search_error(result.stderr, generation))
+                self.root.after(0, lambda result=result, generation=generation:
+                                self._search_error(result.stderr, generation))
                 return
 
             if duration_filter != "Any":
@@ -501,13 +504,16 @@ class SearchTabMixin:
             # rows. Assigned here, a theme switch could clear it between this
             # line and the callback, leaving a populated tree whose every row
             # reported "Select a search result first" (SNAT-0049).
-            self.root.after(0, lambda: self._display_search_results(entries, generation))
+            self.root.after(0, lambda entries=entries, generation=generation:
+                                self._display_search_results(entries, generation))
 
         except subprocess.TimeoutExpired:
-            self.root.after(0, lambda: self._search_error("Search timed out", generation))
+            self.root.after(0, lambda generation=generation:
+                                self._search_error("Search timed out", generation))
         except Exception as e:
             log.exception("Search failed")
-            self.root.after(0, lambda e=e: self._search_error(str(e), generation))
+            self.root.after(0, lambda e=e, generation=generation:
+                                self._search_error(str(e), generation))
 
     def _stale_search(self, generation):
         """True when a newer search or a Clear has replaced this one."""
@@ -588,7 +594,8 @@ class SearchTabMixin:
         if self._date_after_id is not None:
             self.root.after_cancel(self._date_after_id)
         self._date_after_id = self.root.after(
-            DATE_FETCH_DEBOUNCE_MS, lambda: self._date_debounce_fired(idx, entry))
+            DATE_FETCH_DEBOUNCE_MS, lambda idx=idx, entry=entry:
+                self._date_debounce_fired(idx, entry))
 
     def _date_debounce_fired(self, idx, entry):
         self._date_after_id = None
@@ -642,8 +649,9 @@ class SearchTabMixin:
                 log.warning("Upload date fetch timed out for %s", url)
             except Exception:
                 log.exception("Upload date fetch failed for %s", url)
-            self.root.after(0, lambda: self._show_upload_date(
-                generation, idx, entry, date))
+            self.root.after(0, lambda generation=generation, idx=idx, entry=entry,
+                date=date: self._show_upload_date(
+                    generation, idx, entry, date))
 
         threading.Thread(target=worker, daemon=True).start()
 

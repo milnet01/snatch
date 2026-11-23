@@ -101,7 +101,6 @@ class FetchHost(DownloaderMixin):
         self.preview_uploader_var = FakeVar("")
         self.preview_duration_var = FakeVar("")
         self.failed_cookie_args = None
-        self.cookie_fallback_used = False
         self._get_base_cmd = lambda: ["yt-dlp"]
         self._show_error = MagicMock()
 
@@ -117,7 +116,6 @@ def test_audio_only_cookie_fallback_marks_the_cookies_failed():
     host._probe_formats = lambda url, args: ok(audio if args else video)
     state = ("", "chrome")
     host._fetch_formats_thread("https://example.invalid/v", state)
-    assert host.cookie_fallback_used
     assert host.failed_cookie_args == ["--cookies-from-browser", "chrome"]
     # so the download that follows does not rebuild the same cookies
     assert host._get_cookie_args(state) == []

@@ -28,7 +28,7 @@ def main():
         root = tk.Tk(className="Snatch")
 
     from .app import SnatchApp
-    app = SnatchApp(root)
+    SnatchApp(root)
     root.mainloop()
 
 

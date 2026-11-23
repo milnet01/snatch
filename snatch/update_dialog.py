@@ -115,7 +115,8 @@ class UpdateDialog(tk.Toplevel):
             path = download_verified(
                 self.offer, str(self.installer.target.parent),
                 on_progress=lambda done, total: after(
-                    0, lambda: self._show_progress(done, total)),
+                    0, lambda done=done, total=total:
+                    self._show_progress(done, total)),
                 cancelled=self._cancel.is_set)
         except UpdateCancelled:
             return
@@ -134,7 +135,7 @@ class UpdateDialog(tk.Toplevel):
             log.exception("Snatch update failed unexpectedly")
             after(0, lambda: self._failed(DOWNLOAD_FAILED))
             return
-        after(0, lambda: self._install(path))
+        after(0, lambda path=path: self._install(path))
 
     # ── Back on the main thread ──────────────────────────────────────
 

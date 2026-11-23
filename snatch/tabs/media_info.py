@@ -125,7 +125,8 @@ class MediaInfoTabMixin:
             generation = getattr(self, "_media_generation", 0)
 
         def show(text):
-            self.root.after(0, lambda: self._show_media_result(generation, text))
+            self.root.after(0, lambda generation=generation, text=text:
+                            self._show_media_result(generation, text))
 
         try:
             cmd = [

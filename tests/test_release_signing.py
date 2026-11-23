@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "sign-release.py"
 PRIVATE_KEY = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 GIT_TIMEOUT_SEC = 30
+# Folders the fallback skips: git data, and trees that hold other people's files.
+UNTRACKED_TREES = {".git", "build", "dist", ".venv", "venv", "archive",
+                   "node_modules", "__pycache__"}
 SIGN_TIMEOUT_SEC = 60
 
 FAKE_GH = textwrap.dedent("""\
@@ -51,7 +54,9 @@ def _tracked_files():
     The pre-push gate runs the suite in a container over a fresh worktree,
     whose .git points at a repository the container cannot see, so `git
     ls-files` exits 128 there. Every file present is a superset of the
-    tracked ones, so the fallback is stricter, never weaker.
+    tracked ones, so the fallback is stricter, never weaker -- except that it
+    skips folders no fresh checkout holds (a build tree, a virtual
+    environment, an archive), where an untracked third-party key would fail it.
     """
     try:
         listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT,
@@ -59,7 +64,8 @@ def _tracked_files():
                                 timeout=GIT_TIMEOUT_SEC)
     except (OSError, subprocess.CalledProcessError):
         return [p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*")
-                if ".git" not in p.relative_to(ROOT).parts]
+                if not UNTRACKED_TREES.intersection(
+                    p.relative_to(ROOT).parts)]
     return [name for name in listed.stdout.decode().split("\0") if name]
 
 

@@ -32,7 +32,6 @@ class FetchHost(DownloaderMixin):
         self.preview_duration_var = FakeVar("")
         self.thumb_label = MagicMock()
         self.failed_cookie_args = None
-        self.cookie_fallback_used = False
         self.formats = []
         self.fetch_notes = []
         self.video_title = ""
