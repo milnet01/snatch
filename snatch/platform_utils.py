@@ -39,8 +39,8 @@ _INSTALL_HINTS = {
         "linux": "sudo zypper install ffmpeg   (or apt/dnf/pacman)",
     },
     "mpv": {
-        "windows": ("Install mpv from https://mpv.io/installation/\n"
-                    "and restart the app."),
+        # The caller adds "Then restart the app." to every platform's step.
+        "windows": "Install mpv from https://mpv.io/installation/",
         "macos": "brew install mpv",
         "linux": "sudo zypper install mpv   (or apt/dnf/pacman)",
     },
@@ -275,7 +275,7 @@ def resource_path(*parts):
     return os.path.join(base, *parts)
 
 
-def _find_bundled_binary(name):
+def _find_bundled_binary(name, subdir=None):
     """Return the path to a bundled binary if present, else None.
 
     Frozen: <_MEIPASS>/bin/<name>(.exe), the copy inside the packaged app.
@@ -290,16 +290,19 @@ def _find_bundled_binary(name):
 
     Distro package: None. It ships no bin/, and a stray one in the install
     folder must never become the floor; the system's copies are (SNAT-0028).
+
+    `subdir` names a bundle kept as a directory, bin/<subdir>/<name>: mpv
+    needs its DLLs beside the executable (SNAT-0108).
     """
     if is_package_install():
         return None
     suffix = ".exe" if is_windows() else ""
+    parts = ("bin",) + ((subdir,) if subdir else ()) + (name + suffix,)
     if is_frozen():
-        candidate = resource_path("bin", name + suffix)
+        candidate = resource_path(*parts)
         return candidate if os.path.isfile(candidate) else None
     repo_bin = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "bin", name + suffix)
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), *parts)
     return repo_bin if os.path.isfile(repo_bin) else None
 
 
@@ -371,6 +374,11 @@ def find_ffprobe():
     return "ffprobe"
 
 
+def _find_bundled_mpv():
+    """The bundled mpv executable, or None; never a copy found on PATH."""
+    return _find_bundled_binary("mpv", subdir="mpv")
+
+
 def find_mpv():
     """Resolve mpv for the in-app player: bundled copy first, then PATH.
 
@@ -379,10 +387,9 @@ def find_mpv():
     the path to the executable, or None when there is no mpv at all — in
     which case the player falls back to opening the video in a browser.
     """
-    if is_frozen():
-        candidate = resource_path("bin", "mpv", "mpv" + (".exe" if is_windows() else ""))
-        if os.path.isfile(candidate):
-            return candidate
+    bundled = _find_bundled_mpv()
+    if bundled:
+        return bundled
     return shutil.which("mpv")
 
 

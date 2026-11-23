@@ -329,3 +329,136 @@ def test_a_bare_video_id_gets_a_date(monkeypatch):
                             start=lambda: started.append(1)))
     host._fetch_upload_date(0, host.search_results[0])  # url is a bare id
     assert started == [1]
+
+
+# -- SNAT-0108: player ---------------------------------------------------
+
+import os
+import socket
+import threading
+
+from snatch import platform_utils, player, selftest
+
+import test_mpv_socket as mpv_fixtures
+
+
+@pytest.fixture
+def phost(monkeypatch):
+    monkeypatch.setattr(player.subprocess, "Popen", mpv_fixtures._FakePopen)
+    monkeypatch.setattr(player, "find_mpv", lambda: "/usr/bin/mpv")
+    monkeypatch.setattr(player, "find_ytdlp", lambda: None)
+    monkeypatch.setattr(player, "is_windows", lambda: False)
+    h = mpv_fixtures._Host()
+    yield h
+    h._stop_player(blocking=True)
+
+
+def test_a_late_poll_reply_cannot_start_a_second_loop(phost):
+    phost._play_in_mpv("https://example.com/a.mp4")
+    old = phost.mpv_process
+    phost._stop_player()
+    phost._play_in_mpv("https://example.com/b.mp4")   # a new player
+    phost.player_update_id = None
+    phost._apply_player_state(1.0, 10.0, old)         # reply for the old one
+    assert phost.player_update_id is None             # no loop scheduled
+    phost._apply_player_state(1.0, 10.0, phost.mpv_process)
+    assert phost.player_update_id is not None
+
+
+def test_ytdlp_path_goes_through_script_opts_append(phost, monkeypatch):
+    monkeypatch.setattr(player, "find_ytdlp", lambda: "/opt/a,b/yt-dlp")
+    monkeypatch.setattr(player.os.path, "isfile", lambda p: True)
+    phost._play_in_mpv("https://example.com/a.mp4")
+    cmd = mpv_fixtures._FakePopen.last_cmd
+    assert "--script-opts-append=ytdl_hook-ytdl_path=/opt/a,b/yt-dlp" in cmd
+    assert not any(a.startswith("--script-opts=") for a in cmd)
+
+
+def test_a_refused_launch_undoes_the_ui(phost, monkeypatch):
+    def refuse(cmd, **kw):
+        raise PermissionError("not executable")
+
+    monkeypatch.setattr(player.subprocess, "Popen", refuse)
+    phost.play_pause_btn = MagicMock()
+    phost._play_in_mpv("https://example.com/a.mp4")
+    assert phost._mpv_socket_dir is None and phost.mpv_socket_path == ""
+    phost.play_pause_btn.config.assert_called_with(text="Play")
+
+
+def test_stopping_does_not_wait_for_mpv_on_the_main_thread(phost):
+    release = threading.Event()
+    waited = threading.Event()
+
+    class Slow(mpv_fixtures._FakePopen):
+        def wait(self, timeout=None):
+            waited.set()
+            release.wait(5)
+            return 0
+
+    phost._play_in_mpv("https://example.com/a.mp4")
+    phost.mpv_process = Slow(["mpv"])
+    phost._stop_player()                 # must return while wait() blocks
+    assert phost.mpv_process is None
+    assert waited.wait(2)
+    release.set()
+
+
+def _serve(path, lines):
+    """One-shot server: reads a request, answers with `lines`."""
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(path)
+    srv.listen(1)
+
+    def run():
+        conn, _ = srv.accept()
+        req = json.loads(conn.recv(4096).decode())
+        for line in lines(req["request_id"]):
+            conn.sendall((json.dumps(line) + "\n").encode())
+        conn.close()
+        srv.close()
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def test_the_reply_is_matched_by_request_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(player, "is_windows", lambda: False)
+    host = mpv_fixtures._Host()
+    host.mpv_socket_path = str(tmp_path / "ipc")
+    _serve(host.mpv_socket_path, lambda rid: [
+        {"event": "property-change", "data": 99},       # an event, with data
+        {"request_id": rid + 100, "data": 7},          # someone else's reply
+        {"request_id": rid, "error": "success", "data": 42}])
+    assert host._mpv_command(["get_property", "time-pos"])["data"] == 42
+
+
+# SNAT-0108 platform half
+
+def test_the_windows_install_hint_does_not_say_restart_twice():
+    text = player._no_player_message()
+    for system in ("windows", "macos", "linux"):
+        hint = platform_utils._INSTALL_HINTS["mpv"][system]
+        assert "restart" not in hint
+    assert text.count("restart the app") == 1
+
+
+def test_find_mpv_uses_the_shared_bundled_lookup(tmp_path, monkeypatch):
+    exe = tmp_path / "bin" / "mpv" / "mpv"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    monkeypatch.setattr(platform_utils, "is_windows", lambda: False)
+    monkeypatch.setattr(platform_utils, "is_frozen", lambda: False)
+    monkeypatch.setattr(platform_utils, "is_package_install", lambda: False)
+    monkeypatch.setattr(platform_utils.shutil, "which", lambda n: None)
+    monkeypatch.setattr(platform_utils.os.path, "abspath", lambda p: str(
+        tmp_path / "snatch" / "platform_utils.py"))
+    assert platform_utils.find_mpv() == str(exe)            # a source run
+    monkeypatch.setattr(platform_utils, "is_package_install", lambda: True)
+    assert platform_utils.find_mpv() is None                # a distro package
+
+
+def test_the_bundled_mpv_self_test_ignores_a_path_mpv(monkeypatch):
+    monkeypatch.setattr(platform_utils, "is_frozen", lambda: True)
+    monkeypatch.setattr(platform_utils, "_find_bundled_mpv", lambda: None)
+    monkeypatch.setattr(platform_utils.shutil, "which", lambda n: "/usr/bin/mpv")
+    with pytest.raises(RuntimeError, match="not in the bundle"):
+        selftest._check_binary("mpv")()

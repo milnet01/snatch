@@ -504,7 +504,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         """
         if self.is_downloading:
             self.cancel_download()
-        self._stop_player()
+        self._stop_player(blocking=True)
         self._stop_search_anim()
         self._save_config()
         self._save_queue()

@@ -1,5 +1,6 @@
 """Embedded mpv player control via IPC socket"""
 
+import itertools
 import os
 import json
 import shutil
@@ -76,6 +77,11 @@ class PlayerMixin:
     VOLUME_DEBOUNCE_MS = 120
     # How long mpv gets to exit on terminate() before it is killed.
     TERMINATE_GRACE_SEC = 3
+    # How long a killed mpv gets to be reaped (STANDARDS.md 6.3 item 3).
+    KILL_GRACE_SEC = 2
+    # Ids for IPC requests. next() on a count is atomic under the GIL, and
+    # commands are sent from several worker threads.
+    _request_ids = itertools.count(1)
 
     def _play_in_mpv(self, url, title=""):
         """Launch mpv embedded in the player frame"""
@@ -150,7 +156,9 @@ class PlayerMixin:
         # though the app ships one.
         ytdlp_bin = find_ytdlp()
         if ytdlp_bin and os.path.isfile(ytdlp_bin):
-            cmd.append(f"--script-opts=ytdl_hook-ytdl_path={ytdlp_bin}")
+            # -append for the reason given at the cookie option below: a
+            # comma in the path would split plain --script-opts.
+            cmd.append(f"--script-opts-append=ytdl_hook-ytdl_path={ytdlp_bin}")
 
         # Pass cookies to mpv's yt-dlp in the same order every download uses
         # (STANDARDS.md 12.3): a selected browser wins over cookies.txt. This
@@ -177,13 +185,22 @@ class PlayerMixin:
             self.mpv_process = subprocess.Popen(
                 cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 env=_embedding_env())
-        except FileNotFoundError:
-            # mpv never started, so nothing will use the socket directory.
+        except OSError as exc:
+            # mpv never started (missing, not executable, refused), so
+            # nothing will use the socket directory, and the controls go
+            # back to where they were.
+            log.warning("Could not start mpv", exc_info=True)
             if self._mpv_socket_dir:
                 shutil.rmtree(self._mpv_socket_dir, ignore_errors=True)
             self._mpv_socket_dir = None
             self.mpv_socket_path = ""
-            self.player_status_label.config(text=_no_player_message())
+            self.play_pause_btn.config(text="Play")
+            self.now_playing_var.set("")
+            if isinstance(exc, FileNotFoundError):
+                text = _no_player_message()
+            else:
+                text = f"Could not start the player:\n{exc}"
+            self.player_status_label.config(text=text)
             self.player_status_label.place(relx=0.5, rely=0.5, anchor="center")
             return
 
@@ -247,29 +264,26 @@ class PlayerMixin:
             try:
                 sock.settimeout(0.5)
                 sock.connect(self.mpv_socket_path)
-                msg = json.dumps({"command": command}) + "\n"
+                # mpv interleaves event lines with replies on one stream, so
+                # the reply is the line that carries this request's id.
+                request_id = next(self._request_ids)
+                msg = json.dumps({"command": command,
+                                  "request_id": request_id}) + "\n"
                 sock.sendall(msg.encode())
                 data = b""
                 while len(data) < self.SOCKET_RECV_CAP:
                     try:
                         chunk = sock.recv(self.SOCKET_CHUNK_SIZE)
-                        if not chunk:
-                            break
-                        data += chunk
-                        if b"\n" in data:
-                            break
                     except socket.timeout:
                         break
+                    if not chunk:
+                        break
+                    data += chunk
+                    resp = self._find_reply(data, request_id)
+                    if resp is not None:
+                        return resp
             finally:
                 sock.close()
-            if data:
-                for line in data.decode().strip().split("\n"):
-                    try:
-                        resp = json.loads(line)
-                        if "data" in resp:
-                            return resp
-                    except json.JSONDecodeError:
-                        continue
             return None
         except (OSError, ValueError):
             # socket.timeout, ConnectionRefusedError and every other socket
@@ -278,6 +292,18 @@ class PlayerMixin:
             # is already handled per line above.
             log.debug("mpv IPC command failed", exc_info=True)
             return None
+
+    @staticmethod
+    def _find_reply(data, request_id):
+        """The complete line in `data` answering `request_id`, or None."""
+        for line in data.decode(errors="replace").split("\n")[:-1]:
+            try:
+                resp = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(resp, dict) and resp.get("request_id") == request_id:
+                return resp
+        return None
 
     def _mpv_command_async(self, command, on_result=None):
         """Run one IPC round-trip off the GUI thread.
@@ -318,8 +344,14 @@ class PlayerMixin:
         self._mpv_set_property("pause", self.player_paused)
         self.play_pause_btn.config(text="Play" if self.player_paused else "Pause")
 
-    def _stop_player(self):
-        """Stop mpv and clean up"""
+    def _stop_player(self, blocking=False):
+        """Stop mpv and clean up.
+
+        mpv is asked to exit here, but waiting for it, and killing it if it
+        will not, happens on a worker: that wait was up to 3 + 2 s on the Tk
+        thread. `blocking=True` waits here, for the app's own shutdown,
+        where a daemon thread would be cut off.
+        """
         if self.player_update_id:
             self.root.after_cancel(self.player_update_id)
             self.player_update_id = None
@@ -330,23 +362,19 @@ class PlayerMixin:
             self.root.after_cancel(self._volume_send_id)
             self._volume_send_id = None
 
-        if self.mpv_process:
+        proc = self.mpv_process
+        self.mpv_process = None
+        if proc:
             try:
-                self.mpv_process.terminate()
-                self.mpv_process.wait(timeout=self.TERMINATE_GRACE_SEC)
-            except subprocess.TimeoutExpired:
-                self.mpv_process.kill()
-                # Reap it, as cancel_download does: a killed process nobody
-                # waits on lingers as a zombie (STANDARDS.md 6.3 item 3).
-                try:
-                    self.mpv_process.wait(timeout=self.TERMINATE_GRACE_SEC)
-                except subprocess.TimeoutExpired:
-                    log.debug("mpv had not exited after kill()")
+                proc.terminate()
             except OSError:
-                # terminate() on a process that has already gone, or a kill
-                # we are not permitted to send.
-                log.debug("Tearing down the mpv process failed", exc_info=True)
-            self.mpv_process = None
+                # A process that has already gone.
+                log.debug("Terminating mpv failed", exc_info=True)
+            if blocking:
+                self._reap_mpv(proc)
+            else:
+                threading.Thread(target=self._reap_mpv, args=(proc,),
+                                 daemon=True).start()
 
         # The socket and its private directory go together. The old code
         # unlinked the socket unguarded here, so a squatted path in a sticky
@@ -366,6 +394,23 @@ class PlayerMixin:
         self.player_status_label.config(text="No video loaded",
                                         fg=get_theme().FG_DIM)
         self.player_status_label.place(relx=0.5, rely=0.5, anchor="center")
+
+    def _reap_mpv(self, proc):
+        """Wait for a terminated mpv, kill it if it stays, and reap it."""
+        try:
+            proc.wait(timeout=self.TERMINATE_GRACE_SEC)
+        except subprocess.TimeoutExpired:
+            try:
+                proc.kill()
+                # Reap it, as cancel_download does: a killed process nobody
+                # waits on lingers as a zombie (STANDARDS.md 6.3 item 3).
+                proc.wait(timeout=self.KILL_GRACE_SEC)
+            except subprocess.TimeoutExpired:
+                log.debug("mpv had not exited after kill()")
+            except OSError:
+                log.debug("Killing mpv failed", exc_info=True)
+        except OSError:
+            log.debug("Tearing down the mpv process failed", exc_info=True)
 
     def _on_volume_change(self, value):
         """Update mpv volume, coalescing a drag into a single send.
@@ -418,22 +463,29 @@ class PlayerMixin:
                 self._stop_player()
             return
 
+        proc = self.mpv_process
+
         def poll():
             pos = self._mpv_get_property("time-pos")
             dur = self._mpv_get_property("duration")
-            self.root.after(0, lambda: self._apply_player_state(pos, dur))
+            self.root.after(0, lambda: self._apply_player_state(pos, dur, proc))
 
         threading.Thread(target=poll, daemon=True).start()
 
-    def _apply_player_state(self, pos, dur):
+    def _apply_player_state(self, pos, dur, proc=None):
         """Update the seek bar and schedule the next poll. Main thread.
 
         The next poll is scheduled from here rather than from
         _update_player_state, so only one is ever in flight. The guard below
         is what stops a reply that was already on its way from restarting the
-        loop after _stop_player, which sets mpv_process to None.
+        loop after _stop_player, which sets mpv_process to None. `proc` is
+        the player the poll was asked about: a reply that outlived it, and
+        arrives after another player has started, would otherwise schedule
+        a second permanent loop beside the new player's own (SNAT-0108).
         """
         if not self.mpv_process or self.mpv_process.poll() is not None:
+            return
+        if proc is not None and proc is not self.mpv_process:
             return
 
         if pos is not None and dur is not None and dur > 0:

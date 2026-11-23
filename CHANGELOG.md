@@ -42,6 +42,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   The upload date is fetched for the row you stop on, one at a time. Clear
   now also drops the results of a search still running. A result that is a
   bare video id gets its date too.
+- **Player: fewer stuck or silent failures** (SNAT-0108)
+  Switching videos no longer leaves extra position pollers running.
+  Replies from mpv are matched to their request, so a status event cannot
+  be mistaken for an answer. A yt-dlp path containing a comma now works for
+  playback. If mpv cannot be started the Play button resets and says why.
+  Stopping a video no longer freezes the window while mpv exits. The
+  Windows "install mpv" text says "restart" once. The packaged-build
+  self-test no longer passes on an mpv found on PATH, and a source run
+  finds mpv in bin/mpv/.
 
 ### Changed
 

@@ -114,12 +114,11 @@ def _probe(path):
 
 def _check_binary(name):
     def check():
-        if name == "mpv":
-            path = platform_utils.find_mpv()
-            bundled = path and platform_utils.is_frozen()
-        else:
-            path = platform_utils._find_bundled_binary(name)
-            bundled = path is not None
+        # The bundled copy itself, never find_mpv(): that falls back to
+        # PATH, so a build with no mpv in it passed on a machine that had one.
+        path = (platform_utils._find_bundled_mpv() if name == "mpv"
+                else platform_utils._find_bundled_binary(name))
+        bundled = path is not None
         if not bundled:
             if platform_utils.is_frozen():
                 raise RuntimeError(f"{name} is not in the bundle")
