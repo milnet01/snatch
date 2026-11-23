@@ -18,7 +18,6 @@ reliably, which is why this is asserted structurally.
 import ast
 import pathlib
 import threading
-import time
 
 import pytest
 
@@ -54,6 +53,10 @@ def _tk_access_outside_after(func_node):
 
     Anything passed to root.after runs on the main thread by definition, so
     its subtree is not walked.
+
+    What counts as a Tk variable is a naming convention: an attribute whose
+    name ends in `_var`, read with .get() or .set(). An alias or a getattr()
+    slips past it, so a new Tk variable must keep the suffix to stay covered.
     """
     found = []
 
@@ -177,9 +180,18 @@ class _Root:
 
 
 def test_an_ipc_round_trip_does_not_run_on_the_caller_thread():
-    """The whole point: a wedged mpv must not stall whoever asked."""
+    """The whole point: a wedged mpv must not stall whoever asked.
+
+    The fake command holds on an Event the test releases, so "the caller was
+    not blocked" is the plain fact that the call returned while the command
+    was still waiting -- no sleep and no timing margin. Were the command run
+    inline, it would wait out its own 5 s cap on this thread and the
+    assertions below would fail.
+    """
+    started = threading.Event()
+    gate = threading.Event()
     ran_on = {}
-    released = threading.Event()
+    finished = []
 
     class Host(PlayerMixin):
         def __init__(self):
@@ -187,43 +199,53 @@ def test_an_ipc_round_trip_does_not_run_on_the_caller_thread():
 
         def _mpv_command(self, command):
             ran_on["thread"] = threading.current_thread().name
-            time.sleep(0.05)
-            released.set()
+            started.set()
+            gate.wait(5)
+            finished.append(True)
             return {"data": 1}
 
     host = Host()
     caller = threading.current_thread().name
 
-    started = time.monotonic()
     host._mpv_command_async(["get_property", "duration"])
-    returned_after = time.monotonic() - started
-
-    assert released.wait(2), "the command never ran"
-    assert ran_on["thread"] != caller
-    assert returned_after < 0.05, "the caller blocked for the round-trip"
+    try:
+        assert started.wait(2), "the command never ran"
+        assert ran_on["thread"] != caller
+        assert not finished, "the caller waited for the round-trip"
+    finally:
+        gate.set()
 
 
 def test_a_result_comes_back_through_root_after():
     """Rule 2 in the other direction: the reply lands on the main thread."""
-    done = threading.Event()
+    scheduled = threading.Event()
+
+    class _SignallingRoot(_Root):
+        def after(self, ms, func=None):
+            token = super().after(ms, func)
+            scheduled.set()
+            return token
 
     class Host(PlayerMixin):
         def __init__(self):
-            self.root = _Root()
+            self.root = _SignallingRoot()
 
         def _mpv_command(self, command):
             return {"data": 42}
 
     host = Host()
-    host._mpv_command_async(["get_property", "x"], on_result=lambda r: None)
-    for _ in range(200):
-        if host.root.scheduled:
-            done.set()
-            break
-        time.sleep(0.01)
+    received = []
+    host._mpv_command_async(
+        ["get_property", "x"],
+        on_result=lambda r: received.append((r, threading.current_thread())))
 
-    assert done.is_set(), "the result was never scheduled onto the main thread"
+    assert scheduled.wait(2), "the result was never scheduled onto the main thread"
     assert host.root.scheduled[0][1] == 0, "should be after(0, ...), not a delay"
+    # Run the scheduled callback here, as Tk's main loop would: it must carry
+    # the reply, and it runs on whichever thread calls it, not the worker.
+    assert received == []
+    host.root.scheduled[0][2]()
+    assert received == [({"data": 42}, threading.current_thread())]
 
 
 def test_dragging_the_volume_slider_sends_once():
