@@ -5184,7 +5184,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: gui, download-engine, packaging.
 
-- 📋 [SNAT-0127] **Measure before fixing (download engine): progress-line rate, indeterminate bar step, thumbnail ordering, playlist memory, queue redraw, info-json reuse.**
+- ✅ [SNAT-0127] **Measure before fixing (download engine): progress-line rate, indeterminate bar step, thumbnail ordering, playlist memory, queue redraw, info-json reuse.**
   Review type: Codebase.
   Each entry carries its measure-with line; none is fixed until
     measured.
@@ -5218,12 +5218,29 @@ Work order, by batch (each batch ends with the full local gate green):
     a long session.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in eaa12c6: thumbnail fetch moved after the format
+  list is scheduled (measured 0.74-0.98 s over 5 real YouTube
+  thumbnails, 10 s cap on a stall); verified by
+  test_formats_are_shown_before_the_thumbnail_is_fetched, red before,
+  green after. Dropped on measure: (a) --newline rate: 200 MB local
+  download printed 61 progress lines (about 20/s worst case), so reader
+  cost is negligible; no --progress-delta. (b) progress_bar.start(15):
+  app CPU 2.0/2.0/2.2 % at 15 ms vs 1.7/1.5/1.7 % at 50 ms, Xvfb 0.5 vs
+  0.3-0.5 % (6 s runs, quiet-machine); a 0.4-point gap. (c)
+  playlist_entries: 100 flat entries parse to 226 KB (about 2.3 KB
+  each), replaced on the next fetch, no growth; SNAT-0093's
+  --flat-playlist already cut the payload. (d) --load-info-json: not
+  adopted, format URLs expire and cookies may differ, risk outweighs one
+  extraction; not timed. (e) queue redraw: full tree rebuild of 1000
+  rows 6.4 ms, _show_queue_progress with 3 running and 1000 rows 0.16 ms
+  per call (SNAT-0107-era per-row _set_row_status already redraws only
+  running rows). (f) Done rows: 1000 queue rows hold 314 KB.
   **Layman:** Possible speed and memory costs in downloading; each must be timed first so only real ones get fixed.
   Kind: perf.
   Source: review-2026-11-23.
   Lanes: download-engine.
 
-- 📋 [SNAT-0128] **Measure before fixing (UI): ffprobe at launch and theme switch, bind_all leak, Donate menu, _layout twice, theme rebuild cost.**
+- ✅ [SNAT-0128] **Measure before fixing (UI): ffprobe at launch and theme switch, bind_all leak, Donate menu, _layout twice, theme rebuild cost.**
   Review type: Codebase.
   Each entry carries its measure-with line; none is fixed until
     measured.
@@ -5250,12 +5267,23 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Closed 2026-11-23 with no code change; every candidate measured small
+  (counts exact, timings under quiet-machine except the theme-switch
+  time). ffprobe: one process per launch with a remembered file plus one
+  per theme switch (51 execs over launch plus 50 switches by strace), 90
+  ms warm / 151 ms cold on a 2 s clip, on a background thread. bind_all:
+  +3 Tcl commands per theme switch (457 to 607 over 50), RSS about 1 KB
+  per switch. Donate: one Menu per click, +10 KB RSS each (500 clicks
+  +4964 KB). _layout: 62 calls over 30 resize steps (2 per step), 12 us
+  per call. Theme rebuild: 150 ms median, 232 ms max over 50 switches,
+  measured on a loaded machine (not re-timed quiet); one click, not felt
+  as a freeze. None justify the change.
   **Layman:** Possible small costs in the window code; each must be measured first.
   Kind: perf.
   Source: review-2026-11-23.
   Lanes: gui, tabs.
 
-- 📋 [SNAT-0129] **Measure before fixing (player and update): poll cost, stop wait, skipped-version fetch, per-launch API calls, cleanup_stale on the GUI thread.**
+- ✅ [SNAT-0129] **Measure before fixing (player and update): poll cost, stop wait, skipped-version fetch, per-launch API calls, cleanup_stale on the GUI thread.**
   Review type: Codebase.
   Each entry carries its measure-with line; none is fixed until
     measured.
@@ -5283,6 +5311,18 @@ Work order, by batch (each batch ends with the full local gate green):
     folder, strace -c; fix: measure first.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in c4b2874: a dismissed update no longer fetches the
+  30-release notes list (requests per launch for the app update check 2
+  to 1; yt-dlp check is a separate 1); verified by
+  test_dismissed_version_fetches_no_release_notes, red (2 requests)
+  before, green after. Already fixed earlier: _stop_player no longer
+  blocks the Tk thread (SNAT-0108, e2cd27a). Dropped on measure:
+  per-launch API calls beyond that (2 requests, far under the 60/h
+  limit; ETag state not worth it); cleanup_stale on a 10,000-file folder
+  4.6-5.3 ms; poll cost: 2 polls per second playing, 1 paused, 2 socket
+  connects and 1 thread each (SNAT-0108 already slowed the paused poll);
+  CPU for the poll not measured (the headless rig could not drive worker
+  callbacks without mainloop), the count is small enough to drop.
   **Layman:** Possible idle-CPU and start-up costs in the player and update checks; each must be measured first.
   Kind: perf.
   Source: review-2026-11-23.
