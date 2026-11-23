@@ -76,7 +76,8 @@ class _QueuedRoot:
 
 def _refresh_host(tmp_path, extract):
     h = SimpleNamespace(
-        browser_var=FakeVar("firefox"), script_dir=str(tmp_path),
+        browser_var=FakeVar("firefox"), data_dir=str(tmp_path),
+        cookies_path=str(tmp_path / "cookies.txt"),
         cookies_file_var=FakeVar(""), status_var=FakeVar(""),
         refresh_cookies_btn=MagicMock(), root=_QueuedRoot(),
         _extract_browser_cookies=extract)
@@ -205,7 +206,7 @@ def test_an_oversized_release_reply_is_refused(vhost, monkeypatch):
     _serve(monkeypatch, response)
     vhost._check_version_thread()
     assert response.asked == [cap + 1]
-    assert vhost.update_btn.text == "Check failed"
+    assert vhost.ytdlp_update_btn.text == "Check failed"
     assert not vhost._show_update_available.called
 
 
@@ -222,7 +223,7 @@ def test_a_bad_release_reply_sets_a_defined_state(vhost, monkeypatch,
                                                   body, raised):
     _serve(monkeypatch, _Response(body, raise_on_read=raised))
     vhost._check_version_thread()
-    assert vhost.update_btn.text == "Check failed"
+    assert vhost.ytdlp_update_btn.text == "Check failed"
 
 
 def test_a_deeply_nested_app_release_reply_is_silent(monkeypatch):
@@ -321,12 +322,12 @@ def test_the_log_file_is_created_owner_only(tmp_path, monkeypatch):
 
 def _ytdlp_update_host(monkeypatch, target, body=b"new yt-dlp"):
     monkeypatch.setattr(version_module, "user_bin_dir", lambda: str(target))
-    monkeypatch.setattr(version_module, "_expected_digest",
+    monkeypatch.setattr(version_module, "_ytdlp_expected_digest",
                         lambda tag, asset: hashlib.sha256(body).hexdigest())
     monkeypatch.setattr(version_module, "_open_https",
                         lambda url, timeout: io.BytesIO(body))
     h = _Host()
-    h.latest_version = "2026.09.01.000000"
+    h.ytdlp_latest_version = "2026.09.01.000000"
     h._probe_version = lambda path: "2026.09.01"
     h._update_complete = MagicMock()
     h._update_failed = MagicMock()

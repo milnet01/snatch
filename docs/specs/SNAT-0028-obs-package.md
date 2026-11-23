@@ -46,7 +46,7 @@ Checked 2026-11-16 by running a read-only copy (recorded on SNAT-0028):
    /usr/bin/qjs` → `quickjs`), and yt-dlp's `utils/_jsruntime.py` looks for
    `qjs`. So a package relying on QuickJS gets no runtime.
 6. **The window icon is looked up in the data folder.** `SnatchApp._set_icon`
-   joins `self.script_dir` (that is, `app_data_dir()`) with `icon.png`. Once
+   joins `self.data_dir` (that is, `app_data_dir()`) with `icon.png`. Once
    the data folder is in `$HOME`, the icon is not there.
 7. **There is no package recipe.** The repository has no RPM spec, OBS
    service file, installed launcher, installed desktop entry or AppStream
@@ -144,7 +144,7 @@ is loaded in `SnatchApp.__init__` and written by `_save_config`.
 `_show_update_available` becomes:
 
 ```python
-self.update_btn.config(text=f"Update to {self.latest_version}", state=tk.NORMAL)
+self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}", state=tk.NORMAL)
 self.status_var.set(...)                       # unchanged
 if is_package_install() and not updated_ytdlp_path():
     if self.ytdlp_offer_shown:

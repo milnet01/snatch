@@ -208,7 +208,8 @@ def test_refresh_for_a_non_firefox_browser_keeps_cookies_txt(
     info = MagicMock()
     monkeypatch.setattr("snatch.tabs.download.messagebox", info)
     h = SimpleNamespace(
-        browser_var=FakeVar("chrome"), script_dir=str(tmp_path),
+        browser_var=FakeVar("chrome"), data_dir=str(tmp_path),
+        cookies_path=str(tmp_path / "cookies.txt"),
         cookies_file_var=FakeVar(str(saved)), status_var=FakeVar(""),
         _extract_browser_cookies=lambda: None)
     DownloadTabMixin._refresh_cookies(h)
@@ -223,7 +224,8 @@ def test_failed_firefox_refresh_keeps_cookies_txt(tmp_path, monkeypatch):
     saved.write_text("keep me")
     monkeypatch.setattr("snatch.tabs.download.messagebox", MagicMock())
     h = SimpleNamespace(
-        browser_var=FakeVar("firefox"), script_dir=str(tmp_path),
+        browser_var=FakeVar("firefox"), data_dir=str(tmp_path),
+        cookies_path=str(tmp_path / "cookies.txt"),
         cookies_file_var=FakeVar(str(saved)), status_var=FakeVar(""),
         refresh_cookies_btn=MagicMock())
     # The worker's result, as it reaches the main thread (SNAT-0098).

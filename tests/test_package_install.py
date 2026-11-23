@@ -148,15 +148,15 @@ class Host(VersionMixin):
     def __init__(self, offer_shown=False):
         self.root = MagicMock()
         self.root.after = lambda _ms, fn: fn()
-        self.update_btn = MagicMock()
+        self.ytdlp_update_btn = MagicMock()
         self.app_update_btn = MagicMock()
         self.status_var = MagicMock()
         self.version_var = MagicMock()
-        self.current_version = "2025.10.22"
-        self.latest_version = "2026.11.01.000000"
+        self.ytdlp_current_version = "2025.10.22"
+        self.ytdlp_latest_version = "2026.11.01.000000"
         self.ytdlp_offer_shown = offer_shown
         self._save_config = MagicMock()
-        self.check_version = MagicMock()
+        self.check_ytdlp_version = MagicMock()
         self.update_installer = None
 
 
@@ -204,7 +204,7 @@ def test_offer_is_shown_once(package, dialogs, monkeypatch):
     later = Host(offer_shown=saved["ytdlp_offer_shown"])
     later._show_update_available()
     dialogs.askyesno.assert_not_called()
-    later.update_btn.config.assert_called_with(
+    later.ytdlp_update_btn.config.assert_called_with(
         text="Update to 2026.11.01.000000", state=version.tk.NORMAL)
 
 
@@ -245,7 +245,7 @@ def _texts(host, dialogs):
     """The four places the fallback copy is named."""
     dialogs.askyesno.return_value = True
     host._refresh_idle_button()
-    button = host.update_btn.config.call_args.kwargs["text"]
+    button = host.ytdlp_update_btn.config.call_args.kwargs["text"]
     host._do_update = MagicMock()
     host._prompt_update()
     update = dialogs.askyesno.call_args.args[1]
@@ -302,7 +302,7 @@ def test_window_icon_comes_from_the_install(package, monkeypatch):
     photo = MagicMock()
     monkeypatch.setattr(app.tk, "PhotoImage", photo)
     host = MagicMock()
-    host.script_dir = str(package.data)
+    host.data_dir = str(package.data)
     SnatchApp._set_icon(host)
     photo.assert_called_once_with(file=str(package.root / "icon.png"))
 

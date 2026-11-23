@@ -85,7 +85,7 @@ def test_expected_digest_reads_the_published_manifest(monkeypatch):
     import snatch.version as v
     good = "a" * 64
     _sums(monkeypatch, f"{good}  yt-dlp\n{'b' * 64}  yt-dlp.exe\n")
-    assert v._expected_digest("2026.08.30.232658", "yt-dlp") == good
+    assert v._ytdlp_expected_digest("2026.08.30.232658", "yt-dlp") == good
 
 
 def test_expected_digest_raises_when_the_asset_is_absent(monkeypatch):
@@ -94,18 +94,18 @@ def test_expected_digest_raises_when_the_asset_is_absent(monkeypatch):
     # No digest means nothing to verify against, and the caller must not
     # fall back to writing the file anyway.
     with pytest.raises(ValueError):
-        v._expected_digest("2026.08.30.232658", "yt-dlp")
+        v._ytdlp_expected_digest("2026.08.30.232658", "yt-dlp")
 
 
 def test_expected_digest_rejects_a_malformed_digest(monkeypatch):
     import snatch.version as v
     _sums(monkeypatch, "not-a-sha  yt-dlp\n")
     with pytest.raises(ValueError):
-        v._expected_digest("2026.08.30.232658", "yt-dlp")
+        v._ytdlp_expected_digest("2026.08.30.232658", "yt-dlp")
 
 
 def test_expected_digest_rejects_a_short_hex_digest(monkeypatch):
     import snatch.version as v
     _sums(monkeypatch, f"{'a' * 63}  yt-dlp\n")
     with pytest.raises(ValueError):
-        v._expected_digest("2026.08.30.232658", "yt-dlp")
+        v._ytdlp_expected_digest("2026.08.30.232658", "yt-dlp")

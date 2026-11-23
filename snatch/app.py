@@ -80,8 +80,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.active_jobs = []
         self.is_downloading = False
         self.is_searching = False
-        self.current_version = None
-        self.latest_version = None
+        self.ytdlp_current_version = None
+        self.ytdlp_latest_version = None
         self.browser_var = tk.StringVar(value="none")
         self.merge_audio_var = tk.IntVar(value=1)
         self._base_title = f"Snatch v{__version__}"
@@ -89,13 +89,13 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # User-data folder (config, history, queue). From source it is the
         # project root; a packaged or distro install keeps it elsewhere, so
         # app_data_dir() decides (STANDARDS.md 14).
-        self.script_dir = app_data_dir()
+        self.data_dir = app_data_dir()
         # One-time tightening of user data files that predate the 0o600 write
         # path. atomic_private_write only fixes a file on SAVE; one that is
         # never saved again -- or was copied in from an older install -- keeps
         # its old mode forever. See SNAT-0006.
-        tighten_user_data_permissions(self.script_dir)
-        self.config_file = os.path.join(self.script_dir, "config.json")
+        tighten_user_data_permissions(self.data_dir)
+        self.config_file = os.path.join(self.data_dir, "config.json")
         saved_config = self._load_config()
         self.save_path_var = tk.StringVar(
             value=saved_config.get("save_path", os.path.expanduser("~/Downloads"))
@@ -103,9 +103,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.media_file_var = tk.StringVar(
             value=saved_config.get("media_file", "")
         )
-        default_cookies = os.path.join(self.script_dir, "cookies.txt")
+        self.cookies_path = os.path.join(self.data_dir, "cookies.txt")
         self.cookies_file_var = tk.StringVar(
-            value=default_cookies if os.path.isfile(default_cookies) else ""
+            value=self.cookies_path if os.path.isfile(self.cookies_path) else ""
         )
 
         # Restore dropdowns and toggles from config
@@ -126,8 +126,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.preferred_ext = saved_config.get("preferred_ext", "")
         self.download_queue = []
         self.is_processing_queue = False
-        self.history_file = os.path.join(self.script_dir, "history.json")
-        self.queue_file = os.path.join(self.script_dir, "queue.json")
+        self.history_file = os.path.join(self.data_dir, "history.json")
+        self.queue_file = os.path.join(self.data_dir, "queue.json")
         self.dismissed_app_version = saved_config.get("dismissed_app_version", "")
         # A distro package asks once ever to fetch yt-dlp (SNAT-0028).
         self.ytdlp_offer_shown = saved_config.get("ytdlp_offer_shown") is True
@@ -189,9 +189,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         if isinstance(last_tab, int):
             self._select_tab_at(last_tab)
 
-        self.check_version()
+        self.check_ytdlp_version()
         self.check_app_update()
-        self.queue_lock = InstanceLock(os.path.join(self.script_dir,
+        self.queue_lock = InstanceLock(os.path.join(self.data_dir,
                                                     "snatch.lock"))
         self.queue_locked_out = not self.queue_lock.acquire()
         self._load_queue()
@@ -202,7 +202,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._refresh_queue_tree()
             self.status_var.set(f"Restored {len(self.download_queue)} queued videos. "
                                 "Press Download Queue to start, or Clear Queue.")
-        self.check_nodejs()
+        self.check_js_runtime()
 
         # Drag & drop support
         if HAS_DND:
@@ -359,10 +359,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                                         style="Version.TLabel")
         self.version_label.pack(side=tk.LEFT, padx=(0, 10))
 
-        self.update_btn = ttk.Button(version_frame, text="Up to date",
+        self.ytdlp_update_btn = ttk.Button(version_frame, text="Up to date",
                                       command=self.update_ytdlp, style="Small.TButton",
                                       state=tk.DISABLED)
-        self.update_btn.pack(side=tk.LEFT)
+        self.ytdlp_update_btn.pack(side=tk.LEFT)
 
         # Packed before the notebook so the notebook's expand cannot push it
         # off the bottom of a short window.
@@ -423,7 +423,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
     def _show_log_location(self):
         """Tell the user where the diagnostic log is, and offer its folder."""
-        text, folder = describe_log(self.script_dir)
+        text, folder = describe_log(self.data_dir)
         if folder is None:
             messagebox.showinfo("Diagnostic log", text)
             return
@@ -473,13 +473,13 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # text — so a user with a pending yt-dlp update who changed theme was
         # left with a disabled button contradicting the label and no route to
         # the update until restart.
-        if self.latest_version and self.current_version and \
-                self._version_compare(self.latest_version, self.current_version) > 0:
+        if self.ytdlp_latest_version and self.ytdlp_current_version and \
+                self._version_compare(self.ytdlp_latest_version, self.ytdlp_current_version) > 0:
             # Deliberately NOT _show_update_available(): that ends in
             # _prompt_update(), which opens a modal dialog. Calling it here
             # would pop an update prompt on every theme switch. Only the
             # button state needs restoring; the user has already been asked.
-            self.update_btn.config(text=f"Update to {self.latest_version}",
+            self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}",
                                    state=tk.NORMAL)
 
         else:

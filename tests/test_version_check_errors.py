@@ -53,9 +53,9 @@ class _Host(VersionMixin):
     def __init__(self):
         self.root = _Root()
         self.version_var = _Var()
-        self.update_btn = _Button()
-        self.current_version = None
-        self.latest_version = None
+        self.ytdlp_update_btn = _Button()
+        self.ytdlp_current_version = None
+        self.ytdlp_latest_version = None
 
 
 @pytest.fixture
@@ -134,7 +134,7 @@ def test_an_http_error_distinguishes_the_rate_limit(host, monkeypatch,
 
     host._check_version_thread()
 
-    assert host.update_btn.text == expected
+    assert host.ytdlp_update_btn.text == expected
 
 
 def test_no_network_says_so(host, monkeypatch):
@@ -147,7 +147,7 @@ def test_no_network_says_so(host, monkeypatch):
 
     host._check_version_thread()
 
-    assert host.update_btn.text == "No connection"
+    assert host.ytdlp_update_btn.text == "No connection"
 
 
 def test_an_unreadable_response_is_not_reported_as_offline(host, monkeypatch):
@@ -173,4 +173,4 @@ def test_an_unreadable_response_is_not_reported_as_offline(host, monkeypatch):
 
     host._check_version_thread()
 
-    assert host.update_btn.text == "Check failed"
+    assert host.ytdlp_update_btn.text == "Check failed"

@@ -204,7 +204,7 @@ def _fetch_small(url, limit):
     return data
 
 
-def _expected_digest(offer):
+def _snatch_expected_digest(offer):
     """Fetch and verify the manifest; return this build's digest."""
     signature = _fetch_small(offer.signature_url, SIGNATURE_BYTES)
     manifest = _fetch_small(offer.manifest_url, MANIFEST_MAX_BYTES)
@@ -270,7 +270,7 @@ def download_verified(offer, target_dir, on_progress, cancelled):
     on any failure, having deleted its temp file.
     """
     try:
-        expected = _expected_digest(offer)
+        expected = _snatch_expected_digest(offer)
     except _NETWORK_ERRORS as exc:
         raise UpdateDownloadError(str(exc)) from exc
 

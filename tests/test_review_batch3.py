@@ -482,9 +482,9 @@ class _VHost(VersionMixin):
     def __init__(self):
         self.root = SimpleNamespace(after=lambda _ms, fn: fn())
         self.version_var = FakeVar("")
-        self.update_btn = _Btn()
-        self.current_version = "2024.01.01"
-        self.latest_version = None
+        self.ytdlp_update_btn = _Btn()
+        self.ytdlp_current_version = "2024.01.01"
+        self.ytdlp_latest_version = None
 
 
 def _check_with(monkeypatch, fetched, probe_ok=True):
@@ -510,20 +510,20 @@ def _check_with(monkeypatch, fetched, probe_ok=True):
 
 def test_offline_with_a_fetched_copy_still_offers_revert(monkeypatch):
     host = _check_with(monkeypatch, fetched=True)
-    assert host.update_btn.text.startswith("Revert")
-    assert host.update_btn.state == "normal"
+    assert host.ytdlp_update_btn.text.startswith("Revert")
+    assert host.ytdlp_update_btn.state == "normal"
 
 
 def test_a_fetched_copy_that_will_not_run_still_offers_revert(monkeypatch):
     host = _check_with(monkeypatch, fetched=True, probe_ok=False)
     assert host.version_var.get() == "yt-dlp will not run"
-    assert host.update_btn.text.startswith("Revert")
+    assert host.ytdlp_update_btn.text.startswith("Revert")
 
 
 def test_offline_without_a_fetched_copy_is_unchanged(monkeypatch):
     host = _check_with(monkeypatch, fetched=False)
-    assert host.update_btn.text == "No connection"
-    assert host.update_btn.state == "disabled"
+    assert host.ytdlp_update_btn.text == "No connection"
+    assert host.ytdlp_update_btn.state == "disabled"
 
 
 # -- SNAT-0110: UI state and release-on-close ----------------------------

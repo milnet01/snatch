@@ -456,10 +456,9 @@ class DownloaderMixin:
         Blocking (a database copy and query) and Tk-free, so it runs on a
         worker thread; the caller sets cookies_file_var on the main thread.
         """
-        cookies_out = os.path.join(self.script_dir, "cookies.txt")
-        return extract_browser_cookies(browser, cookies_out)
+        return extract_browser_cookies(browser, self.cookies_path)
 
-    def check_nodejs(self):
+    def check_js_runtime(self):
         """Warn only if NO JavaScript runtime is available at all.
 
         A packaged build bundles QuickJS, so this should never fire there:

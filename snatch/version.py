@@ -51,6 +51,9 @@ YTDLP_DOWNLOAD_TIMEOUT = 180
 # killed leaves its temp file; one older than this is not a run in progress.
 YTDLP_TEMP_PREFIX = ".yt-dlp-new-"
 YTDLP_STALE_TEMP_AGE_SEC = 3600
+# The same `--version` command as VERSION_PROBE_TIMEOUT_SEC, but on a file
+# that has just been downloaded: its first run unpacks a one-file build and
+# waits for any virus scanner, so it is given three times as long.
 YTDLP_PROBE_TIMEOUT = 30
 YTDLP_CHUNK_BYTES = 256 * 1024
 # yt-dlp's own binaries run ~30 MB. The cap only has to stop a redirect to
@@ -138,7 +141,7 @@ def _open_https(url, timeout):
     return resp
 
 
-def _expected_digest(tag, asset):
+def _ytdlp_expected_digest(tag, asset):
     """Return the published SHA-256 for one release asset, else raise.
 
     This is the only thing standing between the update and running whatever
@@ -205,7 +208,7 @@ class VersionMixin:
     """Mixin providing the yt-dlp version check and update, and the check
     for a newer Snatch (button, offer and update dialog).
     Expects the host class to have: root, version_var, status_var,
-    update_btn, app_update_btn, current_version, latest_version,
+    ytdlp_update_btn, app_update_btn, ytdlp_current_version, ytdlp_latest_version,
     available_app_version, dismissed_app_version, app_update_offer,
     update_installer, ytdlp_offer_shown, _update_dialog and _save_config().
     """
@@ -280,7 +283,7 @@ class VersionMixin:
         self.app_update_btn.pack_forget()
         self._save_config()
 
-    def check_version(self):
+    def check_ytdlp_version(self):
         """Check current yt-dlp version and compare with latest"""
         thread = threading.Thread(target=self._check_version_thread)
         thread.daemon = True
@@ -294,8 +297,8 @@ class VersionMixin:
                                     timeout=VERSION_PROBE_TIMEOUT_SEC,
                                     **no_window_kwargs())
             if result.returncode == 0:
-                self.current_version = result.stdout.strip()
-                self.root.after(0, lambda: self.version_var.set(f"v{self.current_version}"))
+                self.ytdlp_current_version = result.stdout.strip()
+                self.root.after(0, lambda: self.version_var.set(f"v{self.ytdlp_current_version}"))
             else:
                 self.root.after(0, lambda: self.version_var.set("Version unknown"))
                 self.root.after(0, self._check_failed)
@@ -329,12 +332,12 @@ class VersionMixin:
                 raise ValueError("release reply larger than expected")
             data = json.loads(raw.decode())
             del raw
-            self.latest_version = (data.get("tag_name") or "").lstrip("v")
+            self.ytdlp_latest_version = (data.get("tag_name") or "").lstrip("v")
             del data  # Free API response JSON
 
-            if not (self.latest_version and self.current_version):
+            if not (self.ytdlp_latest_version and self.ytdlp_current_version):
                 raise ValueError("no version to compare")
-            if self._version_compare(self.latest_version, self.current_version) > 0:
+            if self._version_compare(self.ytdlp_latest_version, self.ytdlp_current_version) > 0:
                 self.root.after(0, self._show_update_available)
             else:
                 self.root.after(0, self._refresh_idle_button)
@@ -397,10 +400,10 @@ class VersionMixin:
         The download goes to user_bin_dir(), which is writable and outlives
         the process, so a packaged build can replace its bundled yt-dlp.
         """
-        self.update_btn.config(text=f"Update to {self.latest_version}",
+        self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}",
                                state=tk.NORMAL)
         self.status_var.set(
-            f"Update available: {self.current_version} -> {self.latest_version}")
+            f"Update available: {self.ytdlp_current_version} -> {self.ytdlp_latest_version}")
         # A distro package asks once ever while it runs the system's copy; the
         # button stays the way to the download (SNAT-0028). Set only here, so
         # an offline or rate-limited launch does not use the offer up.
@@ -422,7 +425,7 @@ class VersionMixin:
         if updated_ytdlp_path():
             self._refresh_idle_button()
         elif label:
-            self.update_btn.config(text=label, state=tk.DISABLED)
+            self.ytdlp_update_btn.config(text=label, state=tk.DISABLED)
 
     def _refresh_idle_button(self):
         """Set the button for the nothing-to-update case.
@@ -437,10 +440,10 @@ class VersionMixin:
         """
         if updated_ytdlp_path():
             word, _ = _fallback_words()
-            self.update_btn.config(text=f"Revert to {word} yt-dlp",
+            self.ytdlp_update_btn.config(text=f"Revert to {word} yt-dlp",
                                    state=tk.NORMAL)
         else:
-            self.update_btn.config(text="Up to date", state=tk.DISABLED)
+            self.ytdlp_update_btn.config(text="Up to date", state=tk.DISABLED)
 
     def update_ytdlp(self):
         """Button action: fetch the newer nightly, or go back to the bundled copy.
@@ -449,9 +452,9 @@ class VersionMixin:
         ambiguous -- there is either something newer to fetch, or a fetched
         copy in use, and _refresh_idle_button() has already said which.
         """
-        newer = (self.latest_version and self.current_version and
-                 self._version_compare(self.latest_version,
-                                       self.current_version) > 0)
+        newer = (self.ytdlp_latest_version and self.ytdlp_current_version and
+                 self._version_compare(self.ytdlp_latest_version,
+                                       self.ytdlp_current_version) > 0)
         if newer:
             self._prompt_update()
         elif updated_ytdlp_path():
@@ -464,12 +467,12 @@ class VersionMixin:
             self._prompt_revert()
 
     def _prompt_update(self):
-        if not self.latest_version:
+        if not self.ytdlp_latest_version:
             return
         _, fallback = _fallback_words()
         if messagebox.askyesno(
                 "Update yt-dlp",
-                f"Download yt-dlp {self.latest_version}?\n\n"
+                f"Download yt-dlp {self.ytdlp_latest_version}?\n\n"
                 f"It is saved inside Snatch's own folder.\n"
                 f"{fallback[0].upper()}{fallback[1:]} is kept, so you can go "
                 f"back to it at any time."):
@@ -494,12 +497,12 @@ class VersionMixin:
                 "Error", f"Could not remove the downloaded yt-dlp:\n{e}")
             return
         self.status_var.set(f"Reverted to {fallback}")
-        self.check_version()
+        self.check_ytdlp_version()
 
     def _do_update(self):
         """Perform the actual update"""
         self.status_var.set("Updating yt-dlp...")
-        self.update_btn.config(state=tk.DISABLED, text="Updating...")
+        self.ytdlp_update_btn.config(state=tk.DISABLED, text="Updating...")
         thread = threading.Thread(target=self._update_ytdlp_thread)
         thread.daemon = True
         thread.start()
@@ -543,7 +546,7 @@ class VersionMixin:
         asset = _ytdlp_asset_name()
         final_path = os.path.join(
             target_dir, exe_name("yt-dlp"))
-        tag = self.latest_version or ""
+        tag = self.ytdlp_latest_version or ""
         tmp_path = None
         try:
             # The tag comes from the GitHub API response and is interpolated
@@ -554,7 +557,7 @@ class VersionMixin:
 
             # Fetched first: with no expected digest there is nothing to verify
             # against, and a download nobody can verify should not be written.
-            expected = _expected_digest(tag, asset)
+            expected = _ytdlp_expected_digest(tag, asset)
 
             url = (f"https://github.com/{YTDLP_NIGHTLY_REPO}/releases/download/"
                    f"{tag}/{asset}")
@@ -621,25 +624,25 @@ class VersionMixin:
 
     def _update_complete(self, new_version):
         """Handle successful update - verify and update display"""
-        old_version = self.current_version
+        old_version = self.ytdlp_current_version
 
         if new_version:
-            self.current_version = new_version
+            self.ytdlp_current_version = new_version
             self.version_var.set(f"v{new_version}")
 
         # Check if we're now up to date
-        if new_version and self.latest_version and self._version_compare(self.latest_version, new_version) <= 0:
+        if new_version and self.ytdlp_latest_version and self._version_compare(self.ytdlp_latest_version, new_version) <= 0:
             self._refresh_idle_button()
             self.status_var.set(f"Updated from {old_version} to {new_version}")
             messagebox.showinfo("Success", f"yt-dlp updated successfully!\n\n{old_version} -> {new_version}")
         elif new_version and new_version != old_version:
-            self.update_btn.config(text=f"Update to {self.latest_version}", state=tk.NORMAL)
-            self.status_var.set(f"Updated to {new_version}, but {self.latest_version} is available")
+            self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}", state=tk.NORMAL)
+            self.status_var.set(f"Updated to {new_version}, but {self.ytdlp_latest_version} is available")
             messagebox.showinfo("Partial Update",
                                 f"yt-dlp updated from {old_version} to {new_version},\n"
-                                f"but version {self.latest_version} is still newer.")
+                                f"but version {self.ytdlp_latest_version} is still newer.")
         else:
-            self.update_btn.config(text=f"Update to {self.latest_version}", state=tk.NORMAL)
+            self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}", state=tk.NORMAL)
             self.status_var.set("Update may not have applied")
             messagebox.showwarning("Update Warning",
                                    "The download finished but the version did not change.\n\n"
@@ -649,5 +652,5 @@ class VersionMixin:
     def _update_failed(self, message):
         """Handle failed update"""
         self.status_var.set("Update failed")
-        self.update_btn.config(text=f"Update to {self.latest_version}", state=tk.NORMAL)
+        self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}", state=tk.NORMAL)
         messagebox.showerror("Error", message)
