@@ -22,7 +22,7 @@ from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
 from .version import _open_https
-from .utils import write_private_json
+from .utils import read_json_file, write_private_json
 
 log = get_logger(__name__)
 
@@ -95,6 +95,17 @@ def rows_to_save(queue):
             for e in queue if e["status"] != "Done"]
 
 
+def is_playlist_data(data):
+    """True when yt-dlp's JSON describes a playlist rather than one video."""
+    return data.get("_type") == "playlist" or "entries" in data
+
+
+def queue_row(url, title):
+    """A new, Pending queue row; the title is cut to what the tree shows."""
+    return {"url": url, "status": "Pending",
+            "title": title[:QUEUE_TITLE_CHARS]}
+
+
 def parse_saved_queue(data, is_valid_url):
     """Rows from a queue.json's contents, whatever those turn out to be.
 
@@ -112,8 +123,7 @@ def parse_saved_queue(data, is_valid_url):
         title = item.get("title")
         if not isinstance(title, str) or not title:
             title = url
-        rows.append({"url": url, "status": "Pending",
-                     "title": title[:QUEUE_TITLE_CHARS]})
+        rows.append(queue_row(url, title))
     return rows
 
 
@@ -347,6 +357,19 @@ class DownloaderMixin:
             return True
         return url.startswith("http://") or url.startswith("https://")
 
+    def _url_is_usable(self, url, empty_message):
+        """True when `url` can be handed to yt-dlp; else tell the user why.
+
+        Main thread only: it shows a message box.
+        """
+        if not url:
+            messagebox.showwarning("Warning", empty_message)
+            return False
+        if not self._is_valid_url(url):
+            messagebox.showwarning("Warning", "Please enter a valid HTTP/HTTPS URL")
+            return False
+        return True
+
     def _get_base_cmd(self):
         """Build the base yt-dlp command with JS runtime + ffmpeg detection."""
         cmd = [find_ytdlp(), "--ignore-config", "--remote-components", "ejs:github"]
@@ -464,11 +487,7 @@ class DownloaderMixin:
 
     def fetch_formats(self):
         url = self.url_var.get().strip()
-        if not url:
-            messagebox.showwarning("Warning", "Please enter a video URL")
-            return
-        if not self._is_valid_url(url):
-            messagebox.showwarning("Warning", "Please enter a valid HTTP/HTTPS URL")
+        if not self._url_is_usable(url, "Please enter a video URL"):
             return
 
         clear_treeview(self.format_tree)
@@ -639,8 +658,7 @@ class DownloaderMixin:
             # which reads as "this video has no video". The cookies are worth
             # nothing here, so probe once more without them and keep whichever
             # answer actually carries video.
-            if (cookie_args and "entries" not in data
-                    and data.get("_type") != "playlist"
+            if (cookie_args and not is_playlist_data(data)
                     and not self._has_video_format(data)):
                 self.root.after(0, fresh(lambda: self.status_var.set(
                     "No video formats with cookies — retrying without them...")))
@@ -669,7 +687,7 @@ class DownloaderMixin:
             # observable -- a non-playlist payload carrying no video at all
             # -- so it holds however yt-dlp words the warning, and it stays
             # honest about a source that really does offer audio only.
-            if ("entries" not in data and data.get("_type") != "playlist"
+            if (not is_playlist_data(data)
                     and not self._has_video_format(data)):
                 notes.append(self._no_video_note(probe_stderr))
 
@@ -717,7 +735,7 @@ class DownloaderMixin:
                 self.root.after(0, fresh(lambda: self.thumb_label.config(
                     image="", text="No thumbnail")))
 
-            if data.get("_type") == "playlist" or "entries" in data:
+            if is_playlist_data(data):
                 # Same guard as the search parser: yt-dlp emits null for
                 # entries with no listable children, and null elements for
                 # deleted or private videos. _show_playlist runs on the main
@@ -1084,11 +1102,7 @@ class DownloaderMixin:
         url = self.url_var.get().strip()
         save_path = self.save_path_var.get().strip()
 
-        if not url:
-            messagebox.showwarning("Warning", "Please enter a video URL")
-            return
-        if not self._is_valid_url(url):
-            messagebox.showwarning("Warning", "Please enter a valid HTTP/HTTPS URL")
+        if not self._url_is_usable(url, "Please enter a video URL"):
             return
         if not save_path:
             messagebox.showwarning("Warning", "Please select a save location")
@@ -1472,14 +1486,9 @@ class DownloaderMixin:
     def _add_to_queue(self):
         """Add current URL to the download queue"""
         url = self.url_var.get().strip()
-        if not url:
-            messagebox.showwarning("Warning", "Please enter a URL to add to queue")
+        if not self._url_is_usable(url, "Please enter a URL to add to queue"):
             return
-        if not self._is_valid_url(url):
-            messagebox.showwarning("Warning", "Please enter a valid HTTP/HTTPS URL")
-            return
-        self.download_queue.append({"url": url, "status": "Pending",
-                                    "title": url[:QUEUE_TITLE_CHARS]})
+        self.download_queue.append(queue_row(url, url))
         self._refresh_queue_tree()
         self._save_queue()
         self.url_var.set("")
@@ -1488,20 +1497,9 @@ class DownloaderMixin:
         """Restore the saved queue. Nothing here may raise, or start a download."""
         if self.queue_locked_out:
             return
-        try:
-            with open(self.queue_file, "r", encoding="utf-8") as handle:
-                data = json.load(handle)
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError) as exc:
-            log.warning("Could not read %s: %s", self.queue_file, exc)
-            # Kept aside: the next save would otherwise overwrite it.
-            if isinstance(exc, ValueError):
-                try:
-                    os.replace(self.queue_file, self.queue_file + ".bad")
-                except OSError:
-                    log.debug("Could not set aside the damaged queue",
-                              exc_info=True)
+        # A damaged file is kept aside: the next save would overwrite it.
+        data = read_json_file(self.queue_file, set_aside_if_damaged=True)
+        if data is None:
             return
         self.download_queue = parse_saved_queue(data, self._is_valid_url)
 
@@ -1694,9 +1692,7 @@ class DownloaderMixin:
                 # The same scheme check as a typed URL: these come from
                 # remote JSON and are handed to yt-dlp as-is.
                 if self._is_valid_url(url):
-                    self.download_queue.append({
-                        "url": url, "status": "Pending", "title": title[:60]
-                    })
+                    self.download_queue.append(queue_row(url, title))
                     added += 1
 
         self._refresh_queue_tree()

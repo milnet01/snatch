@@ -224,15 +224,10 @@ class PlayerMixin:
         if hasattr(self, "fullscreen_btn"):
             self.fullscreen_btn.config(
                 text="Exit Full" if self._fullscreen else "Fullscreen")
-        if self._fullscreen:
-            self.root.bind("<Escape>", lambda e: self._toggle_fullscreen())
-        else:
-            # Restore, do not unbind. root.unbind("<Escape>") removes EVERY
-            # Escape binding, including app.py's cancel_download — which
-            # STANDARDS.md section 9 documents as a shortcut. Nothing rebound
-            # it, so one fullscreen round-trip silently and permanently killed
-            # a shipped feature.
-            self.root.bind("<Escape>", lambda e: self.cancel_download())
+        # Rebinds, never unbinds: root.unbind("<Escape>") removes EVERY Escape
+        # binding, including cancel_download, which STANDARDS.md section 9
+        # documents as a shortcut (see SnatchApp._bind_escape).
+        self._bind_escape()
 
     @staticmethod
     def _ipc_supported():

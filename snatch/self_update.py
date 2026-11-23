@@ -25,8 +25,9 @@ from . import __version__
 from .downloader import DownloaderMixin
 from .logging_setup import get_logger
 from .update_key import public_key
-from .version import (SNATCH_TAG_RE, UPDATE_CHECK_TIMEOUT_SEC,
-                      YTDLP_CHUNK_BYTES, _open_https, newer_app_version)
+from .version import (UPDATE_CHECK_TIMEOUT_SEC, YTDLP_CHUNK_BYTES,
+                      _open_https, newer_app_version, tag_version,
+                      version_tuple)
 
 log = get_logger(__name__)
 
@@ -85,10 +86,6 @@ class UpdateOffer:
     notes: str
 
 
-def _version_tuple(version):
-    return tuple(int(part) for part in version.split("."))
-
-
 def find_offer(release, current, asset_name):
     """An UpdateOffer for `release` (parsed /releases/latest JSON), else None.
 
@@ -145,17 +142,17 @@ def with_notes(offer, current):
         return fallback
     if not isinstance(releases, list):
         return fallback
-    low, high = _version_tuple(current), _version_tuple(offer.version)
+    low, high = version_tuple(current), version_tuple(offer.version)
     found = []
     for release in releases:
         if not isinstance(release, dict) or release.get("draft") \
                 or release.get("prerelease"):
             continue
         tag = release.get("tag_name")
-        match = SNATCH_TAG_RE.match(tag) if isinstance(tag, str) else None
-        if match is None:
+        text = tag_version(tag)
+        if text is None:
             continue
-        version = tuple(int(part) for part in match.groups())
+        version = version_tuple(text)
         if low < version <= high:
             body = release.get("body")
             found.append((version, body if isinstance(body, str) else ""))
@@ -220,7 +217,7 @@ def _expected_digest(offer):
     # The version line is what stops an older release's correctly signed
     # manifest being replayed under a newer tag (INV-3).
     if version != offer.version or \
-            _version_tuple(version) <= _version_tuple(__version__):
+            version_tuple(version) <= version_tuple(__version__):
         raise UpdateVerificationError(
             f"the manifest is for {version}, not {offer.version}")
     if offer.asset_name not in digests:

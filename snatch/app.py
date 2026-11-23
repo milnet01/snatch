@@ -1,7 +1,6 @@
 """Main application class composing all mixins"""
 
 import os
-import json
 import re
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -9,7 +8,7 @@ from tkinter import ttk, messagebox
 from . import HAS_DND, __version__
 from .platform_utils import app_data_dir, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles
-from .utils import (open_or_report, tighten_user_data_permissions,
+from .utils import (open_or_report, read_json_file, tighten_user_data_permissions,
                     write_private_json)
 from .player import PlayerMixin
 from .version import VersionMixin
@@ -210,8 +209,20 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._setup_drag_drop()
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
-        self.root.bind("<Escape>", lambda e: self.cancel_download())
+        self._bind_escape()
         self._setup_keyboard_shortcuts()
+
+    def _bind_escape(self):
+        """Bind Escape for the current state: it leaves fullscreen while the
+        player is fullscreen, and otherwise cancels the download.
+
+        One place, called at start-up and on every fullscreen change. Rebind
+        rather than unbind: unbinding removes every Escape binding at once.
+        """
+        if getattr(self, "_fullscreen", False):
+            self.root.bind("<Escape>", lambda e: self._toggle_fullscreen())
+        else:
+            self.root.bind("<Escape>", lambda e: self.cancel_download())
 
     DEFAULT_GEOMETRY = "1200x900"
     # Tk accepts WxH with an optional origin. root.geometry() always returns
@@ -250,13 +261,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # FileNotFoundError and JSONDecodeError were caught; PermissionError,
         # IsADirectoryError, UnicodeDecodeError and valid-but-wrong-shaped
         # JSON all escaped. Same fix history.json took in _load_history.
-        try:
-            with open(self.config_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError) as exc:
-            log.warning("Could not read %s: %s", self.config_file, exc)
+        data = read_json_file(self.config_file)
+        if data is None:
             return {}
-        # ValueError above covers JSONDecodeError and UnicodeDecodeError.
         # A bare 5 or a list parses fine and then breaks saved_config.get().
         if not isinstance(data, dict):
             log.warning("Ignoring %s: expected an object, got %s",

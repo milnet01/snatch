@@ -63,6 +63,31 @@ def atomic_private_write(path):
                 pass
 
 
+def read_json_file(path, set_aside_if_damaged=False):
+    """The parsed contents of a user data file, or None.
+
+    Never raises: the callers run during start-up, where a file that cannot
+    be read must not stop the app. A missing file is normal and silent; any
+    other failure is logged. `set_aside_if_damaged` renames a file that is not
+    valid JSON to `<name>.bad`, so the next save cannot overwrite it.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        # ValueError covers JSONDecodeError and UnicodeDecodeError.
+        log.warning("Could not read %s: %s", path, exc)
+        if set_aside_if_damaged and isinstance(exc, ValueError):
+            try:
+                os.replace(path, path + ".bad")
+            except OSError:
+                log.debug("Could not set aside the damaged file",
+                          exc_info=True)
+        return None
+
+
 def fsync_directory(directory):
     """Best effort: make a rename inside `directory` survive a crash.
 

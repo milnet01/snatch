@@ -672,15 +672,20 @@ class SearchTabMixin:
                                  _format_upload_date(entry["upload_date"]) or "unknown")
 
     def _get_selected_search_url(self):
-        """Get URL and title of the selected search result"""
+        """URL and title of the selected search result.
+
+        With nothing usable selected it tells the user and returns
+        (None, None), so a caller only has to stop.
+        """
         sel = self.search_tree.selection()
-        if not sel:
-            return None, None
-        idx = int(sel[0]) - 1
-        if idx < len(self.search_results):
-            entry = self.search_results[idx]
-            title = entry.get("title") or "Unknown"
-            return _entry_url(entry), title
+        if sel:
+            idx = int(sel[0]) - 1
+            if idx < len(self.search_results):
+                entry = self.search_results[idx]
+                url = _entry_url(entry)
+                if url:
+                    return url, entry.get("title") or "Unknown"
+        messagebox.showinfo("Info", "Select a search result first")
         return None, None
 
     def _download_search_result(self):
@@ -689,7 +694,6 @@ class SearchTabMixin:
             return
         url, title = self._get_selected_search_url()
         if not url:
-            messagebox.showinfo("Info", "Select a search result first")
             return
         self.url_var.set(url)
         self.notebook.select(self.download_tab)
@@ -700,7 +704,6 @@ class SearchTabMixin:
         """Load selected result into Download tab and fetch formats"""
         url, title = self._get_selected_search_url()
         if not url:
-            messagebox.showinfo("Info", "Select a search result first")
             return
         self.url_var.set(url)
         self.notebook.select(self.download_tab)
@@ -710,6 +713,5 @@ class SearchTabMixin:
         """Play the selected search result in the embedded player"""
         url, title = self._get_selected_search_url()
         if not url:
-            messagebox.showinfo("Info", "Select a search result first")
             return
         self._play_in_mpv(url, title)

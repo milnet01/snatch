@@ -176,7 +176,7 @@ def app_data_dir():
         return _xdg_data_dir()
     if is_package_install():
         return _xdg_data_dir()
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return project_root()
 
 
 def _xdg_data_dir():
@@ -256,6 +256,16 @@ def user_bin_dir():
     return _USER_BIN_DIR
 
 
+def project_root():
+    """The folder holding the snatch/ package: the checkout, or the install."""
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def exe_name(name):
+    """`name` as a file name on this platform: with .exe on Windows."""
+    return name + (".exe" if is_windows() else "")
+
+
 def resource_path(*parts):
     """Locate a bundled read-only resource (icon, binary, data file).
 
@@ -267,7 +277,7 @@ def resource_path(*parts):
     if is_frozen():
         base = sys._MEIPASS  # noqa: SLF001 — PyInstaller's documented API
     else:
-        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        base = project_root()
     return os.path.join(base, *parts)
 
 
@@ -292,13 +302,11 @@ def _find_bundled_binary(name, subdir=None):
     """
     if is_package_install():
         return None
-    suffix = ".exe" if is_windows() else ""
-    parts = ("bin",) + ((subdir,) if subdir else ()) + (name + suffix,)
+    parts = ("bin",) + ((subdir,) if subdir else ()) + (exe_name(name),)
     if is_frozen():
         candidate = resource_path(*parts)
         return candidate if os.path.isfile(candidate) else None
-    repo_bin = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), *parts)
+    repo_bin = os.path.join(project_root(), *parts)
     return repo_bin if os.path.isfile(repo_bin) else None
 
 
@@ -314,8 +322,7 @@ def _find_updated_binary(name):
     half-written or wrongly-permissioned download falls through to the
     bundled copy instead of breaking the app.
     """
-    suffix = ".exe" if is_windows() else ""
-    candidate = os.path.join(user_bin_dir(), name + suffix)
+    candidate = os.path.join(user_bin_dir(), exe_name(name))
     if not os.path.isfile(candidate):
         return None
     if not is_windows() and not os.access(candidate, os.X_OK):

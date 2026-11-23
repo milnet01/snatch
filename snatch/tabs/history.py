@@ -1,12 +1,11 @@
 """History tab UI and download history management"""
 
 import os
-import json
 import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 
-from ..utils import clear_treeview, write_private_json
+from ..utils import clear_treeview, read_json_file, write_private_json
 from ..utils import open_or_report
 
 
@@ -68,12 +67,7 @@ class HistoryTabMixin:
         # JSONDecodeError were caught; PermissionError, UnicodeDecodeError,
         # IsADirectoryError and valid-but-wrong-shaped JSON all escaped.
         self._history_cache = []
-        try:
-            with open(self.history_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            return self._history_cache
-        # ValueError above covers JSONDecodeError and UnicodeDecodeError.
+        data = read_json_file(self.history_file)
         # A bare 5 or {"a": 1} parses fine and then breaks the consumers, so
         # the shape is checked rather than assumed.
         if isinstance(data, list):

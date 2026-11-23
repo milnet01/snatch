@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 from . import __version__
-from .platform_utils import (find_ytdlp, no_window_kwargs, is_macos,
+from .platform_utils import (exe_name, find_ytdlp, no_window_kwargs, is_macos,
                              is_package_install, is_windows, open_path,
                              updated_ytdlp_path, user_bin_dir)
 from .logging_setup import get_logger
@@ -82,15 +82,23 @@ SNATCH_RELEASE_MAX_BYTES = 1024 * 1024
 SNATCH_TAG_RE = re.compile(r"\Av([0-9]+)\.([0-9]+)\.([0-9]+)\Z")
 
 
+def version_tuple(version):
+    """"1.4.0" as (1, 4, 0), for comparing versions."""
+    return tuple(int(part) for part in version.split("."))
+
+
+def tag_version(tag):
+    """The version text in a Snatch release tag ("v1.4.0" -> "1.4.0"), else None."""
+    match = SNATCH_TAG_RE.match(tag) if isinstance(tag, str) else None
+    return ".".join(match.groups()) if match else None
+
+
 def newer_app_version(tag, current):
     """The version in a release `tag` if it is newer than `current`, else None."""
-    match = SNATCH_TAG_RE.match(tag) if isinstance(tag, str) else None
-    if match is None:
+    latest = tag_version(tag)
+    if latest is None or version_tuple(latest) <= version_tuple(current):
         return None
-    latest = tuple(int(part) for part in match.groups())
-    if latest <= tuple(int(part) for part in current.split(".")):
-        return None
-    return ".".join(match.groups())
+    return latest
 
 
 class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
@@ -534,7 +542,7 @@ class VersionMixin:
         target_dir = user_bin_dir()
         asset = _ytdlp_asset_name()
         final_path = os.path.join(
-            target_dir, "yt-dlp" + (".exe" if is_windows() else ""))
+            target_dir, exe_name("yt-dlp"))
         tag = self.latest_version or ""
         tmp_path = None
         try:
