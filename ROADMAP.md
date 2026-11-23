@@ -4500,6 +4500,10 @@ Work order, by batch (each batch ends with the full local gate green):
   outcome wording, queue.json.bad; verified by test_review_batch3.py
   incl. a real sh/sleep child. Left: Windows job object; two running
   copies sharing queue.json (needs a lock/merge design).
+  Leftovers done 2026-11-23 in 0cf0e08: Windows tree kill (taskkill /T
+  /F; wintest showed a grandchild survives proc.kill() and dies with
+  taskkill) and a snatch.lock instance lock (a second copy neither loads
+  nor saves queue.json); verified by tests/test_review_batch7a.py.
   **Layman:** Cancelling or failing a download can leave helper programs running, and failed queue rows give no reason.
   Kind: fix.
   Source: review-2026-11-23.
@@ -5241,7 +5245,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: player, update.
 
-- 📋 [SNAT-0130] **Run the checks nobody could run: xdg-open --, Windows console flash, Windows temp-file exec, ARM AppImage name, old-client manifest format, and the not-run delivery list.**
+- ✅ [SNAT-0130] **Run the checks nobody could run: xdg-open --, Windows console flash, Windows temp-file exec, ARM AppImage name, old-client manifest format, and the not-run delivery list.**
   Review type: Codebase.
   Unverified: none of these has been observed to fail; decide which are
     worth a run.
@@ -5284,6 +5288,15 @@ Work order, by batch (each batch ends with the full local gate green):
   whether the extensionless yt-dlp temp file in version.py executes on
   Windows. The aarch64 AppImage name was already confirmed by the
   review-code run.
+  Fixed 2026-11-23 in 0cf0e08: xdg-open gets an absolute path, no `--`
+  (podman ubuntu:22.04 xdg-utils 1.1.3: `--` rejected, absolute path
+  accepted); no_window_kwargs() on every console subprocess call (AST
+  scan test); extensionless exe temp file runs on wintest (copy of
+  python.exe, no suffix), so version.py is unchanged; SNAT-0038
+  old-client case now offers the release page and the spec records it;
+  ARM AppImage name was already confirmed. The not-run delivery list is
+  covered by the final pre-push live check. Verified by
+  tests/test_review_batch7a.py and the podman and wintest runs above.
   **Layman:** Several things were never tried on the real system, so we do not know if they work.
   Kind: audit-fix.
   Source: review-2026-11-23.
