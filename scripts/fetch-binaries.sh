@@ -248,15 +248,13 @@ ls -lh "$BIN_DIR"
 # Prove each binary actually executes on this host, rather than trusting that a
 # 200 response meant we got the right architecture. Windows binaries under a
 # Linux checkout obviously cannot be run, so this only fires natively.
-if [ "$exe_suffix" = "" ] || [ "$uname_s" != "Linux" ]; then
-    for stem in yt-dlp ffmpeg ffprobe qjs; do
-        b="$BIN_DIR/${stem}${exe_suffix}"
-        printf "    %-10s " "$stem"
-        if "$b" -version >/dev/null 2>&1 || "$b" --version >/dev/null 2>&1; then
-            echo "runs OK"
-        else
-            echo "FAILED to execute" >&2
-            exit 1
-        fi
-    done
-fi
+for stem in yt-dlp ffmpeg ffprobe qjs; do
+    b="$BIN_DIR/${stem}${exe_suffix}"
+    printf "    %-10s " "$stem"
+    if "$b" -version >/dev/null 2>&1 || "$b" --version >/dev/null 2>&1; then
+        echo "runs OK"
+    else
+        echo "FAILED to execute" >&2
+        exit 1
+    fi
+done

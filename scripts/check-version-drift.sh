@@ -27,6 +27,9 @@ if [ -z "$version" ]; then
     exit 1
 fi
 echo "version_source: snatch/__init__.py -> $version"
+# The same version with its dots escaped, for the grep -E patterns below:
+# an unescaped dot matches any character, so 1.5.0 would pass for 1x5y0.
+vre="${version//./\\.}"
 
 # Each entry is "<file>:<grep -E pattern>", where the pattern must match a
 # line carrying $version. The pattern is anchored on the KEY so a match
@@ -49,17 +52,17 @@ check() {
 }
 
 check pyinstaller.spec "CFBundleShortVersionString" \
-      "\"CFBundleShortVersionString\": \"${version}\""
+      "\"CFBundleShortVersionString\": \"${vre}\""
 check pyinstaller.spec "CFBundleVersion" \
-      "\"CFBundleVersion\": \"${version}\""
+      "\"CFBundleVersion\": \"${vre}\""
 check packaging/obs/_service "OBS source tag" \
-      "<param name=\"revision\">v${version}</param>"
+      "<param name=\"revision\">v${vre}</param>"
 
 # The changelog section is checked here because the recipe performs the cut
 # itself (a changelog_log op:"release" todo). cut-release's Phase 0e passes
 # when a recipe does that, and hands the check to this script -- so without
 # the block below nothing would verify the section exists at all.
-if grep -Eq "^## \\[${version}\\] - [0-9]{4}-[0-9]{2}-[0-9]{2}" CHANGELOG.md; then
+if grep -Eq "^## \\[${vre}\\] - [0-9]{4}-[0-9]{2}-[0-9]{2}" CHANGELOG.md; then
     # No pipe here on purpose. Piping awk into `head -1` closes the pipe
     # early, awk dies on SIGPIPE, and under `set -o pipefail` the whole
     # script exits 141 having checked nothing -- which is what happened the

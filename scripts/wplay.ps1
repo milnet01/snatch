@@ -1,16 +1,24 @@
 $ErrorActionPreference = "Continue"
 Set-Location C:\snatch-test
 Get-Process snatch,mpv -ErrorAction SilentlyContinue | Stop-Process -Force
-Get-ChildItem $env:TEMP -Filter _MEI* -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+# Remember which _MEI* folders exist now, so the one this run creates is the
+# one that is not in this list, and only that one is ever touched.
+$before = @(Get-ChildItem $env:TEMP -Filter _MEI* -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
 Start-Sleep 2
 
 $p = Start-Process -FilePath .\snatch.exe -PassThru
 Start-Sleep -Seconds 30
-if ($p.HasExited) { Write-Output ("EXITED code=" + $p.ExitCode); exit }
+if ($p.HasExited) { Write-Output ("EXITED code=" + $p.ExitCode); exit 1 }
 Write-Output "STARTUP: OK"
 
 $mei = Get-ChildItem $env:TEMP -Filter _MEI* -Directory -ErrorAction SilentlyContinue |
+       Where-Object { $before -notcontains $_.FullName } |
        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($null -eq $mei) {
+  Write-Output "NO _MEI folder found for this run"
+  Get-Process snatch,mpv -ErrorAction SilentlyContinue | Stop-Process -Force
+  exit 1
+}
 $bin = Join-Path $mei.FullName "bin"
 Write-Output "--- bundled tools ---"
 foreach ($rel in @("mpv\mpv.exe","qjs.exe","yt-dlp.exe","ffmpeg.exe")) {
@@ -29,3 +37,6 @@ elseif ($out -match "AV: ") { Write-Output "PLAYBACK: PLAYS" }
 else { Write-Output "PLAYBACK: unclear"; ($out -split "`n" | Select-Object -Last 4) }
 
 Get-Process snatch,mpv -ErrorAction SilentlyContinue | Stop-Process -Force
+# Only this run's own folder: the bootloader cannot clean it up after a forced kill.
+Start-Sleep 2
+Remove-Item -Recurse -Force -LiteralPath $mei.FullName -ErrorAction SilentlyContinue

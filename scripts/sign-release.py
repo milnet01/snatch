@@ -142,12 +142,21 @@ def main():
            str(work / SIGNATURE_ASSET), "--clobber")
         gh("release", "edit", tag, "--draft=false")
 
-        back = work / "published"
-        download(tag, back, MANIFEST_ASSET, SIGNATURE_ASSET)
-        published = (back / MANIFEST_ASSET).read_bytes()
-        if published != manifest:
-            fail(f"the published {MANIFEST_ASSET} differs from what was signed")
-        verify(published, (back / SIGNATURE_ASSET).read_bytes(), version)
+        # Published already: a failure from here on must not leave a release
+        # people can download with a manifest that does not verify.
+        try:
+            back = work / "published"
+            download(tag, back, MANIFEST_ASSET, SIGNATURE_ASSET)
+            published = (back / MANIFEST_ASSET).read_bytes()
+            if published != manifest:
+                fail(f"the published {MANIFEST_ASSET} differs from what was "
+                     "signed")
+            verify(published, (back / SIGNATURE_ASSET).read_bytes(), version)
+        except BaseException:
+            print(f"sign-release: verify-back failed; returning {tag} to "
+                  "draft", file=sys.stderr)
+            gh("release", "edit", tag, "--draft=true")
+            raise
 
     print(f"Signed and published {tag}; the published files verify.")
 

@@ -34,6 +34,8 @@ def main():
         sys.exit(f"{path} already exists. Not overwriting it: a new key would "
                  "stop every installed Snatch accepting updates.")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # mkdir leaves an existing, looser folder as it was.
+    os.chmod(path.parent, 0o700)
 
     key = Ed25519PrivateKey.generate()
     pem = key.private_bytes(serialization.Encoding.PEM,

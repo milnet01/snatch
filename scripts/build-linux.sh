@@ -21,6 +21,7 @@ cd "$REPO_ROOT"
 # with the one the mismatch message prints. Do not delete the check.
 APPIMAGETOOL_VERSION="${APPIMAGETOOL_VERSION:-1.9.1}"
 TYPE2_RUNTIME_VERSION="${TYPE2_RUNTIME_VERSION:-20251108}"
+[ "$(uname -s)" = "Linux" ] || { echo "build-linux.sh must run on Linux" >&2; exit 1; }
 ARCH="$(uname -m)"
 
 case "$ARCH" in
@@ -62,8 +63,6 @@ fetch_verified() {
 cached_ok() {
     [ -s "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]
 }
-
-[ "$(uname -s)" = "Linux" ] || { echo "build-linux.sh must run on Linux" >&2; exit 1; }
 
 echo "=== 1/5 fetch bundled binaries ==="
 scripts/fetch-binaries.sh

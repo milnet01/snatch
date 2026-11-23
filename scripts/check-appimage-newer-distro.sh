@@ -53,13 +53,20 @@ for candidate in podman docker; do
 done
 [ -n "$runtime" ] || skip_or_fail "no working podman or docker here"
 
+# Pull first, under the timeout: `create` pulls a missing image itself, with
+# no bound, so a stalled network would hang here for ever.
+timeout "$TIMEOUT_SEC" "$runtime" pull -q "$IMAGE" >/dev/null || {
+    echo "pulling $IMAGE failed or took over ${TIMEOUT_SEC}s" >&2
+    exit 1
+}
+
 # create + cp + start, not a bind mount: the daemon may be on another
 # machine or outside this container, where this path does not exist.
 container="$("$runtime" create \
     -e APPIMAGE_EXTRACT_AND_RUN=1 \
     -e SNATCH_SELFTEST_HTTPS_URL="$HTTPS_URL" \
     "$IMAGE" sh -c "
-        zypper -nq install --no-recommends $PACKAGES >/dev/null || exit 3
+        zypper -nq install --no-recommends $PACKAGES || exit 3
         chmod +x /snatch.AppImage
         /snatch.AppImage --selftest /tmp/report.txt >/dev/null
         status=\$?
@@ -75,6 +82,9 @@ timeout "$TIMEOUT_SEC" "$runtime" start -a "$container" || status=$?
 case "$status" in
     0) echo "    the AppImage passes its self-test on a current distro" ;;
     3) echo "installing the desktop packages in $IMAGE failed" >&2; exit 1 ;;
+    125|126|127)
+        echo "$runtime could not run the container (status $status); that is not a self-test failure" >&2
+        exit 1 ;;
     124) echo "the newer-distro check did not finish in ${TIMEOUT_SEC}s" >&2; exit 1 ;;
     *) echo "the AppImage failed its self-test on $IMAGE" >&2; exit 1 ;;
 esac
