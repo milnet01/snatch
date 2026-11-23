@@ -5037,7 +5037,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine, gui, update, platform.
 
-- 📋 [SNAT-0123] **Rename misleading names: script_dir, check_nodejs, _is_valid_url, the two _expected_digest functions, yt-dlp version names, and merge the two probe timeouts.**
+- ✅ [SNAT-0123] **Rename misleading names: script_dir, check_nodejs, _is_valid_url, the two _expected_digest functions, yt-dlp version names, and merge the two probe timeouts.**
   Review type: Debt.
   - snatch/app.py:72, downloader.py:336, app.py:86, tabs/download.py:378
     (medium, read L1 Q3 + L2 Q3): script_dir holds the user-data folder;
@@ -5064,6 +5064,14 @@ Work order, by batch (each batch ends with the full local gate green):
     SNAT-0038 spec); fix: give self_update its own constants.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 102fbe8: script_dir->data_dir (cookies path once),
+  check_js_runtime, two digest functions renamed, ytdlp-prefixed version
+  names, probe timeout comment (kept 30 s vs 10 s, reason now stated);
+  verified by suite and local-ci --lint. Deliberately left:
+  _is_valid_url name (named in CLAUDE.md, STANDARDS 5.1, SNAT-0069 spec,
+  many tests; docstring says search queries pass) and self_update's own
+  chunk/timeout constants (SNAT-0038 spec pins YTDLP_CHUNK_BYTES and
+  UPDATE_CHECK_TIMEOUT_SEC; needs a spec amendment, a user call).
   **Layman:** Several names say something other than what the code does, which invites mistakes.
   Kind: refactor.
   Source: review-2026-11-23.
