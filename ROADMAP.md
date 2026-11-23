@@ -4073,7 +4073,7 @@ Work order, by batch (each batch ends with the full local gate green):
 8. Measure, then fix only what measures: SNAT-0127 to SNAT-0129.
 9. Checks needing another platform: SNAT-0130.
 
-- 📋 [SNAT-0091] **Refresh Cookies deletes cookies.txt and fails for non-Firefox browsers; add chrome to the browser list; harden cookie reading.**
+- ✅ [SNAT-0091] **Refresh Cookies deletes cookies.txt and fails for non-Firefox browsers; add chrome to the browser list; harden cookie reading.**
   Review type: Codebase.
   - snatch/tabs/download.py:378-382 (high, code B2 H1 + read L1 lead +
     read L2 lead): cookies.txt is deleted before extraction, extraction
@@ -4105,12 +4105,17 @@ Work order, by batch (each batch ends with the full local gate green):
     docs/reviews/local/review-readability-2026-11-23/message-1.md;
     docs/reviews/local/verify-delivery-2026-11-23/report.md
     (gitignored).
+  Fixed 2026-11-23 in 5776880: Refresh Cookies no longer deletes
+  cookies.txt (non-Firefox says yt-dlp reads the browser; failed Firefox
+  keeps the file); chrome added; exact-domain match; RawConfigParser and
+  guarded unlink. Left: Firefox DB copy still runs on the Tk thread
+  (low; the button is rare). Verified by tests/test_review_batch1.py.
   **Layman:** The Refresh Cookies button throws away your saved cookies and then fails for most browsers.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: cookies, tabs.
 
-- 📋 [SNAT-0092] **Fix the audio-only cookie fallback so the download does not reuse cookies that produced audio-only formats.**
+- ✅ [SNAT-0092] **Fix the audio-only cookie fallback so the download does not reuse cookies that produced audio-only formats.**
   Review type: Codebase.
   - snatch/downloader.py:539-542 (high, code B1 H): the audio-only
     fallback sets cookie_fallback_used and tells the user cookies were
@@ -4121,12 +4126,16 @@ Work order, by batch (each batch ends with the full local gate green):
     add a test for the audio-only path.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 5776880: the audio-only fallback sets
+  failed_cookie_args; verified by
+  test_audio_only_cookie_fallback_marks_the_cookies_failed (red then
+  green).
   **Layman:** Snatch tells you cookies were skipped, but the download still uses them and can fail.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: download-engine, cookies.
 
-- 📋 [SNAT-0093] **Fix how a watch?v=X&list=Y link is probed and downloaded: only that video; add --flat-playlist to the probe.**
+- ✅ [SNAT-0093] **Fix how a watch?v=X&list=Y link is probed and downloaded: only that video; add --flat-playlist to the probe.**
   Review type: Codebase.
   Decided by the user 2026-11-23: a watch?v=X&list=Y link
     downloads only that video (--no-playlist); a playlist URL still
@@ -4142,6 +4151,11 @@ Work order, by batch (each batch ends with the full local gate green):
     still carry url, title and duration for the extractors used.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 5776880: probe always --flat-playlist; a
+  watch?v=X&list=Y or youtu.be/X?list=Y link adds --no-playlist to probe
+  and download; playlist page unchanged. Flat entries still carry
+  url/title/duration (code reads them with fallbacks). Verified by tests
+  in test_review_batch1.py; no live network run.
   **Layman:** Pasting a video link that also names a playlist can fetch every video in the list and time out.
   Kind: fix.
   Source: review-2026-11-23.
@@ -4433,7 +4447,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine, queue.
 
-- 📋 [SNAT-0106] **History Open File opens the folder: record the downloaded file's path and merge the identical file and folder branches.**
+- ✅ [SNAT-0106] **History Open File opens the folder: record the downloaded file's path and merge the identical file and folder branches.**
   Review type: Codebase.
   - snatch/downloader.py (_download_complete) +
     snatch/tabs/history.py:149-152 (medium, verify V1 + read L2):
@@ -4450,6 +4464,11 @@ Work order, by batch (each batch ends with the full local gate green):
     docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 5776880: yt-dlp writes the final path via
+  --print-to-file after_move:filepath, recorded in history; Open File
+  opens the file, old folder entries still open; identical branches
+  merged. Left: the open_path error wrapper (low) not done. Verified by
+  test_review_batch1.py; not run against live yt-dlp.
   **Layman:** The Open File button in History opens the folder instead of the file.
   Kind: fix.
   Source: review-2026-11-23.
@@ -4715,7 +4734,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: docs, readme.
 
-- 📋 [SNAT-0117] **SponsorBlock: cut only sponsor reads, as the README promises.**
+- ✅ [SNAT-0117] **SponsorBlock: cut only sponsor reads, as the README promises.**
   Review type: Codebase.
   Decided by the user 2026-11-23: cut only sponsor reads
     (--sponsorblock-remove sponsor); README wording stays.
@@ -4726,6 +4745,9 @@ Work order, by batch (each batch ends with the full local gate green):
     the toggle.
   Records: docs/reviews/local/verify-delivery-2026-11-23/report.md
     (gitignored).
+  Fixed 2026-11-23 in 5776880: --sponsorblock-remove sponsor; verified
+  by test_sponsorblock_cuts_only_sponsor_reads; README says only sponsor
+  reads are cut.
   **Layman:** The README says sponsor reads are cut, but the download also cuts intros, outros and more.
   Kind: fix.
   Source: review-2026-11-23.
