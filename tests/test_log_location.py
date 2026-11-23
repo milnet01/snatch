@@ -47,6 +47,7 @@ def test_on_but_empty_is_not_a_fault(tmp_path, monkeypatch):
     text, folder = describe_log(str(tmp_path))
 
     assert log_path(str(tmp_path)) in text
+    assert "Nothing has been recorded" in text
     assert "error" not in text.lower()
     assert folder == str(tmp_path)
 
@@ -56,7 +57,13 @@ def test_on_with_a_file_offers_its_folder(tmp_path, monkeypatch):
     assert logging_setup.configure_logging(str(tmp_path))
     logging_setup.get_logger("snatch.test").warning("something went wrong")
 
+    for handler in logging.getLogger(logging_setup.LOGGER_NAME).handlers:
+        handler.flush()
+
     text, folder = describe_log(str(tmp_path))
 
     assert log_path(str(tmp_path)) in text
+    # The file-has-content half of the guard: the empty-file wording must go.
+    assert "Nothing has been recorded" not in text
+    assert text.startswith("Snatch's diagnostic log is at:")
     assert folder == str(tmp_path)

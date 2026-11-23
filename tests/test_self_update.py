@@ -145,9 +145,63 @@ def test_bad_signature_downloads_nothing(monkeypatch, tmp_path, release_key):
 # ── INV-3: the manifest names the offered version, and it is newer ───────
 
 def test_replayed_manifest_is_refused(monkeypatch, tmp_path, release_key):
+    # An older release's manifest, correctly signed, replayed under a tag.
     net = _serve(monkeypatch, release_key, manifest=_manifest(version="1.0.0"))
     with pytest.raises(UpdateVerificationError):
         _download(tmp_path, _offer(version="9.0.0"))
+    assert BASE + ASSET not in net.opened
+
+
+def test_a_newer_manifest_for_another_version_than_the_offer_is_refused(
+        monkeypatch, tmp_path, release_key):
+    # 1.4.0 is newer than the running 1.3.1, so only the "names the offered
+    # version" half of INV-3 can refuse this one (SNAT-0094).
+    net = _serve(monkeypatch, release_key, manifest=_manifest(version="1.4.0"))
+    with pytest.raises(UpdateVerificationError, match="not 9.0.0"):
+        _download(tmp_path, _offer(version="9.0.0"))
+    assert BASE + ASSET not in net.opened
+
+
+def _manifest_of_size(size):
+    """A manifest in the exact shape, padded with valid lines to `size` bytes."""
+    head = b"snatch-update 1\nversion 1.4.0\n"
+    line = 64 + 2 + 6 + 1  # digest, two spaces, "nNNNNN", newline
+    body, n = [], 0
+    remaining = size - len(head)
+    while remaining > 2 * line:
+        body.append(f"{'a' * 64}  n{n:05d}\n")
+        remaining -= line
+        n += 1
+    # The last line is sized to land exactly on `size`.
+    body.append(f"{'a' * 64}  x{'-' * (remaining - 64 - 2 - 1 - 1)}\n")
+    data = head + "".join(body).encode("ascii")
+    assert len(data) == size
+    return data
+
+
+def test_manifest_at_the_cap_is_parsed_and_one_byte_over_is_not():
+    cap = self_update.MANIFEST_MAX_BYTES
+    parse_manifest(_manifest_of_size(cap))
+    with pytest.raises(UpdateVerificationError, match="too large"):
+        parse_manifest(_manifest_of_size(cap + 1))
+
+
+def test_fetch_small_stops_reading_past_its_limit(monkeypatch):
+    monkeypatch.setattr(self_update, "_open_https",
+                        Network({"https://x/f": b"a" * 11}))
+    with pytest.raises(UpdateVerificationError, match="larger than 10"):
+        self_update._fetch_small("https://x/f", 10)
+    monkeypatch.setattr(self_update, "_open_https",
+                        Network({"https://x/f": b"a" * 10}))
+    assert self_update._fetch_small("https://x/f", 10) == b"a" * 10
+
+
+def test_an_oversize_signed_manifest_is_refused_before_the_asset(
+        monkeypatch, tmp_path, release_key):
+    oversize = _manifest_of_size(self_update.MANIFEST_MAX_BYTES + 1)
+    net = _serve(monkeypatch, release_key, manifest=oversize)
+    with pytest.raises(UpdateVerificationError, match="larger than"):
+        _download(tmp_path)
     assert BASE + ASSET not in net.opened
 
 
@@ -209,7 +263,7 @@ HEX = "a" * 64
     b"snatch-update 1\nversion 1.4\n" + f"{HEX}  x\n".encode(),
     b"snatch-update 1\nversion 1.4.0\n\n" + f"{HEX}  x\n".encode(),
     b"snatch-update 1\nversion 1.4.0\n" + f"{HEX}  \xe9\n".encode("latin-1"),
-    _manifest() + b"#" * (64 * 1024),
+    _manifest_of_size(self_update.MANIFEST_MAX_BYTES + 1),
 ], ids=["unknown-line", "no-header", "no-version", "no-assets",
         "other-format", "repeated-name", "crlf", "no-final-newline",
         "uppercase-hex", "one-space", "short-version", "blank-line",
