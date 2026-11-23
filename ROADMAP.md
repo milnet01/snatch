@@ -4262,7 +4262,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: gui, tabs.
 
-- 📋 [SNAT-0098] **Copy the Firefox cookie database into a private mkdtemp directory instead of the shared temp folder.**
+- ✅ [SNAT-0098] **Copy the Firefox cookie database into a private mkdtemp directory instead of the shared temp folder.**
   Review type: Codebase.
   - snatch/cookies.py:73,76,81 (medium, code B1 M): the cookie DB and
     -wal/-shm copies go into the shared temp directory with names others
@@ -4271,6 +4271,12 @@ Work order, by batch (each batch ends with the full local gate green):
     finally.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in ae9140c: cookie DB copies go in a mkdtemp folder
+  removed in finally; Refresh Cookies reads it on a daemon thread
+  (batch-1 leftover); verified by
+  test_cookie_copies_go_in_a_private_directory and
+  test_firefox_refresh_reads_the_database_off_the_tk_thread (both red on
+  the old code).
   **Layman:** Copies of your login cookies are made in a shared temporary folder; they should go in a private one.
   Kind: security.
   Source: review-2026-11-23.

@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Refresh Cookies copies Firefox's cookie database before reading it. The
   copy now goes in a folder only you can open, and is removed with it. The
   window also stays responsive while the copy is read.
+- **A thumbnail can no longer make Snatch use a lot of memory** (SNAT-0099)
+  A preview image that claims enormous dimensions is now refused before it is
+  decoded, and the preview shows "No thumbnail".
 
 ## [1.5.0] - 2026-11-16
 

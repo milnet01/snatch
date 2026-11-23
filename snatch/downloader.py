@@ -191,8 +191,13 @@ class DownloaderMixin:
     # The thumbnail URL comes out of remote JSON, so its size is not ours to
     # trust and the 10 s timeout bounds latency rather than bytes. A YouTube
     # maxresdefault.jpg is well under 1 MB; 8 MB leaves room for an unusual
-    # source without letting a hostile one decide our memory use.
+    # source. That bounds the bytes read, not the memory a decode takes: a
+    # small compressed image can claim huge dimensions.
     MAX_THUMBNAIL_BYTES = 8 * 1024 * 1024
+    # So the header's own width x height is checked before decoding. A
+    # YouTube maxresdefault.jpg is 1280x720; 4096x4096 leaves room for an
+    # unusual source without letting a hostile one decide our memory use.
+    MAX_THUMBNAIL_PIXELS = 4096 * 4096
     # One metadata probe. Long enough for a slow extractor, short enough
     # that a wedged one does not look like a hung app.
     PROBE_TIMEOUT_SEC = 60
@@ -613,10 +618,7 @@ class DownloaderMixin:
                     if len(img_data) > self.MAX_THUMBNAIL_BYTES:
                         raise ValueError(
                             f"thumbnail exceeds {self.MAX_THUMBNAIL_BYTES} bytes")
-                    from PIL import Image
-                    img = Image.open(BytesIO(img_data))
-                    img.thumbnail(self.THUMBNAIL_SIZE, Image.LANCZOS)
-                    img.load()  # Decode here, off the main thread
+                    img = self._decode_thumbnail(img_data)
                     del img_data  # Free raw image bytes
                     # The PhotoImage itself is a Tk object, so it is built
                     # on the main thread (STANDARDS.md 4.1); only the decode
@@ -727,6 +729,19 @@ class DownloaderMixin:
         except Exception as e:
             log.exception("Fetching formats failed")
             self.root.after(0, lambda e=e: self._show_error(f"Error: {e}"))
+
+    @classmethod
+    def _decode_thumbnail(cls, img_data):
+        """Decode and shrink thumbnail bytes to a PIL image. Worker thread."""
+        from PIL import Image
+        img = Image.open(BytesIO(img_data))  # Reads the header only
+        width, height = img.size
+        if width * height > cls.MAX_THUMBNAIL_PIXELS:
+            raise ValueError(f"thumbnail is {width}x{height}, over "
+                             f"{cls.MAX_THUMBNAIL_PIXELS} pixels")
+        img.thumbnail(cls.THUMBNAIL_SIZE, Image.LANCZOS)
+        img.load()  # Decode here, off the main thread
+        return img
 
     def _set_thumbnail(self, img):
         """Show a decoded PIL image as the preview thumbnail. Main thread only."""

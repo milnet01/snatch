@@ -355,6 +355,7 @@ fullscreen do not use IPC and stay live.
 **Patterns to avoid:**
 - Trace callbacks without stored IDs — always store the return value of `trace_add()` for later `trace_remove()`
 - Unbounded buffers in network recv loops — always cap with a maximum size
+- An image decoded from remote bytes with only the bytes capped — a small file can claim huge dimensions, so check width × height from the header before decoding (`DownloaderMixin.MAX_THUMBNAIL_PIXELS`)
 - Holding references to subprocess `Popen` objects after the process exits — set to `None` in `_reset_ui()`
 
 ### 6.4 Constants

@@ -107,3 +107,47 @@ def test_firefox_refresh_reads_the_database_off_the_tk_thread(
         func()
     assert host.cookies_file_var.get() == out
     assert "refreshed" in host.status_var.get()
+
+
+# -- SNAT-0099: the decoded size of a thumbnail is bounded -----------------
+
+def _png_header(width, height):
+    """A PNG whose header claims width x height; no real pixel data."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        body = kind + data
+        return (struct.pack(">I", len(data)) + body
+                + struct.pack(">I", zlib.crc32(body) & 0xffffffff))
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(b"\x00" * 64)) + chunk(b"IEND", b""))
+
+
+def test_a_thumbnail_claiming_huge_dimensions_is_refused_before_decoding(
+        monkeypatch):
+    from PIL import Image, ImageFile
+    from snatch.downloader import DownloaderMixin
+    decoded = []
+    monkeypatch.setattr(Image.Image, "thumbnail",
+                        lambda self, *a, **k: decoded.append(self.size))
+    monkeypatch.setattr(ImageFile.ImageFile, "load",
+                        lambda self, *a, **k: decoded.append(self.size))
+    # Small on the wire, under Pillow's own bomb limit, far over ours.
+    data = _png_header(8000, 8000)
+    assert len(data) < DownloaderMixin.MAX_THUMBNAIL_BYTES
+    with pytest.raises(ValueError, match="pixels"):
+        DownloaderMixin._decode_thumbnail(data)
+    assert decoded == []
+
+
+def test_a_normal_thumbnail_still_decodes():
+    from io import BytesIO
+    from PIL import Image
+    from snatch.downloader import DownloaderMixin
+    buf = BytesIO()
+    Image.new("RGB", (1280, 720)).save(buf, "PNG")
+    img = DownloaderMixin._decode_thumbnail(buf.getvalue())
+    assert max(img.size) <= max(DownloaderMixin.THUMBNAIL_SIZE)
