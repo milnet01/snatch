@@ -4161,7 +4161,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine, playlist.
 
-- 📋 [SNAT-0094] **Add the missing self-update tests: replay check and the 64 KiB manifest size cap each need a test that fails without them.**
+- ✅ [SNAT-0094] **Add the missing self-update tests: replay check and the 64 KiB manifest size cap each need a test that fails without them.**
   Review type: Test.
   Security-relevant: self-update replay protection (INV-3) and manifest
     size bound.
@@ -4180,12 +4180,16 @@ Work order, by batch (each batch ends with the full local gate green):
     mutation-check it and add the missing half.
   Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in a03b237: tests for the replay check, the manifest
+  cap in parse_manifest and in _fetch_small, and the log_location
+  empty-file wording; verified by mutating a throwaway copy of each
+  guard (red), then green.
   **Layman:** The checks that stop a replayed or oversized update list have no test that would notice if they were removed.
   Kind: audit-fix.
   Source: review-2026-11-23.
   Lanes: tests, self-update.
 
-- 📋 [SNAT-0095] **Rewrite the four test_parser_shapes tests that only test their own copy of the guard; assert the dict filter and the cap size.**
+- ✅ [SNAT-0095] **Rewrite the four test_parser_shapes tests that only test their own copy of the guard; assert the dict filter and the cap size.**
   Review type: Test.
   Decided by the user 2026-11-23: rewrite the four _guard tests to
     drive the real parsers.
@@ -4203,12 +4207,17 @@ Work order, by batch (each batch ends with the full local gate green):
     the next character is not 'x'.
   Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in dbe1b01 and e9aa5d1: the parser tests drive the
+  real _search_thread and _fetch_formats_thread; exact media-info cap
+  bound; the gap they found (_has_video_format had no dict filter) is
+  fixed in e9aa5d1. Verified by mutating each real isinstance(dict)
+  filter: each mutation fails a test.
   **Layman:** Four tests check a copy of the code inside the test file, so they would pass even if the real code broke.
   Kind: audit-fix.
   Source: review-2026-11-23.
   Lanes: tests, download-engine.
 
-- 📋 [SNAT-0096] **Make test_thread_discipline deterministic and honest: Event instead of a 50 ms margin, run the scheduled callback, and state or fix the _var matcher.**
+- ✅ [SNAT-0096] **Make test_thread_discipline deterministic and honest: Event instead of a 50 ms margin, run the scheduled callback, and state or fix the _var matcher.**
   Review type: Test.
   - tests/test_thread_discipline.py:203 (fake sleep :190) (high, tests
     c-003 (orchestrator grade medium; 0 of 30 loaded runs failed)): 'did
@@ -4225,6 +4234,10 @@ Work order, by batch (each batch ends with the full local gate green):
     convention as what is enforced, or match by assignment from tk.*Var.
   Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in e269063: Events replace sleep margins; the
+  scheduled callback runs and its argument is checked; the _var matcher
+  is documented; verified by mutations (worker inline, delayed reply)
+  and three repeat runs.
   **Layman:** A timing-based test could fail on a slow machine, and another does not check the reply it claims to check.
   Kind: audit-fix.
   Source: review-2026-11-23.
@@ -4710,7 +4723,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: build, release.
 
-- 📋 [SNAT-0113] **Tests reach real places: add an autouse conftest fixture and block unused pytest plugins.**
+- ✅ [SNAT-0113] **Tests reach real places: add an autouse conftest fixture and block unused pytest plugins.**
   Review type: Test.
   One autouse fixture in tests/conftest.py fixes the first four per the
     synthesis.
@@ -4737,12 +4750,20 @@ Work order, by batch (each batch ends with the full local gate green):
     no:asyncio, keep pytest-randomly.
   Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in dfb9f4e: autouse conftest fixture isolates
+  XDG_RUNTIME_DIR, the app-data dir, SNATCH_* env and the logger level;
+  pyproject addopts drop the xvfb, pytestqt, anyio and asyncio plugins;
+  verified by no new snatch-mpv-* folders and no bin/updated after a
+  run, and a pass with SNATCH_LOG and SNATCH_SELFTEST_HTTPS_URL
+  exported. The leftover empty snatch-mpv-* folders were removed with
+  rmdir. The test_release_signing git-less fallback scan moves to
+  SNAT-0126.
   **Layman:** Some tests leave folders in the real runtime directory and depend on your environment.
   Kind: audit-fix.
   Source: review-2026-11-23.
   Lanes: tests.
 
-- 📋 [SNAT-0114] **Strengthen weak test assertions: log_location, binary_resolution PATH step, https_only coverage, unremovable mpv folder.**
+- ✅ [SNAT-0114] **Strengthen weak test assertions: log_location, binary_resolution PATH step, https_only coverage, unremovable mpv folder.**
   Review type: Test.
   - tests/test_log_location.py:49-51,61 (medium, tests c-001): the
     written and empty answers both contain the path, so swapped or
@@ -4761,12 +4782,15 @@ Work order, by batch (each batch ends with the full local gate green):
     child of a 0o500 folder in tmp_path; skip as root.
   Records: docs/reviews/local/review-tests-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in c854fe4 (log_location part in a03b237): PATH-step
+  assertion, https_only import scan, unremovable-folder mpv test;
+  verified by mutations.
   **Layman:** A few tests pass even when the thing they claim to check is broken.
   Kind: audit-fix.
   Source: review-2026-11-23.
   Lanes: tests.
 
-- 📋 [SNAT-0115] **Add tests for the untested code the review named: cookies.py first, then update_dialog, media_info, history, widgets, app.**
+- ✅ [SNAT-0115] **Add tests for the untested code the review named: cookies.py first, then update_dialog, media_info, history, widgets, app.**
   Review type: Test.
   - snatch/cookies.py (medium, tests synthesis coverage): 18% line
     coverage; the next gap after the two security tests; fix: tests for
@@ -4781,6 +4805,11 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-tests-2026-11-23/message-1.md;
     docs/reviews/local/verify-delivery-2026-11-23/report.md
     (gitignored).
+  Fixed 2026-11-23 in 10edf72 and 6956733: cookies.py 53% to 97%
+  line+branch coverage, tabs/history.py 40% to 64%, tabs/media_info.py
+  27% to 61%. Not added: tests that drive the Tk window itself (widgets,
+  update_dialog, app, tabs/download), which pyproject.toml places out of
+  the suite's scope.
   **Layman:** Large parts of the program have no automatic tests.
   Kind: audit-fix.
   Source: review-2026-11-23.
@@ -5085,6 +5114,10 @@ Work order, by batch (each batch ends with the full local gate green):
     (low, readability pre-pass vulture; grep 2026-11-23 found no read):
     cookie_fallback_used and is_playlist are written, never read; fix:
     remove both, or read them where intended.
+  Added 2026-11-23 from SNAT-0113: tests/test_release_signing.py's
+  git-less fallback (_tracked_files) scans every file under the tree, so
+  an untracked third-party PEM under build/, .venv or archive/ could
+  fail it; fix: skip gitignored and virtual-env trees in the fallback.
   **Layman:** Small leftovers: unused code, a formatting slip, and callbacks that do not follow the project's own rule.
   Kind: refactor.
   Source: review-2026-11-23.
