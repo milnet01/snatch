@@ -89,3 +89,34 @@ def test_escape_cancels_the_download_and_leaves_fullscreen_in_it():
     host._fullscreen = True
     SnatchApp._bind_escape(host)
     assert bound[-1][1](None) == "full"
+
+
+def test_format_rows_drop_storyboards_and_name_the_kind():
+    rows = DownloaderMixin._parse_format_rows([
+        {"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"},
+        {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a"},
+        {"format_id": "137", "ext": "mp4", "width": 1920, "height": 1080,
+         "fps": 30.0, "vcodec": "avc1", "acodec": "none"},
+    ])
+    assert [r["format_id"] for r in rows] == ["140", "137"]
+    assert rows[0]["audio_only"] and rows[0]["height"] is None
+    assert rows[1]["video_only"] and rows[1]["height"] == 1080
+    assert rows[1]["fps"] == "30" and rows[1]["note"] == "Video: avc1"
+
+
+def test_oversized_thumbnail_is_refused(monkeypatch):
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, size):
+            return b"x" * size
+
+    monkeypatch.setattr("snatch.downloader._open_https",
+                        lambda url, timeout: _Resp())
+    import pytest
+    with pytest.raises(ValueError):
+        DownloaderMixin._fetch_thumbnail("https://example.invalid/t.jpg")

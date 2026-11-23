@@ -192,11 +192,11 @@ def test_null_formats_become_an_empty_list():
 # ── Reads whose size is decided elsewhere ────────────────────────────
 
 def test_the_thumbnail_read_is_capped():
-    source = inspect.getsource(DownloaderMixin._fetch_formats_thread)
+    source = inspect.getsource(DownloaderMixin._fetch_thumbnail)
     # Reading exactly the cap cannot distinguish "fits" from "was truncated",
     # so the read asks for one byte more and rejects on the overflow.
-    assert "resp.read(self.MAX_THUMBNAIL_BYTES + 1)" in source
-    assert "len(img_data) > self.MAX_THUMBNAIL_BYTES" in source
+    assert "resp.read(cls.MAX_THUMBNAIL_BYTES + 1)" in source
+    assert "len(img_data) > cls.MAX_THUMBNAIL_BYTES" in source
     assert DownloaderMixin.MAX_THUMBNAIL_BYTES > 0
 
 

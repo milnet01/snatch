@@ -82,6 +82,50 @@ class PlayerMixin:
     # commands are sent from several worker threads.
     _request_ids = itertools.count(1)
 
+    def _make_ipc_socket_dir(self):
+        """Make the private socket folder; the mpv arguments that use it.
+
+        The socket goes inside a directory of its own. tempfile.mkdtemp is
+        0700 by construction and names it unpredictably, so no other local
+        user can reach the socket or squat the path ahead of us -- and
+        mpv's IPC accepts every input command, loadfile and run included,
+        so whoever can connect owns the player's command surface.
+
+        The parent is XDG_RUNTIME_DIR when it is ours, else the system
+        temp dir. The st_uid test below only picks that parent: it does
+        not make a directory safe (it ignores mode), and it need not,
+        because the mkdtemp directory is private wherever it is made
+        (SNAT-0052).
+
+        Where Snatch has no IPC client (Windows, where the path would name
+        a pipe), no server is asked for: an endpoint nothing here uses is
+        one more thing another process could reach. The list is then empty.
+        """
+        if not self._ipc_supported():
+            return []
+        runtime_dir = os.path.realpath(
+            os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
+        if (not os.path.isdir(runtime_dir)
+                or os.stat(runtime_dir).st_uid != os.getuid()):
+            runtime_dir = tempfile.gettempdir()
+        self._mpv_socket_dir = tempfile.mkdtemp(prefix="snatch-mpv-",
+                                                dir=runtime_dir)
+        self.mpv_socket_path = os.path.join(self._mpv_socket_dir, "ipc")
+        return [f"--input-ipc-server={self.mpv_socket_path}"]
+
+    def _remove_ipc_socket_dir(self):
+        """Remove the socket and its private directory together.
+
+        The old code unlinked the socket unguarded, so a squatted path in a
+        sticky /tmp raised PermissionError out of _play_in_mpv -- a traceback
+        and no player. rmtree(ignore_errors) cannot (SNAT-0052).
+        """
+        socket_dir = getattr(self, "_mpv_socket_dir", None)
+        if socket_dir:
+            shutil.rmtree(socket_dir, ignore_errors=True)
+            self._mpv_socket_dir = None
+        self.mpv_socket_path = ""
+
     def _play_in_mpv(self, url, title=""):
         """Launch mpv embedded in the player frame"""
         from tkinter import messagebox
@@ -109,32 +153,7 @@ class PlayerMixin:
 
         self._stop_player()
 
-        # The socket goes inside a directory of its own. tempfile.mkdtemp is
-        # 0700 by construction and names it unpredictably, so no other local
-        # user can reach the socket or squat the path ahead of us -- and
-        # mpv's IPC accepts every input command, loadfile and run included,
-        # so whoever can connect owns the player's command surface.
-        #
-        # The parent is XDG_RUNTIME_DIR when it is ours, else the system
-        # temp dir. The st_uid test below only picks that parent: it does
-        # not make a directory safe (it ignores mode), and it need not,
-        # because the mkdtemp directory is private wherever it is made
-        # (SNAT-0052).
-        #
-        # Where Snatch has no IPC client (Windows, where the path would name
-        # a pipe), no server is asked for: an endpoint nothing here uses is
-        # one more thing another process could reach.
-        ipc_args = []
-        if self._ipc_supported():
-            runtime_dir = os.path.realpath(
-                os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
-            if (not os.path.isdir(runtime_dir)
-                    or os.stat(runtime_dir).st_uid != os.getuid()):
-                runtime_dir = tempfile.gettempdir()
-            self._mpv_socket_dir = tempfile.mkdtemp(prefix="snatch-mpv-",
-                                                    dir=runtime_dir)
-            self.mpv_socket_path = os.path.join(self._mpv_socket_dir, "ipc")
-            ipc_args = [f"--input-ipc-server={self.mpv_socket_path}"]
+        ipc_args = self._make_ipc_socket_dir()
 
         wid = str(self.player_frame.winfo_id())
 
@@ -188,10 +207,7 @@ class PlayerMixin:
             # nothing will use the socket directory, and the controls go
             # back to where they were.
             log.warning("Could not start mpv", exc_info=True)
-            if self._mpv_socket_dir:
-                shutil.rmtree(self._mpv_socket_dir, ignore_errors=True)
-            self._mpv_socket_dir = None
-            self.mpv_socket_path = ""
+            self._remove_ipc_socket_dir()
             self.play_pause_btn.config(text="Play")
             self.now_playing_var.set("")
             if isinstance(exc, FileNotFoundError):
@@ -373,15 +389,7 @@ class PlayerMixin:
                 threading.Thread(target=self._reap_mpv, args=(proc,),
                                  daemon=True).start()
 
-        # The socket and its private directory go together. The old code
-        # unlinked the socket unguarded here, so a squatted path in a sticky
-        # /tmp raised PermissionError out of _play_in_mpv -- a traceback and
-        # no player. rmtree(ignore_errors) cannot (SNAT-0052).
-        socket_dir = getattr(self, "_mpv_socket_dir", None)
-        if socket_dir:
-            shutil.rmtree(socket_dir, ignore_errors=True)
-            self._mpv_socket_dir = None
-        self.mpv_socket_path = ""
+        self._remove_ipc_socket_dir()
 
         self.player_paused = False
         self.play_pause_btn.config(text="Play")

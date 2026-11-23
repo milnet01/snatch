@@ -707,19 +707,7 @@ class DownloaderMixin:
 
             if thumbnail_url and HAS_PIL and thumbnail_url.startswith("https://"):
                 try:
-                    # _open_https also refuses a redirect off HTTPS, which
-                    # the prefix check above cannot see (SNAT-0074).
-                    with _open_https(thumbnail_url,
-                                     self.THUMBNAIL_TIMEOUT_SEC) as resp:
-                        # Read one byte past the cap so an oversized response
-                        # is detected rather than silently truncated into a
-                        # corrupt image (STANDARDS.md 6.3, SNAT-0050).
-                        img_data = resp.read(self.MAX_THUMBNAIL_BYTES + 1)
-                    if len(img_data) > self.MAX_THUMBNAIL_BYTES:
-                        raise ValueError(
-                            f"thumbnail exceeds {self.MAX_THUMBNAIL_BYTES} bytes")
-                    img = self._decode_thumbnail(img_data)
-                    del img_data  # Free raw image bytes
+                    img = self._fetch_thumbnail(thumbnail_url)
                     # The PhotoImage itself is a Tk object, so it is built
                     # on the main thread (STANDARDS.md 4.1); only the decode
                     # and resize run here.
@@ -755,73 +743,7 @@ class DownloaderMixin:
             formats = [f for f in (data.get("formats") or [])
                        if isinstance(f, dict)]
             del data  # Free large JSON — extracted fields are kept above
-            parsed = []
-            for fmt in formats:
-                format_id = fmt.get("format_id", "N/A")
-                ext = fmt.get("ext", "N/A")
-
-                width = fmt.get("width")
-                height = fmt.get("height")
-                if width and height:
-                    resolution = f"{width}x{height}"
-                else:
-                    resolution = fmt.get("resolution", "audio only")
-
-                # `or`, not a .get() default: yt-dlp sends "fps": null for an
-                # audio stream, and the table printed it as "None" (SNAT-0076).
-                fps = fmt.get("fps") or ""
-                if fps:
-                    fps = f"{int(fps)}"
-
-                filesize = fmt.get("filesize") or fmt.get("filesize_approx")
-                size_str = format_filesize(filesize)
-
-                vcodec = fmt.get("vcodec", "none")
-                acodec = fmt.get("acodec", "none")
-                if vcodec == "none":
-                    note = f"Audio: {acodec}"
-                elif acodec == "none":
-                    note = f"Video: {vcodec}"
-                else:
-                    note = f"V: {vcodec}, A: {acodec}"
-
-                # Pre-compute type flags and parsed height for filtering.
-                #
-                # There are FOUR cases, not three. A format carrying neither
-                # stream -- vcodec "none" AND acodec "none" -- is not media at
-                # all: yt-dlp emits these on essentially every YouTube video
-                # as the sb0/sb1 storyboard sheets, ext mhtml. Both flags below
-                # come out False for it, so it must not be read as "muxed": it
-                # would be tagged [V+A], kept by the Video+Audio filter and,
-                # because it carries width and height, filed into a
-                # resolution bucket as if it were video.
-                is_media = not (vcodec == "none" and acodec == "none")
-                if not is_media:
-                    continue
-                is_video_only = vcodec != "none" and acodec == "none"
-                is_audio_only = vcodec == "none" and acodec != "none"
-                parsed_height = None
-                if resolution and resolution != "audio only":
-                    parts = resolution.split("x")
-                    if len(parts) == 2:
-                        try:
-                            parsed_height = int(parts[1])
-                        except ValueError:
-                            pass
-
-                parsed.append({
-                    "format_id": format_id,
-                    "ext": ext,
-                    "resolution": resolution,
-                    "fps": fps,
-                    "filesize": size_str,
-                    "note": note,
-                    "vcodec": vcodec,
-                    "acodec": acodec,
-                    "video_only": is_video_only,
-                    "audio_only": is_audio_only,
-                    "height": parsed_height,
-                })
+            parsed = self._parse_format_rows(formats)
 
             self.root.after(0, fresh(lambda parsed=parsed, notes=notes:
                                     self._update_format_list(parsed, notes)))
@@ -834,6 +756,99 @@ class DownloaderMixin:
         except Exception as e:
             log.exception("Fetching formats failed")
             self.root.after(0, fresh(lambda e=e: self._show_error(f"Error: {e}")))
+
+    @classmethod
+    def _fetch_thumbnail(cls, thumbnail_url):
+        """Download and decode a preview thumbnail. Worker thread; raises on failure."""
+        # _open_https also refuses a redirect off HTTPS, which the caller's
+        # prefix check cannot see (SNAT-0074).
+        with _open_https(thumbnail_url, cls.THUMBNAIL_TIMEOUT_SEC) as resp:
+            # Read one byte past the cap so an oversized response is detected
+            # rather than silently truncated into a corrupt image
+            # (STANDARDS.md 6.3, SNAT-0050).
+            img_data = resp.read(cls.MAX_THUMBNAIL_BYTES + 1)
+        if len(img_data) > cls.MAX_THUMBNAIL_BYTES:
+            raise ValueError(
+                f"thumbnail exceeds {cls.MAX_THUMBNAIL_BYTES} bytes")
+        img = cls._decode_thumbnail(img_data)
+        del img_data  # Free raw image bytes
+        return img
+
+    @staticmethod
+    def _parse_format_rows(formats):
+        """The rows the format list shows, from yt-dlp's `formats` entries.
+
+        Pure (no Tk, no I/O), so it can run on the worker thread. Entries
+        that carry no media are dropped.
+        """
+        parsed = []
+        for fmt in formats:
+            format_id = fmt.get("format_id", "N/A")
+            ext = fmt.get("ext", "N/A")
+
+            width = fmt.get("width")
+            height = fmt.get("height")
+            if width and height:
+                resolution = f"{width}x{height}"
+            else:
+                resolution = fmt.get("resolution", "audio only")
+
+            # `or`, not a .get() default: yt-dlp sends "fps": null for an
+            # audio stream, and the table printed it as "None" (SNAT-0076).
+            fps = fmt.get("fps") or ""
+            if fps:
+                fps = f"{int(fps)}"
+
+            filesize = fmt.get("filesize") or fmt.get("filesize_approx")
+            size_str = format_filesize(filesize)
+
+            vcodec = fmt.get("vcodec", "none")
+            acodec = fmt.get("acodec", "none")
+            if vcodec == "none":
+                note = f"Audio: {acodec}"
+            elif acodec == "none":
+                note = f"Video: {vcodec}"
+            else:
+                note = f"V: {vcodec}, A: {acodec}"
+
+            # Pre-compute type flags and parsed height for filtering.
+            #
+            # There are FOUR cases, not three. A format carrying neither
+            # stream -- vcodec "none" AND acodec "none" -- is not media at
+            # all: yt-dlp emits these on essentially every YouTube video
+            # as the sb0/sb1 storyboard sheets, ext mhtml. Both flags below
+            # come out False for it, so it must not be read as "muxed": it
+            # would be tagged [V+A], kept by the Video+Audio filter and,
+            # because it carries width and height, filed into a
+            # resolution bucket as if it were video.
+            is_media = not (vcodec == "none" and acodec == "none")
+            if not is_media:
+                continue
+            is_video_only = vcodec != "none" and acodec == "none"
+            is_audio_only = vcodec == "none" and acodec != "none"
+            parsed_height = None
+            if resolution and resolution != "audio only":
+                parts = resolution.split("x")
+                if len(parts) == 2:
+                    try:
+                        parsed_height = int(parts[1])
+                    except ValueError:
+                        pass
+
+            parsed.append({
+                "format_id": format_id,
+                "ext": ext,
+                "resolution": resolution,
+                "fps": fps,
+                "filesize": size_str,
+                "note": note,
+                "vcodec": vcodec,
+                "acodec": acodec,
+                "video_only": is_video_only,
+                "audio_only": is_audio_only,
+                "height": parsed_height,
+            })
+        return parsed
 
     @classmethod
     def _decode_thumbnail(cls, img_data):
