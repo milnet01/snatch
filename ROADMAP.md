@@ -5278,6 +5278,17 @@ Work order, by batch (each batch ends with the full local gate green):
   per call. Theme rebuild: 150 ms median, 232 ms max over 50 switches,
   measured on a loaded machine (not re-timed quiet); one click, not felt
   as a freeze. None justify the change.
+  Two small leaks fixed 2026-11-23 despite "dropped, small", since the
+  user asked for leaks to be fixed. (1) Theme switch: true source is
+  tkinter's bind_all, which registers its command on the root with no
+  cleanup, so ScrollableFrame.destroy never freed the 3 _on_wheel
+  commands (and each held the dead frame). 2 switches: +6 named Tcl
+  commands before, +0 after. Fixed in f083bc1 (ScrollableFrame.destroy
+  unbinds if still ours and deletes them). (2) Donate: one tk.Menu per
+  click, never destroyed. 20 clicks: 20 children and +60 commands
+  before; 1 child and constant after. Fixed in 88bcc31. Tests
+  tests/test_widget_leaks.py (headless Tk, skipped with no display) fail
+  on old code, pass on new.
   **Layman:** Possible small costs in the window code; each must be measured first.
   Kind: perf.
   Source: review-2026-11-23.
