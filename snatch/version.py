@@ -236,6 +236,10 @@ class VersionMixin:
         if not latest:
             return
         offer = None
+        # A version the user dismissed shows nothing, so its notes are not
+        # fetched either (SNAT-0129).
+        if latest == self.dismissed_app_version:
+            return
         if self.update_installer is not None:
             # Imported here: self_update imports this module.
             from .self_update import find_offer, with_notes

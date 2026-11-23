@@ -175,3 +175,29 @@ def test_a_click_with_an_offer_opens_the_dialog(monkeypatch):
     dialog.assert_called_once_with(host, host.app_update_offer,
                                    host.update_installer)
     version.messagebox.askyesno.assert_not_called()
+
+
+def test_dismissed_version_fetches_no_release_notes(monkeypatch):
+    """A dismissed update shows nothing, so the 30-release list is not
+    fetched for it (SNAT-0129)."""
+    from types import SimpleNamespace
+    from snatch import self_update
+
+    asked = []
+
+    def fake_open(url, timeout=0):
+        asked.append(url)
+        body = json.dumps({"tag_name": "v99.0.0", "assets": []}).encode()
+        return io.BytesIO(body) if "latest" in url else io.BytesIO(b"[]")
+
+    monkeypatch.setattr(version, "_open_https", fake_open)
+    monkeypatch.setattr(self_update, "_open_https", fake_open)
+    monkeypatch.setattr(self_update, "find_offer",
+                        lambda *a: self_update.UpdateOffer(
+                            version="99.0.0", asset_name="a", asset_url="u",
+                            manifest_url="m", signature_url="s", notes=""))
+    host = Host()
+    host.update_installer = SimpleNamespace(asset_name="a")
+    host.dismissed_app_version = "99.0.0"
+    host._check_app_update_thread()
+    assert len(asked) == 1
