@@ -76,119 +76,142 @@ if [ "$MODE" = "lint" ]; then
 fi
 
 # ── Execute the real workflow ─────────────────────────────────────────
-if [ "$MODE" = "full" ]; then
-    if command -v act >/dev/null 2>&1; then
-        # act below 0.2.86 is vulnerable to CVE-2026-34041 and CVE-2026-34042,
-        # and act prints that warning itself. This is a hard failure rather
-        # than a warning: the gate runs untrusted workflow code in a container
-        # on this machine, and a warning printed 60 lines up a passing run is
-        # one nobody reads. openSUSE ships 0.2.84 and calls it current, so
-        # `zypper up` does NOT fix this -- install the upstream binary into
-        # ~/.local/bin, which precedes /usr/bin on PATH:
-        #   curl -fsSLO https://github.com/nektos/act/releases/download/v0.2.89/act_Linux_x86_64.tar.gz
-        #   # verify against the published checksums.txt, then:
-        #   tar -xzf act_Linux_x86_64.tar.gz act && install -m0755 act ~/.local/bin/act
-        act_ver="$(act --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
-        act_min="0.2.86"
-        if [ -n "$act_ver" ] && \
-           [ "$(printf '%s\n%s\n' "$act_min" "$act_ver" | sort -V | head -1)" != "$act_min" ]; then
-            red "act $act_ver is below $act_min (CVE-2026-34041, CVE-2026-34042)"
-            echo "   see the comment above this check in $0 for the upgrade"
-            exit 1
-        elif [ -z "$act_ver" ]; then
-            # Not a silent pass: say the check did not run, rather than
-            # letting an unreadable version look like a cleared floor.
-            echo "   WARNING: could not read act's version; CVE floor unchecked"
-        fi
 
-        # act talks to a Docker-compatible socket; podman provides one.
-        if [ -z "${DOCKER_HOST:-}" ] && command -v podman >/dev/null 2>&1; then
-            sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
-            if [ -S "$sock" ]; then
-                export DOCKER_HOST="unix://$sock"
-            else
-                echo "   starting podman socket service"
-                systemctl --user start podman.socket 2>/dev/null || true
-                [ -S "$sock" ] && export DOCKER_HOST="unix://$sock"
-            fi
-        fi
-        # The runner image, with one change: /var/run -> ../run instead of
-        # -> /run. podman 5.8.7 and later refuse to copy an archive through
-        # an ABSOLUTE symlink, and act copies every action to /var/run/act,
-        # so every job failed at "Set up Python" with "path escapes from
-        # parent" (podman issue #29805, fix proposed in buildah PR #7129).
-        # Both links reach the same directory, so nothing else differs.
-        # Drop this once the installed podman carries the fix (SNAT-0081).
-        #
-        # The base is pulled every run, as act's own force-pull did, and
-        # the derived tag is keyed on the base's image ID, so a new base
-        # builds a new image rather than reusing a stale one.
-        RUNNER_BASE="docker.io/catthehacker/ubuntu:act-22.04"
-        RUNNER_IMAGE=""
-        # shellcheck disable=SC2329  # called through step, below
-        prepare_runner_image() {
-            local ctr base_id tag
-            ctr="$(command -v podman || command -v docker)" || return 1
-            if ! "$ctr" pull -q "$RUNNER_BASE" >/dev/null; then
-                # Offline, or the registry is down: a cached base still
-                # runs the workflow, so say so and use it rather than block.
-                "$ctr" image inspect "$RUNNER_BASE" >/dev/null 2>&1 || return 1
-                echo "   WARNING: could not pull $RUNNER_BASE; using the cached copy, which may be out of date"
-            fi
-            base_id="$("$ctr" image inspect --format '{{.Id}}' "$RUNNER_BASE")" || return 1
-            base_id="${base_id#sha256:}"
-            tag="localhost/snatch-act-runner:22.04-${base_id:0:12}"
-            if ! "$ctr" image inspect "$tag" >/dev/null 2>&1; then
-                # An empty context: the build needs no files, and "." would
-                # send the whole repository to the builder.
-                mkdir -p build/runner-image
-                printf 'FROM %s\nRUN rm /var/run && ln -s ../run /var/run\n' "$RUNNER_BASE" |
-                    "$ctr" build -q -t "$tag" -f - build/runner-image >/dev/null || return 1
-            fi
-            RUNNER_IMAGE="$tag"
-            echo "   runner image: $RUNNER_IMAGE"
-        }
-        # Without --quiet act prints each step's output, so a failing pytest
-        # test is named. The output goes to a log and its tail is printed on
-        # failure, so a green run stays short and a red one says why.
-        ACT_LOG="build/local-ci-act.log"
-        # shellcheck disable=SC2329  # called through step, below
-        run_act() {
-            mkdir -p build
-            if ! act push --workflows "$WORKFLOW" --job build-linux \
-                    -P "ubuntu-22.04=$RUNNER_IMAGE" --pull=false \
-                    --container-architecture linux/amd64 >"$ACT_LOG" 2>&1; then
-                echo "   last lines of $ACT_LOG:" >&2
-                tail -n 80 "$ACT_LOG" >&2
-                return 1
-            fi
-            echo "   full act output: $ACT_LOG"
-        }
-        step "runner image (CI's, with a relative /var/run link)" prepare_runner_image
-        if [ -n "$RUNNER_IMAGE" ]; then
-            # ONE call. build-linux `needs: static-checks`, so act runs
-            # static-checks first and stops there if it fails, as CI does.
-            # A separate static-checks call ran that job twice, about 80 s
-            # of a 280 s gate, and a failure in the repeat was reported
-            # under the build-linux label (SNAT-0078). act prefixes every
-            # line with its job, so a failure still names the right one.
-            step "act: static-checks, then build-linux (the real workflow, in containers)" \
-                run_act
+# Stops the gate when act is older than the CVE floor.
+#
+# act below 0.2.86 is vulnerable to CVE-2026-34041 and CVE-2026-34042, and act
+# prints that warning itself. This is a hard failure rather than a warning:
+# the gate runs untrusted workflow code in a container on this machine, and a
+# warning printed 60 lines up a passing run is one nobody reads. openSUSE
+# ships 0.2.84 and calls it current, so `zypper up` does NOT fix this --
+# install the upstream binary into ~/.local/bin, which precedes /usr/bin on
+# PATH:
+#   curl -fsSLO https://github.com/nektos/act/releases/download/v0.2.89/act_Linux_x86_64.tar.gz
+#   # verify against the published checksums.txt, then:
+#   tar -xzf act_Linux_x86_64.tar.gz act && install -m0755 act ~/.local/bin/act
+check_act_version() {
+    local act_ver act_min="0.2.86"
+    act_ver="$(act --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+    if [ -n "$act_ver" ] && \
+       [ "$(printf '%s\n%s\n' "$act_min" "$act_ver" | sort -V | head -1)" != "$act_min" ]; then
+        red "act $act_ver is below $act_min (CVE-2026-34041, CVE-2026-34042)"
+        echo "   see the comment above check_act_version in $0 for the upgrade"
+        exit 1
+    elif [ -z "$act_ver" ]; then
+        # Not a silent pass: say the check did not run, rather than
+        # letting an unreadable version look like a cleared floor.
+        echo "   WARNING: could not read act's version; CVE floor unchecked"
+    fi
+}
+
+# act talks to a Docker-compatible socket; podman provides one.
+setup_container_socket() {
+    local sock
+    if [ -z "${DOCKER_HOST:-}" ] && command -v podman >/dev/null 2>&1; then
+        sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
+        if [ -S "$sock" ]; then
+            export DOCKER_HOST="unix://$sock"
         else
-            red "   no runner image, so neither act job ran"
+            echo "   starting podman socket service"
+            systemctl --user start podman.socket 2>/dev/null || true
+            [ -S "$sock" ] && export DOCKER_HOST="unix://$sock"
         fi
-    else
+    fi
+    return 0
+}
+
+# The runner image, with one change: /var/run -> ../run instead of
+# -> /run. podman 5.8.7 and later refuse to copy an archive through
+# an ABSOLUTE symlink, and act copies every action to /var/run/act,
+# so every job failed at "Set up Python" with "path escapes from
+# parent" (podman issue #29805, fix proposed in buildah PR #7129).
+# Both links reach the same directory, so nothing else differs.
+# Drop this once the installed podman carries the fix (SNAT-0081).
+#
+# The base is pulled every run, as act's own force-pull did, and
+# the derived tag is keyed on the base's image ID, so a new base
+# builds a new image rather than reusing a stale one.
+RUNNER_BASE="docker.io/catthehacker/ubuntu:act-22.04"
+RUNNER_IMAGE=""
+# shellcheck disable=SC2329  # called through step, below
+prepare_runner_image() {
+    local ctr base_id tag
+    ctr="$(command -v podman || command -v docker)" || return 1
+    if ! "$ctr" pull -q "$RUNNER_BASE" >/dev/null; then
+        # Offline, or the registry is down: a cached base still
+        # runs the workflow, so say so and use it rather than block.
+        "$ctr" image inspect "$RUNNER_BASE" >/dev/null 2>&1 || return 1
+        echo "   WARNING: could not pull $RUNNER_BASE; using the cached copy, which may be out of date"
+    fi
+    base_id="$("$ctr" image inspect --format '{{.Id}}' "$RUNNER_BASE")" || return 1
+    base_id="${base_id#sha256:}"
+    tag="localhost/snatch-act-runner:22.04-${base_id:0:12}"
+    if ! "$ctr" image inspect "$tag" >/dev/null 2>&1; then
+        # An empty context: the build needs no files, and "." would
+        # send the whole repository to the builder.
+        mkdir -p build/runner-image
+        printf 'FROM %s\nRUN rm /var/run && ln -s ../run /var/run\n' "$RUNNER_BASE" |
+            "$ctr" build -q -t "$tag" -f - build/runner-image >/dev/null || return 1
+    fi
+    RUNNER_IMAGE="$tag"
+    echo "   runner image: $RUNNER_IMAGE"
+}
+
+# Without --quiet act prints each step's output, so a failing pytest
+# test is named. The output goes to a log and its tail is printed on
+# failure, so a green run stays short and a red one says why.
+ACT_LOG="build/local-ci-act.log"
+# shellcheck disable=SC2329  # called through step, below
+run_act() {
+    mkdir -p build
+    if ! act push --workflows "$WORKFLOW" --job build-linux \
+            -P "ubuntu-22.04=$RUNNER_IMAGE" --pull=false \
+            --container-architecture linux/amd64 >"$ACT_LOG" 2>&1; then
+        echo "   last lines of $ACT_LOG:" >&2
+        tail -n 80 "$ACT_LOG" >&2
+        return 1
+    fi
+    echo "   full act output: $ACT_LOG"
+}
+
+# The default mode: the real workflow, in containers.
+run_workflow_in_act() {
+    if ! command -v act >/dev/null 2>&1; then
         red "act not installed — cannot execute the workflow locally."
         echo "   install it, or run with --no-act for a native build instead."
         FAILED=1
+        return
     fi
-else
-    # ci.yml's static-checks job also runs the tests; act does that above,
-    # so the native path runs them itself.
+    check_act_version
+    setup_container_socket
+    step "runner image (CI's, with a relative /var/run link)" prepare_runner_image
+    if [ -n "$RUNNER_IMAGE" ]; then
+        # ONE call. build-linux `needs: static-checks`, so act runs
+        # static-checks first and stops there if it fails, as CI does.
+        # A separate static-checks call ran that job twice, about 80 s
+        # of a 280 s gate, and a failure in the repeat was reported
+        # under the build-linux label (SNAT-0078). act prefixes every
+        # line with its job, so a failure still names the right one.
+        step "act: static-checks, then build-linux (the real workflow, in containers)" \
+            run_act
+    else
+        red "   no runner image, so neither act job ran"
+    fi
+}
+
+# --no-act: ci.yml's static-checks job also runs the tests; act does that in
+# the default mode, so this path runs them itself.
+run_native() {
     step "pytest (the suite static-checks runs)" \
         env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -q tests
     step "native Linux build (scripts/build-linux.sh — same script CI runs)" \
         scripts/build-linux.sh
+}
+
+if [ "$MODE" = "full" ]; then
+    run_workflow_in_act
+else
+    run_native
 fi
 
 # ── Report ────────────────────────────────────────────────────────────

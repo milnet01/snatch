@@ -10,6 +10,9 @@ scripts/fetch-binaries.sh   shared: downloads yt-dlp, ffmpeg, ffprobe and qjs (a
 scripts/build-linux.sh      -> dist/Snatch-<arch>.AppImage
 scripts/build-windows.sh    -> dist/snatch.exe
 scripts/build-macos.sh      -> dist/Snatch.app and dist/Snatch-<arch>.dmg
+scripts/selftest-binary.sh  shared: the self-test each build script ends with
+scripts/https-curl.sh       shared, sourced: curl that never leaves HTTPS
+scripts/changelog-section.sh  shared: one CHANGELOG section's text, for the drift check and the release notes
 ```
 
 `.github/workflows/ci.yml` calls exactly these scripts. That is the point: a
@@ -20,7 +23,7 @@ built, change the script, not the workflow step that calls it.**
 Each script must run on its own platform — `build-macos.sh` refuses to run
 anywhere but macOS, and so on.
 
-**Each script ends by starting what it built (SNAT-0024).** It runs the
+**Each script ends by starting what it built (SNAT-0024), through `scripts/selftest-binary.sh`.** It runs the
 artefact with `--selftest dist/selftest.txt`, which opens no window and
 checks that every module imports, Tcl loads, each bundled binary runs, and a
 private settings file can be written and read back. A failure stops the build

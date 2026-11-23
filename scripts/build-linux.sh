@@ -5,6 +5,9 @@
 # runs here and what runs in CI cannot drift.
 set -euo pipefail
 
+# shellcheck source=scripts/https-curl.sh
+source "$(dirname "${BASH_SOURCE[0]}")/https-curl.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
@@ -41,12 +44,9 @@ case "$ARCH" in
 esac
 
 # Download to $2 from $1 and refuse anything whose SHA-256 is not $3.
-# --proto/--proto-redir keep a redirect from leaving HTTPS, which curl's
-# defaults permit; STANDARDS.md section 5.2 names those flags.
 fetch_verified() {
     local url="$1" dest="$2" want="$3" got
-    curl --fail --location --silent --show-error --retry 3 --max-time 300 \
-         --proto '=https' --proto-redir '=https' -o "$dest.part" "$url"
+    https_curl --retry 3 --max-time 300 -o "$dest.part" "$url"
     got="$(sha256sum "$dest.part" | cut -d' ' -f1)"
     if [ "$got" != "$want" ]; then
         rm -f "$dest.part"
@@ -148,18 +148,7 @@ fi
 out="dist/Snatch-${ARCH}.AppImage"
 [ -f "$out" ] || { echo "$out not produced" >&2; exit 1; }
 chmod +x "$out"
-# Start what was built (SNAT-0024). A bundle can build cleanly and still die
-# on launch -- a lost import, a binary left out, a platform call the frozen
-# Python lacks -- and until this ran, nothing started one. --selftest opens
-# no window; the report file carries the detail as it does on every platform.
-echo "=== smoke-test the AppImage ==="
-report="dist/selftest.txt"
-if ! "$out" --selftest "$report" >/dev/null; then
-    cat "$report" 2>/dev/null || echo "(no report written)"
-    echo "the AppImage failed its self-test" >&2
-    exit 1
-fi
-cat "$report"
+scripts/selftest-binary.sh "the AppImage" "$out"
 
 # The smoke test above runs on the build base, the oldest system we support.
 # This runs the same self-test on a current one (SNAT-0089).

@@ -9,6 +9,9 @@
 # .exe on Windows), so the filenames written here are a contract with the app.
 set -euo pipefail
 
+# shellcheck source=scripts/https-curl.sh
+source "$(dirname "${BASH_SOURCE[0]}")/https-curl.sh"
+
 # ── Pinned versions ───────────────────────────────────────────────────
 # yt-dlp comes from the NIGHTLY channel, pinned to one tag.
 #
@@ -180,9 +183,8 @@ fetch() {
     else
         echo "    downloading $(basename "$dest")"
     fi
-    curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
-         --proto '=https' --proto-redir '=https' \
-         --max-time "$max_time" -o "$dest.part" "$url"
+    https_curl --retry 3 --retry-delay 2 \
+               --max-time "$max_time" -o "$dest.part" "$url"
 
     # Verified BEFORE chmod +x: an unverified file never becomes executable.
     got="$(sha256sum "$dest.part" | cut -d' ' -f1)"

@@ -26,6 +26,9 @@
 # was fetched, and a local build went green shipping the previous nightly.
 set -euo pipefail
 
+# shellcheck source=scripts/https-curl.sh
+source "$(dirname "${BASH_SOURCE[0]}")/https-curl.sh"
+
 REPO="${YTDLP_REPO:-yt-dlp/yt-dlp-nightly-builds}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PIN_FILE="$ROOT/scripts/fetch-binaries.sh"
@@ -52,8 +55,7 @@ fi
 # because the tag is a build timestamp and cannot be derived from a date.
 # One response carries both the tag and each asset's `digest`, so the version
 # and its digests cannot come from two different releases.
-release_json="$(curl --fail --location --silent --show-error \
-                     --proto '=https' --proto-redir '=https' --max-time 30 \
+release_json="$(https_curl --max-time 30 \
                      "https://api.github.com/repos/${REPO}/releases/latest")"
 
 # Prints the tag, then "<asset> <sha256>" for each asset fetch-binaries.sh

@@ -171,7 +171,7 @@ jobs:
       #
       # It does NOT catch a name used only inside a method; ruff F821 in
       # static-checks is what covers that shape.
-      - name: Import every module (compileall does not import)
+      - name: Import the main modules (compileall does not import)
         run: python -c "import snatch, snatch.app, snatch.tabs.search, snatch.tabs.download, snatch.tabs.history, snatch.tabs.media_info, snatch.player, snatch.downloader, snatch.version"
 
       - name: Build AppImage
@@ -291,11 +291,8 @@ jobs:
       - name: Extract release notes for this tag
         run: |
           version="${GITHUB_REF_NAME#v}"
-          awk -v v="$version" '
-            index($0, "## [" v "]") == 1 { inside = 1; next }
-            inside && /^## \[/        { exit }
-            inside                     { print }
-          ' CHANGELOG.md > release-notes.md
+          # The same reader check-version-drift.sh uses for its changelog check.
+          scripts/changelog-section.sh "$version" > release-notes.md || true
           if [ ! -s release-notes.md ]; then
             echo "::error::CHANGELOG.md has no '## [$version]' section — refusing to publish a release with no notes"
             exit 1
