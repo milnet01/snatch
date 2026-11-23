@@ -57,16 +57,21 @@ release_json="$(curl --fail --location --silent --show-error \
                      "https://api.github.com/repos/${REPO}/releases/latest")"
 
 # Prints the tag, then "<asset> <sha256>" for each asset fetch-binaries.sh
-# pins. A missing asset or digest is an error, never a blank to write.
+# pins. A missing asset or digest is an error, never a blank to write. Both
+# are checked for shape here: they come from the API and are written into
+# fetch-binaries.sh, which every build runs, and into the sed commands below.
 resolved="$(printf '%s' "$release_json" | python3 -c '
-import json, sys
+import json, re, sys
 release = json.load(sys.stdin)
-print(release["tag_name"])
+tag = release["tag_name"]
+if not isinstance(tag, str) or not re.fullmatch(r"[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+", tag):
+    sys.exit(f"refusing an implausible nightly tag: {tag!r}")
+print(tag)
 digests = {a["name"]: a.get("digest") or "" for a in release["assets"]}
 for name in ("yt-dlp", "yt-dlp_macos", "yt-dlp.exe"):
     digest = digests.get(name, "")
-    if not digest.startswith("sha256:"):
-        sys.exit(f"no sha256 digest for asset {name!r}")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        sys.exit(f"no well-formed sha256 digest for asset {name!r}")
     print(name, digest[len("sha256:"):])
 ')" || { echo "could not resolve the latest nightly from ${REPO}" >&2; exit 1; }
 latest="$(printf '%s\n' "$resolved" | head -n 1)"
@@ -84,13 +89,22 @@ if [ "$check_only" -eq 1 ]; then
     exit 1
 fi
 
-sed -i "s/^YTDLP_VERSION=.*/YTDLP_VERSION=\"\${YTDLP_VERSION:-${latest}}\"/" "$PIN_FILE"
+# Every rewrite goes into copies, and the copies replace the real files only
+# once every check below has passed, so a failure leaves both untouched
+# rather than half-bumped. cp -p keeps fetch-binaries.sh executable.
+pin_new="$(mktemp "$PIN_FILE.XXXXXX")"
+doc_new="$(mktemp "$DOC_FILE.XXXXXX")"
+trap 'rm -f "$pin_new" "$doc_new"' EXIT
+cp -p "$PIN_FILE" "$pin_new"
+cp -p "$DOC_FILE" "$doc_new"
+
+sed -i "s/^YTDLP_VERSION=.*/YTDLP_VERSION=\"\${YTDLP_VERSION:-${latest}}\"/" "$pin_new"
 # The digest lines read `        <asset>)   echo <sha256> ;;`. The asset name is
 # matched literally (the dot in yt-dlp.exe escaped), so no other line moves.
 while read -r asset sha; do
     pattern="$(printf '%s' "$asset" | sed 's/\./\\./g')"
-    sed -i "s/^\([[:space:]]*${pattern})[[:space:]]*echo \)[0-9a-f]\{64\}/\1${sha}/" "$PIN_FILE"
-    if ! grep -Eq "^[[:space:]]*${pattern}\)[[:space:]]*echo ${sha} ;;" "$PIN_FILE"; then
+    sed -i "s/^\([[:space:]]*${pattern})[[:space:]]*echo \)[0-9a-f]\{64\}/\1${sha}/" "$pin_new"
+    if ! grep -Eq "^[[:space:]]*${pattern}\)[[:space:]]*echo ${sha} ;;" "$pin_new"; then
         echo "rewrite failed: digest for ${asset} in $PIN_FILE is not ${sha}" >&2
         exit 1
     fi
@@ -100,18 +114,22 @@ done < <(printf '%s\n' "$resolved" | tail -n +2)
 # Backticks are literal markdown in the row being rewritten; only the
 # version is interpolated, via the double-quoted middle section.
 # shellcheck disable=SC2016
-sed -i 's/\(| yt-dlp (bundled binary) .*nightly `\)[^`]*\(`\)/\1'"$latest"'\2/' "$DOC_FILE"
+sed -i 's/\(| yt-dlp (bundled binary) .*nightly `\)[^`]*\(`\)/\1'"$latest"'\2/' "$doc_new"
 
 # shellcheck disable=SC2016
-written="$(sed -n 's/^YTDLP_VERSION="\${YTDLP_VERSION:-\(.*\)}"$/\1/p' "$PIN_FILE")"
+written="$(sed -n 's/^YTDLP_VERSION="\${YTDLP_VERSION:-\(.*\)}"$/\1/p' "$pin_new")"
 if [ "$written" != "$latest" ]; then
     echo "rewrite failed: $PIN_FILE still reads '$written'" >&2
     exit 1
 fi
-if ! grep -q "nightly \`${latest}\`" "$DOC_FILE"; then
+if ! grep -q "nightly \`${latest}\`" "$doc_new"; then
     echo "rewrite failed: $DOC_FILE was not updated to ${latest}" >&2
     exit 1
 fi
+
+mv "$pin_new" "$PIN_FILE"
+mv "$doc_new" "$DOC_FILE"
+trap - EXIT
 
 echo "  bumped $current -> $latest (version and yt-dlp digests)"
 echo "  rebuild so the bundled binary matches the pin"

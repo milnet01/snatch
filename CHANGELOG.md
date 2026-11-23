@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   is ignored, as the XDG rules say. Cookie-store messages from yt-dlp no
   longer show in the status bar. On Windows the player no longer opens a
   control channel Snatch never uses.
+- **The yt-dlp pin script checks what it writes** (SNAT-0101)
+  For packagers: `scripts/update-ytdlp-pin.sh` now refuses a release tag or
+  digest of the wrong shape, and changes `fetch-binaries.sh` and
+  `docs/building.md` only once every rewrite has succeeded.
 
 ## [1.5.0] - 2026-11-16
 

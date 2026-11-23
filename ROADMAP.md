@@ -4385,7 +4385,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: utils, logging, update.
 
-- 📋 [SNAT-0103] **Harden paths and options: % in save folder, cookie-store path in status bar, realpath before ffprobe, relative XDG_DATA_HOME, unused Windows mpv pipe.**
+- ✅ [SNAT-0103] **Harden paths and options: % in save folder, cookie-store path in status bar, realpath before ffprobe, relative XDG_DATA_HOME, unused Windows mpv pipe.**
   Review type: Codebase.
   - snatch/downloader.py:969 (low, code B1 L): a % in the save folder
     name is read as output-template syntax; fix: use -P save_path -o
@@ -4407,6 +4407,12 @@ Work order, by batch (each batch ends with the full local gate green):
     self._ipc_supported().
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 7df34da: -P home:folder with a bare -o template,
+  [Cookies] lines kept out of the status bar, realpath before ffprobe,
+  relative XDG_DATA_HOME ignored, no mpv IPC flag where Snatch has no
+  client; verified by five tests in tests/test_review_batch2.py red on
+  the old code. Wording check: the bundled yt-dlp prints the
+  cookie-store path only at debug level, under [Cookies].
   **Layman:** Small hardening fixes so odd folder names or paths cannot change what a command does.
   Kind: security.
   Source: review-2026-11-23.
