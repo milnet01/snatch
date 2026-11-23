@@ -204,3 +204,128 @@ def test_a_damaged_queue_file_is_set_aside_not_overwritten(host, tmp_path):
     host._load_queue()
     assert (tmp_path / "queue.json.bad").read_text() == "{not json"
     assert host.download_queue == []
+
+
+# -- SNAT-0107: search tab ------------------------------------------------
+
+from snatch.tabs import search as search_tab
+from snatch.tabs.search import SearchTabMixin
+
+
+class _Tree:
+    def __init__(self, selected="1"):
+        self.selected = selected
+        self.cells = {}
+
+    def selection(self):
+        return (self.selected,)
+
+    def set(self, iid, col, value):
+        self.cells[(iid, col)] = value
+
+    def exists(self, iid):
+        return True
+
+    def get_children(self):
+        return ()
+
+    def delete(self, *items):
+        pass
+
+
+class _TimerRoot:
+    """after() queues, after_cancel() removes; run() fires what is left."""
+
+    def __init__(self):
+        self.timers = {}
+        self.counter = 0
+
+    def after(self, _ms, fn=None):
+        self.counter += 1
+        self.timers[self.counter] = fn
+        return self.counter
+
+    def after_cancel(self, token):
+        self.timers.pop(token, None)
+
+    def run(self):
+        while self.timers:
+            _, fn = self.timers.popitem()
+            fn()
+
+
+class SearchHost(SearchTabMixin):
+    def __init__(self, n=5):
+        self.root = _TimerRoot()
+        self.search_tree = _Tree()
+        self.search_results = [{"title": f"v{i}", "url": f"id{i:08d}"}
+                               for i in range(n)]
+        self.now_playing_var = FakeVar("")
+        self.search_status_var = FakeVar("")
+        self.search_var = FakeVar("x")
+        self.search_channel_var = FakeVar("")
+        self.is_searching = False
+        self.fetched = []
+        self._stop_search_anim = MagicMock()
+        self._cookie_state = lambda: ("", "none")
+        self._get_base_cmd = lambda: ["yt-dlp"]
+        self._get_cookie_args = lambda state: []
+
+
+def test_arrowing_through_rows_starts_one_date_fetch(monkeypatch):
+    host = SearchHost()
+    started = []
+    monkeypatch.setattr(search_tab.threading, "Thread",
+                        lambda **kw: MagicMock(start=lambda: started.append(kw)))
+    for row in "12345":
+        host.search_tree.selected = row
+        host._on_search_select(None)
+    host.root.run()
+    assert len(started) == 1            # only the row left selected
+
+
+def test_a_clicked_row_still_gets_its_date(monkeypatch):
+    host = SearchHost()
+    monkeypatch.setattr(search_tab.subprocess, "run", lambda cmd, **kw:
+                        SimpleNamespace(stdout="20240131\n", returncode=0))
+    monkeypatch.setattr(search_tab.threading, "Thread", lambda target, daemon:
+                        SimpleNamespace(start=target))
+    host.search_tree.selected = "2"
+    host._on_search_select(None)
+    host.root.run()
+    host.root.run()
+    assert host.search_results[1]["upload_date"] == "20240131"
+
+
+def test_only_one_date_extraction_runs_at_a_time(monkeypatch):
+    host = SearchHost()
+    runs = []
+    monkeypatch.setattr(search_tab.threading, "Thread",
+                        lambda target, daemon: SimpleNamespace(
+                            start=lambda: runs.append(target)))
+    host._fetch_upload_date(0, host.search_results[0])
+    host._fetch_upload_date(1, host.search_results[1])
+    host._fetch_upload_date(2, host.search_results[2])
+    assert len(runs) == 1               # the others wait; the last is wanted
+    assert host._date_wanted == (2, host.search_results[2])
+
+
+def test_a_cleared_search_drops_late_results():
+    host = SearchHost()
+    host._search_generation = 1
+    host.search_tree.insert = MagicMock()
+    host._clear_search()                # bumps the generation to 2
+    host._display_search_results([{"title": "late"}], 1)
+    host._search_error("late error", 1)
+    assert host.search_results == [] and host.search_tree.insert.call_count == 0
+    assert host.is_searching is False
+
+
+def test_a_bare_video_id_gets_a_date(monkeypatch):
+    host = SearchHost()
+    started = []
+    monkeypatch.setattr(search_tab.threading, "Thread",
+                        lambda target, daemon: SimpleNamespace(
+                            start=lambda: started.append(1)))
+    host._fetch_upload_date(0, host.search_results[0])  # url is a bare id
+    assert started == [1]

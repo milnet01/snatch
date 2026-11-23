@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   queue row keeps its reason, and a queue with failures says "failed"
   instead of "All queued downloads finished!". A failed download's last
   output goes to the log. A damaged queue.json is kept as queue.json.bad.
+- **Search: arrowing through results no longer starts a yt-dlp run per row** (SNAT-0107)
+  The upload date is fetched for the row you stop on, one at a time. Clear
+  now also drops the results of a search still running. A result that is a
+  bare video id gets its date too.
 
 ### Changed
 

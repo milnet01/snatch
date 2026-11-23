@@ -27,6 +27,10 @@ LONG_MIN_SEC = 20 * 60
 # on 2026-09-03. This bounds one that has stopped answering.
 DATE_FETCH_TIMEOUT_SEC = 60
 
+# How long the selection must hold still before its upload date is fetched,
+# so arrowing through the list does not start a yt-dlp run per row.
+DATE_FETCH_DEBOUNCE_MS = 350
+
 # The "Uploaded" filter's labels, in combobox order, with YouTube's own
 # upload-date bucket numbers (SNAT-0072). Verified 2026-09-25: each bucket's
 # top results, fully extracted, were uploaded inside it. YouTube offers these
@@ -81,6 +85,18 @@ def build_search_target(query, channel, count, sort, uploaded):
     return f"{prefix}:{query}"
 
 
+def _entry_url(entry):
+    """The link Play, Download and the date fetch open for a flat search row.
+
+    The flat search can return a bare video id, which is made a YouTube link.
+    "" when the row names nothing.
+    """
+    url = entry.get("url") or entry.get("webpage_url") or ""
+    if url and not url.startswith("http"):
+        url = f"https://www.youtube.com/watch?v={url}"
+    return url
+
+
 def _is_playlist(entry):
     """A flat search row that is a playlist or channel tab, not a video."""
     return entry.get("ie_key") == "YoutubeTab"
@@ -116,6 +132,12 @@ class SearchTabMixin:
     _get_cookie_args(), _cookie_state(), _play_in_mpv(), url_var, notebook,
     and other shared state.
     """
+
+    # Upload-date fetch state (SNAT-0107): the pending debounce, whether one
+    # extraction is running, and the one request waiting behind it.
+    _date_after_id = None
+    _date_running = False
+    _date_wanted = None
 
     def _create_search_tab(self, parent):
         """Build the YouTube search tab with embedded player"""
@@ -409,13 +431,20 @@ class SearchTabMixin:
         thread = threading.Thread(
             target=self._search_thread,
             args=(search_target, count, self.search_duration_var.get(),
-                  self._cookie_state()))
+                  self._cookie_state(), self._search_generation))
         thread.daemon = True
         thread.start()
 
     def _search_thread(self, search_target, max_results, duration_filter,
-                       cookie_state):
-        """Run yt-dlp search in background"""
+                       cookie_state, generation=None):
+        """Run yt-dlp search in background.
+
+        `generation` is the token _search issued. Clearing the search or
+        starting another bumps it, and a result that arrives under an older
+        one is dropped on the main thread (SNAT-0107).
+        """
+        if generation is None:
+            generation = getattr(self, "_search_generation", 0)
         try:
             cmd = self._get_base_cmd()
             cmd.extend(self._get_cookie_args(cookie_state))
@@ -440,13 +469,13 @@ class SearchTabMixin:
             # Try parsing results even on non-zero exit (partial failures
             # like age-restricted videos still yield valid JSON output)
             if not result.stdout or not result.stdout.strip():
-                self.root.after(0, lambda: self._search_error(result.stderr))
+                self.root.after(0, lambda: self._search_error(result.stderr, generation))
                 return
 
             try:
                 data = json.loads(result.stdout)
             except json.JSONDecodeError:
-                self.root.after(0, lambda: self._search_error(result.stderr))
+                self.root.after(0, lambda: self._search_error(result.stderr, generation))
                 return
 
             # yt-dlp emits JSON null here for a playlist with no listable
@@ -460,7 +489,7 @@ class SearchTabMixin:
             del data  # Free large JSON response
 
             if not entries and result.returncode != 0:
-                self.root.after(0, lambda: self._search_error(result.stderr))
+                self.root.after(0, lambda: self._search_error(result.stderr, generation))
                 return
 
             if duration_filter != "Any":
@@ -472,16 +501,23 @@ class SearchTabMixin:
             # rows. Assigned here, a theme switch could clear it between this
             # line and the callback, leaving a populated tree whose every row
             # reported "Select a search result first" (SNAT-0049).
-            self.root.after(0, lambda: self._display_search_results(entries))
+            self.root.after(0, lambda: self._display_search_results(entries, generation))
 
         except subprocess.TimeoutExpired:
-            self.root.after(0, lambda: self._search_error("Search timed out"))
+            self.root.after(0, lambda: self._search_error("Search timed out", generation))
         except Exception as e:
             log.exception("Search failed")
-            self.root.after(0, lambda e=e: self._search_error(str(e)))
+            self.root.after(0, lambda e=e: self._search_error(str(e), generation))
 
-    def _display_search_results(self, entries):
+    def _stale_search(self, generation):
+        """True when a newer search or a Clear has replaced this one."""
+        return (generation is not None
+                and generation != getattr(self, "_search_generation", 0))
+
+    def _display_search_results(self, entries, generation=None):
         """Populate search results treeview"""
+        if self._stale_search(generation):
+            return
         self.is_searching = False
         self._stop_search_anim()
         self.search_results = entries
@@ -503,7 +539,9 @@ class SearchTabMixin:
 
         self.search_status_var.set(f"{len(entries)} results")
 
-    def _search_error(self, message):
+    def _search_error(self, message, generation=None):
+        if self._stale_search(generation):
+            return
         self.is_searching = False
         self._stop_search_anim()
         self.search_status_var.set("Search failed")
@@ -520,6 +558,10 @@ class SearchTabMixin:
         self.search_channel_var.set("")
         clear_treeview(self.search_tree)
         self._search_generation = getattr(self, "_search_generation", 0) + 1
+        # The search being abandoned will never report back, so it must not
+        # keep the Search button blocked.
+        self.is_searching = False
+        self._cancel_date_fetches()
         self.search_results = []
         self.search_status_var.set("")
 
@@ -534,7 +576,30 @@ class SearchTabMixin:
             # `or`: a null title raised TypeError on the slice below.
             title = entry.get("title") or ""
             self.now_playing_var.set(f"Selected: {title[:50]}")
-            self._fetch_upload_date(idx, entry)
+            self._schedule_upload_date(idx, entry)
+
+    def _schedule_upload_date(self, idx, entry):
+        """Ask for the selected row's date once the selection holds still.
+
+        Arrowing through the list fires a selection event per row, and each
+        used to start a yt-dlp run. Only the row left selected for
+        DATE_FETCH_DEBOUNCE_MS is fetched (SNAT-0107).
+        """
+        if self._date_after_id is not None:
+            self.root.after_cancel(self._date_after_id)
+        self._date_after_id = self.root.after(
+            DATE_FETCH_DEBOUNCE_MS, lambda: self._date_debounce_fired(idx, entry))
+
+    def _date_debounce_fired(self, idx, entry):
+        self._date_after_id = None
+        self._fetch_upload_date(idx, entry)
+
+    def _cancel_date_fetches(self):
+        """Forget a waiting date request; a running one is dropped on arrival."""
+        if self._date_after_id is not None:
+            self.root.after_cancel(self._date_after_id)
+            self._date_after_id = None
+        self._date_wanted = None
 
     def _fetch_upload_date(self, idx, entry):
         """Fill one row's Uploaded cell, off the GUI thread (SNAT-0071).
@@ -545,9 +610,17 @@ class SearchTabMixin:
         """
         if _is_playlist(entry) or entry.get("upload_date") or entry.get("_date_pending"):
             return
-        url = entry.get("url") or entry.get("webpage_url") or ""
+        if idx >= len(self.search_results) or self.search_results[idx] is not entry:
+            return  # the rows were replaced while this waited
+        url = _entry_url(entry)
         if not url.startswith(("http://", "https://")):
             return
+        # One extraction at a time: the latest request waits for the running
+        # one, and replaces any older request that was waiting.
+        if self._date_running:
+            self._date_wanted = (idx, entry)
+            return
+        self._date_running = True
         entry["_date_pending"] = True
         self.search_tree.set(str(idx + 1), "uploaded", "…")
         generation = getattr(self, "_search_generation", 0)
@@ -576,6 +649,10 @@ class SearchTabMixin:
     def _show_upload_date(self, generation, idx, entry, date):
         """Main-thread half of _fetch_upload_date."""
         entry.pop("_date_pending", None)
+        self._date_running = False
+        wanted, self._date_wanted = self._date_wanted, None
+        if wanted is not None:
+            self._fetch_upload_date(*wanted)
         if generation != getattr(self, "_search_generation", 0):
             return  # a newer search replaced these rows
         if idx >= len(self.search_results) or self.search_results[idx] is not entry:
@@ -593,11 +670,8 @@ class SearchTabMixin:
         idx = int(sel[0]) - 1
         if idx < len(self.search_results):
             entry = self.search_results[idx]
-            url = entry.get("url") or entry.get("webpage_url") or ""
             title = entry.get("title") or "Unknown"
-            if url and not url.startswith("http"):
-                url = f"https://www.youtube.com/watch?v={url}"
-            return url, title
+            return _entry_url(entry), title
         return None, None
 
     def _download_search_result(self):
