@@ -30,7 +30,7 @@ def tree(tmp_path):
     (tmp_path / "scripts").mkdir()
     (tmp_path / "docs").mkdir()
     for rel in ("scripts/update-ytdlp-pin.sh", "scripts/fetch-binaries.sh",
-                "docs/building.md"):
+                "scripts/https-curl.sh", "docs/building.md"):
         shutil.copy2(ROOT / rel, tmp_path / rel)
     fakebin = tmp_path / "fakebin"
     fakebin.mkdir()
@@ -93,4 +93,4 @@ def test_a_good_release_bumps_version_digests_and_docs(tree):
     assert f"nightly `{GOOD_TAG}`" in (tree / "docs/building.md").read_text()
     assert stat.S_IMODE(pin.stat().st_mode) == mode
     assert sorted(p.name for p in (tree / "scripts").iterdir()) == [
-        "fetch-binaries.sh", "update-ytdlp-pin.sh"]
+        "fetch-binaries.sh", "https-curl.sh", "update-ytdlp-pin.sh"]
