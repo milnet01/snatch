@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 from .utils import format_duration, format_filesize, clear_treeview
 from .cookies import extract_browser_cookies, get_cookie_args
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
-                             is_windows, install_hint)
+                             is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
 from .version import _open_https
 from .utils import write_private_json
@@ -46,6 +46,8 @@ QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
 MAX_SAVED_QUEUE_ROWS = 1000
 QUEUE_TITLE_CHARS = 60
+# Bound on `taskkill /T`, which ends a download's whole process tree.
+TASKKILL_TIMEOUT_SEC = 10
 
 
 def queue_limit(at_once, speed_limit, uses_cookies_file):
@@ -140,9 +142,31 @@ def _own_group(proc):
         return None
 
 
+def _taskkill_tree(proc):
+    """Windows: end `proc` and every process it started. True on success.
+
+    Windows has no process groups to signal, and killing yt-dlp alone
+    leaves its ffmpeg running (SNAT-0105). `taskkill /T` walks the tree
+    while the parent still exists, so it runs before any terminate().
+    """
+    try:
+        done = subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                              capture_output=True, timeout=TASKKILL_TIMEOUT_SEC,
+                              **no_window_kwargs())
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def _signal_tree(proc, sig, fallback):
     """Send `sig` to `proc`'s whole group where it leads one, else call
-    `fallback` (terminate or kill) on the process alone."""
+    `fallback` (terminate or kill) on the process alone. On Windows the
+    whole tree is ended with taskkill, and `fallback` runs only if that
+    fails."""
+    if is_windows():
+        if not _taskkill_tree(proc):
+            fallback()
+        return
     group = _own_group(proc)
     if group is None:
         fallback()
@@ -244,6 +268,9 @@ class DownloaderMixin:
     # Cancellation ladder: ask, then insist. The download itself is
     # deliberately unbounded -- its duration is the user's file size --
     # so these two are what actually bound it (CLAUDE.md).
+    # True in a copy that found another running copy holding queue.json's
+    # lock: it neither restores nor saves the queue (SNAT-0105).
+    queue_locked_out = False
     TERMINATE_GRACE_SEC = 3
     KILL_GRACE_SEC = 2
     # How long a worker waits for yt-dlp to exit once its output has closed.
@@ -488,7 +515,8 @@ class DownloaderMixin:
             cmd.append("--no-playlist")
         cmd.extend(["--", url])
         return subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=self.PROBE_TIMEOUT_SEC)
+                              timeout=self.PROBE_TIMEOUT_SEC,
+                              **no_window_kwargs())
 
     @staticmethod
     def _has_video_format(data):
@@ -1165,7 +1193,8 @@ class DownloaderMixin:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
-                **self._new_session_kwargs()
+                **self._new_session_kwargs(),
+                **no_window_kwargs()
             )
             job.proc = proc
             # A cancel that ran before job.proc was set could not reach this
@@ -1450,6 +1479,8 @@ class DownloaderMixin:
 
     def _load_queue(self):
         """Restore the saved queue. Nothing here may raise, or start a download."""
+        if self.queue_locked_out:
+            return
         try:
             with open(self.queue_file, "r", encoding="utf-8") as handle:
                 data = json.load(handle)
@@ -1469,6 +1500,8 @@ class DownloaderMixin:
 
     def _save_queue(self):
         """Keep the queue for next time. A failed save never stops the app."""
+        if self.queue_locked_out:
+            return
         try:
             write_private_json(self.queue_file,
                                rows_to_save(self.download_queue))

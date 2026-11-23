@@ -380,6 +380,11 @@ A draft is invisible to users and to `/releases/latest`.
   still offer the release page, because an unsigned release makes no offer.
   The user restores the backup. A new key is a rotation: every installed copy
   must be updated once by hand.
+- **A manifest this build cannot verify** (a later `snatch-update` format
+  read by an older client) — `download_verified` raises
+  `UpdateVerificationError` and nothing is installed. The dialog says so and
+  offers the release page, so the user can download by hand
+  (`UpdateDialog._failed`, `offer_page`).
 - **Key rotation** — deliberately unsupported by this spec. INV-13 turns red
   when the key changes.
 - **Disk fills during download** — the write raises; INV-7 cleans up.

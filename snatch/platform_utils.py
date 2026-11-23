@@ -404,12 +404,38 @@ def find_jsruntime():
     return None
 
 
+def no_window_kwargs():
+    """Popen/run arguments that keep Windows from flashing a console window.
+
+    The packaged Windows build has no console of its own, so each console
+    program it starts (yt-dlp, ffprobe, mpv) would otherwise open one.
+    Empty elsewhere. getattr keeps the import safe on Linux, where the
+    constant does not exist.
+    """
+    if not is_windows():
+        return {}
+    return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+
+
+def _opener_argv(target):
+    """The command that opens `target` on macOS or Linux, or None for ""."""
+    if is_macos():
+        return ["open", "--", target]
+    # xdg-utils 1.1.3 (Ubuntu 22.04 and 24.04, Debian 12) rejects `--` with
+    # "unexpected option '--'", so xdg-open gets none. A path is made safe
+    # from being read as an option by passing its absolute form, which
+    # starts with "/"; a URL starts with its scheme.
+    if not target.startswith(("http://", "https://")):
+        target = os.path.realpath(target)
+    return ["xdg-open", target]
+
+
 def open_path(target):
     """Open a file, folder, or URL in the OS default handler.
 
-    Cross-platform replacement for `subprocess.Popen(["xdg-open", "--", target])`.
-    Safe against argument injection — uses os.startfile on Windows (no shell)
-    and the dedicated openers on macOS/Linux with `--` separator.
+    Safe against argument injection: os.startfile on Windows (no shell),
+    `open --` on macOS, and on Linux xdg-open with an absolute path, because
+    xdg-open does not accept `--` (see _opener_argv).
     """
     if not target:
         return
@@ -417,7 +443,4 @@ def open_path(target):
         # os.startfile is the Windows-native way; honours file associations.
         os.startfile(target)  # noqa: S606 — intentional, Windows-only API
         return
-    if is_macos():
-        subprocess.Popen(["open", "--", target])
-        return
-    subprocess.Popen(["xdg-open", "--", target])
+    subprocess.Popen(_opener_argv(target))

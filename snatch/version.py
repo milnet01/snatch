@@ -15,9 +15,9 @@ import urllib.error
 import urllib.request
 
 from . import __version__
-from .platform_utils import (find_ytdlp, is_macos, is_package_install,
-                             is_windows, open_path, updated_ytdlp_path,
-                             user_bin_dir)
+from .platform_utils import (find_ytdlp, no_window_kwargs, is_macos,
+                             is_package_install, is_windows, open_path,
+                             updated_ytdlp_path, user_bin_dir)
 from .logging_setup import get_logger
 from .utils import fsync_directory
 
@@ -283,7 +283,8 @@ class VersionMixin:
         try:
             result = subprocess.run([find_ytdlp(), "--version"],
                                     capture_output=True, text=True,
-                                    timeout=VERSION_PROBE_TIMEOUT_SEC)
+                                    timeout=VERSION_PROBE_TIMEOUT_SEC,
+                                    **no_window_kwargs())
             if result.returncode == 0:
                 self.current_version = result.stdout.strip()
                 self.root.after(0, lambda: self.version_var.set(f"v{self.current_version}"))
@@ -510,7 +511,8 @@ class VersionMixin:
         """
         try:
             result = subprocess.run([path, "--version"], capture_output=True,
-                                    text=True, timeout=YTDLP_PROBE_TIMEOUT)
+                                    text=True, timeout=YTDLP_PROBE_TIMEOUT,
+                                    **no_window_kwargs())
         except (OSError, subprocess.SubprocessError):
             return None
         if result.returncode != 0:

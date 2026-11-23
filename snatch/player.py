@@ -12,8 +12,8 @@ import threading
 from .theme import get_theme
 from .utils import format_duration
 from .cookies import get_cookie_args
-from .platform_utils import (open_path, is_windows, is_macos, find_mpv,
-                             find_ytdlp, install_hint)
+from .platform_utils import (open_path, no_window_kwargs, is_windows,
+                             is_macos, find_mpv, find_ytdlp, install_hint)
 from .logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -182,7 +182,7 @@ class PlayerMixin:
         try:
             self.mpv_process = subprocess.Popen(
                 cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                env=_embedding_env())
+                env=_embedding_env(), **no_window_kwargs())
         except OSError as exc:
             # mpv never started (missing, not executable, refused), so
             # nothing will use the socket directory, and the controls go

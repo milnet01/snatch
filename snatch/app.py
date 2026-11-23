@@ -20,6 +20,7 @@ from .tabs.media_info import MediaInfoTabMixin
 from .tabs.history import HistoryTabMixin
 from .logging_setup import describe_log, get_logger
 from .update_installer import cleanup_stale, detect_installer
+from .instance_lock import InstanceLock
 
 log = get_logger(__name__)
 
@@ -186,8 +187,14 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
         self.check_version()
         self.check_app_update()
+        self.queue_lock = InstanceLock(os.path.join(self.script_dir,
+                                                    "snatch.lock"))
+        self.queue_locked_out = not self.queue_lock.acquire()
         self._load_queue()
-        if self.download_queue:
+        if self.queue_locked_out:
+            self.status_var.set("Another Snatch window is open. This one "
+                                "will not load or save the download queue.")
+        elif self.download_queue:
             self._refresh_queue_tree()
             self.status_var.set(f"Restored {len(self.download_queue)} queued videos. "
                                 "Press Download Queue to start, or Clear Queue.")
@@ -547,4 +554,5 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.video_thumbnail = None
         self._history_cache = None
 
+        self.queue_lock.release()
         self.root.destroy()

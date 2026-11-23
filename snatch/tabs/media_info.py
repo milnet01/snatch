@@ -9,7 +9,7 @@ from tkinter import ttk, filedialog, messagebox
 from ..theme import get_theme
 from ..widgets import attach_context_menu
 from ..utils import zenity_file_dialog
-from ..platform_utils import find_ffprobe, install_hint
+from ..platform_utils import find_ffprobe, install_hint, no_window_kwargs
 from ..logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -137,7 +137,8 @@ class MediaInfoTabMixin:
                 "--", filepath
             ]
             result = subprocess.run(cmd, capture_output=True, text=True,
-                                    timeout=FFPROBE_TIMEOUT_SEC)
+                                    timeout=FFPROBE_TIMEOUT_SEC,
+                                    **no_window_kwargs())
 
             if result.returncode != 0:
                 output = result.stderr.strip() or "ffprobe returned an error."

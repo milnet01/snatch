@@ -14,6 +14,7 @@ Modular tkinter GUI frontend for yt-dlp. Entry point: `snatch.py`. Package: `sna
 ### Security (see STANDARDS.md Section 5)
 - **Always validate URLs** before subprocess calls (`_is_valid_url()` — http/https only)
 - **Always use `--` separator** before URL/path args in subprocess commands
+  (except `xdg-open`, which rejects it: `open_path` passes an absolute path)
 - **Never use `shell=True`** or `sh -c` in subprocess calls
 - **0o600 permissions** on all user data files (config, cookies, history)
 - **HTTPS-only** for network fetches (thumbnails, updates)

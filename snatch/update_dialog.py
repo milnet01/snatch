@@ -15,6 +15,8 @@ from .logging_setup import get_logger
 from .self_update import (UpdateCancelled, UpdateError,
                           UpdateVerificationError, download_verified)
 from .theme import get_theme
+from .utils import open_or_report
+from .version import SNATCH_RELEASE_PAGE
 from .update_installer import (UpdateInstallError, discard,
                                install_and_relaunch)
 
@@ -120,7 +122,7 @@ class UpdateDialog(tk.Toplevel):
         except UpdateVerificationError:
             log.warning("Snatch %s failed verification", self.offer.version,
                         exc_info=True)
-            after(0, lambda: self._failed(VERIFY_FAILED))
+            after(0, lambda: self._failed(VERIFY_FAILED, offer_page=True))
             return
         except UpdateError:
             log.warning("Snatch %s did not download", self.offer.version,
@@ -146,9 +148,20 @@ class UpdateDialog(tk.Toplevel):
         else:
             self.progress_text.set(f"{done / BYTES_PER_MB:.1f} MB")
 
-    def _failed(self, message):
+    def _failed(self, message, offer_page=False):
+        """Say why the update failed. With `offer_page`, offer the release
+        page too: a build that cannot verify a newer manifest format (an old
+        client, SNAT-0038 section 6) still gets the user to a manual download.
+        """
         if not self._closed:
-            messagebox.showerror("Update Snatch", message, parent=self)
+            if offer_page:
+                if messagebox.askyesno(
+                        "Update Snatch",
+                        f"{message}\n\nOpen the release page to download "
+                        "it yourself?", parent=self):
+                    open_or_report(SNATCH_RELEASE_PAGE, "the release page")
+            else:
+                messagebox.showerror("Update Snatch", message, parent=self)
         self.close()
 
     def _install(self, path):

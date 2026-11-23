@@ -11,7 +11,7 @@ from urllib.parse import quote
 from ..theme import get_theme
 from ..widgets import attach_context_menu
 from ..utils import format_duration, format_view_count, clear_treeview
-from ..platform_utils import find_mpv
+from ..platform_utils import find_mpv, no_window_kwargs
 from ..logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -463,7 +463,8 @@ class SearchTabMixin:
                         "--", search_target])
 
             result = subprocess.run(cmd, capture_output=True, text=True,
-                                    timeout=SEARCH_TIMEOUT_SEC)
+                                    timeout=SEARCH_TIMEOUT_SEC,
+                                    **no_window_kwargs())
 
             # Try parsing results even on non-zero exit (partial failures
             # like age-restricted videos still yield valid JSON output)
@@ -633,7 +634,8 @@ class SearchTabMixin:
                 cmd.extend(["--skip-download", "--print", "%(upload_date)s",
                             "--", url])
                 done = subprocess.run(cmd, capture_output=True, text=True,
-                                      timeout=DATE_FETCH_TIMEOUT_SEC)
+                                      timeout=DATE_FETCH_TIMEOUT_SEC,
+                                      **no_window_kwargs())
                 lines = done.stdout.strip().splitlines()
                 date = lines[-1] if lines else ""
             except subprocess.TimeoutExpired:

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Open File and Open Folder work on Ubuntu 22.04/24.04 and Debian 12** (SNAT-0130)
+  Their xdg-open rejects the `--` Snatch passed, so the buttons did nothing. Snatch now passes an absolute path instead.
+- **No black console windows flash on Windows** (SNAT-0130)
+  Probing, downloading, searching, media info and the player no longer open a console window for each helper program.
+- **Cancelling a download on Windows stops ffmpeg too** (SNAT-0105)
+  Snatch now ends yt-dlp and everything it started, not yt-dlp alone.
+- **A second Snatch window no longer overwrites the saved queue** (SNAT-0105)
+  The first window owns queue.json. A second one says so in the status bar and neither loads nor saves the queue.
+- **An update that cannot be verified offers the release page** (SNAT-0130)
+  Instead of only saying it was not installed, Snatch asks whether to open the release page for a manual download.
 - **Refresh Cookies no longer deletes your saved cookies.txt** (SNAT-0091)
   For any browser except Firefox the button now says yt-dlp reads that
   browser directly, and leaves cookies.txt alone. A failed Firefox refresh

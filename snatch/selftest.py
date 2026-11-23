@@ -30,6 +30,7 @@ MODULES = (
     "snatch.app",
     "snatch.cookies",
     "snatch.downloader",
+    "snatch.instance_lock",
     "snatch.logging_setup",
     "snatch.platform_utils",
     "snatch.player",
@@ -103,7 +104,8 @@ def _probe(path):
     for flag in ("--version", "-version"):
         try:
             done = subprocess.run([path, flag], capture_output=True, text=True,
-                                  timeout=PROBE_TIMEOUT_SEC)
+                                  timeout=PROBE_TIMEOUT_SEC,
+                                  **platform_utils.no_window_kwargs())
         except subprocess.TimeoutExpired:
             continue
         if done.returncode == 0:

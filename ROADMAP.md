@@ -5269,6 +5269,21 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/verify-delivery-2026-11-23/report.md
     (gitignored).
+  Checks run 2026-11-23. (1) xdg-open rejects `--`: podman runs of
+  xdg-utils 1.1.3 on Ubuntu 22.04, Ubuntu 24.04 and Debian 12 each print
+  "xdg-open: unexpected option '--'" and exit 1, so
+  platform_utils.open_path's Open File / Open Folder fails silently
+  there; fix: drop `--` for xdg-open and make a target starting with `-`
+  safe (absolute realpath). (2) Windows console windows: a pythonw
+  parent on wintest spawning a console program got a ConsoleWindowClass
+  window without CREATE_NO_WINDOW and none with it; no subprocess call
+  in snatch/ passes it (downloader probe and download, version,
+  selftest, media_info, search, player); fix: one no_window_kwargs()
+  helper in platform_utils spread into each call. (3) wplay.ps1 not run:
+  needs a release snatch.exe staged at C:\snatch-test. (4) Not yet run:
+  whether the extensionless yt-dlp temp file in version.py executes on
+  Windows. The aarch64 AppImage name was already confirmed by the
+  review-code run.
   **Layman:** Several things were never tried on the real system, so we do not know if they work.
   Kind: audit-fix.
   Source: review-2026-11-23.

@@ -213,6 +213,9 @@ def _is_valid_url(url):
   cmd.extend(["--", url])
   platform_utils.open_path(path)   # never a bare xdg-open — see below
   ```
+  The one exception is `xdg-open`: xdg-utils 1.1.3 (Ubuntu 22.04 and 24.04,
+  Debian 12) rejects `--`, so `open_path` passes it an absolute realpath
+  instead, which cannot start with `-`. macOS `open` keeps `--`.
 - **Never use `shell=True`** in subprocess calls
 - **Never use `sh -c`** — pass arguments as list items, not shell strings
 - **Use list-form commands**, not string concatenation
