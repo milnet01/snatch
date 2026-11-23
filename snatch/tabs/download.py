@@ -8,7 +8,7 @@ from tkinter import ttk, filedialog, messagebox
 from ..theme import get_theme
 from ..widgets import ScrollableFrame, ToggleSwitch, attach_context_menu
 from ..utils import zenity_file_dialog
-from ..platform_utils import open_path
+from ..utils import open_or_report
 from ..logging_setup import get_logger
 from ..downloader import QUEUE_AT_ONCE_CHOICES
 
@@ -440,13 +440,13 @@ class DownloadTabMixin:
         path = self.last_download_path or self.save_path_var.get()
         resolved = os.path.realpath(path)
         if os.path.isdir(resolved):
-            open_path(resolved)
+            open_or_report(resolved, "the folder")
         elif os.path.isfile(resolved):
-            open_path(os.path.dirname(resolved))
+            open_or_report(os.path.dirname(resolved), "the folder")
         else:
             fallback = os.path.realpath(self.save_path_var.get())
             if os.path.isdir(fallback):
-                open_path(fallback)
+                open_or_report(fallback, "the folder")
 
     def _setup_drag_drop(self):
         """Register URL entry as drag & drop target"""

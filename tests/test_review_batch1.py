@@ -177,7 +177,7 @@ class _Tree:
 
 def _open_with(monkeypatch, path):
     opened = []
-    monkeypatch.setattr("snatch.tabs.history.open_path", opened.append)
+    monkeypatch.setattr("snatch.platform_utils.open_path", opened.append)
     monkeypatch.setattr("snatch.tabs.history.messagebox", MagicMock())
     h = SimpleNamespace(history_tree=_Tree(str(path)))
     h._safe_resolve_path = HistoryTabMixin._safe_resolve_path

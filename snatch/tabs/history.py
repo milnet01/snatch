@@ -7,7 +7,7 @@ from tkinter import ttk, messagebox
 from datetime import datetime
 
 from ..utils import clear_treeview, write_private_json
-from ..platform_utils import open_path
+from ..utils import open_or_report
 
 
 class HistoryTabMixin:
@@ -152,7 +152,7 @@ class HistoryTabMixin:
         # A file for entries that recorded one; older entries hold only the
         # folder, which opens as well.
         if resolved and (os.path.isfile(resolved) or os.path.isdir(resolved)):
-            open_path(resolved)
+            open_or_report(resolved, "the file")
         else:
             messagebox.showwarning("Not Found", f"Path not found:\n{path}")
 
@@ -169,7 +169,7 @@ class HistoryTabMixin:
         if resolved and os.path.isfile(resolved):
             resolved = os.path.dirname(resolved)
         if resolved and os.path.isdir(resolved):
-            open_path(resolved)
+            open_or_report(resolved, "the folder")
         else:
             messagebox.showwarning("Not Found", f"Folder not found:\n{path}")
 

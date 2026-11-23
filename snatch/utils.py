@@ -7,7 +7,10 @@ import stat
 import subprocess
 import tempfile
 
+from .logging_setup import get_logger
 from .platform_utils import is_windows
+
+log = get_logger(__name__)
 
 # zenity blocks until the user picks a file or cancels, so this bounds how
 # long a dialog may sit open, not any work Snatch is doing.
@@ -207,3 +210,23 @@ def clear_treeview(tree):
     children = tree.get_children()
     if children:
         tree.delete(*children)
+
+
+def open_or_report(path, what="the location"):
+    """Open `path` with the system opener; say so if that fails.
+
+    open_path raises OSError when there is no opener (xdg-open missing) or
+    it refuses to start, and each caller used to let that pass silently or
+    handle it alone (SNAT-0106 follow-up). Returns True when it was opened.
+    """
+    from tkinter import messagebox
+    from .platform_utils import open_path
+    try:
+        open_path(path)
+    except OSError as exc:
+        log.warning("Could not open %s", path, exc_info=True)
+        messagebox.showerror(
+            "Could not open",
+            f"Could not open {what}:\n{path}\n\n{exc.strerror or exc}")
+        return False
+    return True

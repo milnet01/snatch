@@ -594,3 +594,28 @@ def test_the_wheel_filter_does_not_match_a_sibling_frame():
     assert cls._contains(frame, child) is True
     assert cls._contains(frame, frame) is True
     assert cls._contains(frame, sibling) is False
+
+
+# -- SNAT-0106 follow-up: a failed open_path says so ---------------------
+
+def test_a_failed_open_shows_an_error(monkeypatch):
+    from snatch import utils
+    shown = MagicMock()
+    monkeypatch.setattr("tkinter.messagebox.showerror", shown)
+
+    def no_opener(path):
+        raise FileNotFoundError(2, "No such file or directory: 'xdg-open'")
+
+    monkeypatch.setattr("snatch.platform_utils.open_path", no_opener)
+    assert utils.open_or_report("/some/folder", "the folder") is False
+    shown.assert_called_once()
+    assert "/some/folder" in shown.call_args.args[1]
+
+
+def test_a_successful_open_is_silent(monkeypatch):
+    from snatch import utils
+    shown = MagicMock()
+    monkeypatch.setattr("tkinter.messagebox.showerror", shown)
+    monkeypatch.setattr("snatch.platform_utils.open_path", lambda p: None)
+    assert utils.open_or_report("/some/folder") is True
+    shown.assert_not_called()

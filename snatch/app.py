@@ -7,9 +7,10 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from . import HAS_DND, __version__
-from .platform_utils import app_data_dir, open_path, resource_path
+from .platform_utils import app_data_dir, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles
-from .utils import tighten_user_data_permissions, write_private_json
+from .utils import (open_or_report, tighten_user_data_permissions,
+                    write_private_json)
 from .player import PlayerMixin
 from .version import VersionMixin
 from .downloader import DownloaderMixin
@@ -387,7 +388,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                        activebackground=theme.ACCENT,
                        activeforeground=theme.BUTTON_FG)
         for label, url in DONATE_LINKS:
-            menu.add_command(label=label, command=lambda url=url: open_path(url))
+            menu.add_command(label=label, command=lambda url=url: open_or_report(url, "the link"))
         menu.tk_popup(self.donate_btn.winfo_rootx(),
                       self.donate_btn.winfo_rooty() + self.donate_btn.winfo_height())
 
@@ -398,12 +399,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             messagebox.showinfo("Diagnostic log", text)
             return
         if messagebox.askyesno("Diagnostic log", f"{text}\n\nOpen this folder?"):
-            try:
-                open_path(folder)
-            except OSError:
-                log.warning("Opening the log folder failed", exc_info=True)
-                messagebox.showerror("Diagnostic log",
-                                     f"Could not open the folder:\n{folder}")
+            open_or_report(folder, "the folder")
 
     def _change_theme(self):
         """Switch theme and rebuild the UI"""

@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   A slow earlier Media Info analysis can no longer replace a newer result.
   Mouse-wheel scrolling no longer reacts to a similarly named neighbouring
   panel, and closing the app clears the History cache it actually uses.
+- **Open File, Open Folder and the donate and log links say when they fail** (SNAT-0106)
+  If there is no program to open them with, Snatch now shows an error
+  instead of doing nothing.
 
 ### Changed
 
