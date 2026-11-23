@@ -4331,7 +4331,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: update, version.
 
-- 📋 [SNAT-0101] **Validate the upstream tag in update-ytdlp-pin.sh and make the pin rewrite all-or-nothing.**
+- ✅ [SNAT-0101] **Validate the upstream tag in update-ytdlp-pin.sh and make the pin rewrite all-or-nothing.**
   Review type: Codebase.
   - scripts/update-ytdlp-pin.sh:64,72,87 (medium, code B4 M): the API
     tag_name is written unvalidated into a double-quoted expansion in
@@ -4344,6 +4344,11 @@ Work order, by batch (each batch ends with the full local gate green):
     all checks pass.
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 58f8b7e: tag and digests shape-checked before use;
+  rewrites go to copies moved into place only after every check;
+  verified by tests/test_update_ytdlp_pin.py (fake curl, copied tree;
+  malformed-release and half-bump cases red on the old script) and
+  shellcheck.
   **Layman:** The script that bumps the yt-dlp version should check what it writes and not leave a half-edited file.
   Kind: security.
   Source: review-2026-11-23.
