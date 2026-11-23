@@ -705,23 +705,6 @@ class DownloaderMixin:
             self.root.after(0, fresh(lambda dur_str=dur_str:
                                   self.preview_duration_var.set(dur_str)))
 
-            if thumbnail_url and HAS_PIL and thumbnail_url.startswith("https://"):
-                try:
-                    img = self._fetch_thumbnail(thumbnail_url)
-                    # The PhotoImage itself is a Tk object, so it is built
-                    # on the main thread (STANDARDS.md 4.1); only the decode
-                    # and resize run here.
-                    self.root.after(0, fresh(lambda img=img: self._set_thumbnail(img)))
-                except Exception:
-                    log.debug("Thumbnail could not be decoded", exc_info=True)
-                    self.root.after(0, fresh(lambda: self.thumb_label.config(
-                        image="", text="No thumbnail")))
-            else:
-                # No URL, or nothing to decode it with: without this the
-                # label stays at "Loading..." for ever.
-                self.root.after(0, fresh(lambda: self.thumb_label.config(
-                    image="", text="No thumbnail")))
-
             if is_playlist_data(data):
                 # Same guard as the search parser: yt-dlp emits null for
                 # entries with no listable children, and null elements for
@@ -738,6 +721,7 @@ class DownloaderMixin:
                     self.root.after(0, fresh(self._stop_indeterminate))
                     self.root.after(0, fresh(lambda entries=entries: self.status_var.set(
                         f"Playlist: {len(entries)} videos found")))
+                    self._load_preview_thumbnail(thumbnail_url, fresh)
                     return
 
             formats = [f for f in (data.get("formats") or [])
@@ -747,6 +731,7 @@ class DownloaderMixin:
 
             self.root.after(0, fresh(lambda parsed=parsed, notes=notes:
                                     self._update_format_list(parsed, notes)))
+            self._load_preview_thumbnail(thumbnail_url, fresh)
 
         except subprocess.TimeoutExpired:
             self.root.after(0, fresh(lambda: self._show_error("Timeout while fetching formats")))
@@ -756,6 +741,31 @@ class DownloaderMixin:
         except Exception as e:
             log.exception("Fetching formats failed")
             self.root.after(0, fresh(lambda e=e: self._show_error(f"Error: {e}")))
+
+    def _load_preview_thumbnail(self, thumbnail_url, fresh):
+        """Fetch the preview picture after the formats are on their way.
+
+        The picture is a separate HTTPS round trip, 0.8 s measured and up to
+        THUMBNAIL_TIMEOUT_SEC when the image host stalls, so the format list
+        is scheduled first and never waits for it (SNAT-0127). Worker
+        thread; `fresh` drops the result of a superseded fetch.
+        """
+        if thumbnail_url and HAS_PIL and thumbnail_url.startswith("https://"):
+            try:
+                img = self._fetch_thumbnail(thumbnail_url)
+                # The PhotoImage itself is a Tk object, so it is built
+                # on the main thread (STANDARDS.md 4.1); only the decode
+                # and resize run here.
+                self.root.after(0, fresh(lambda img=img: self._set_thumbnail(img)))
+            except Exception:
+                log.debug("Thumbnail could not be decoded", exc_info=True)
+                self.root.after(0, fresh(lambda: self.thumb_label.config(
+                    image="", text="No thumbnail")))
+        else:
+            # No URL, or nothing to decode it with: without this the
+            # label stays at "Loading..." for ever.
+            self.root.after(0, fresh(lambda: self.thumb_label.config(
+                image="", text="No thumbnail")))
 
     @classmethod
     def _fetch_thumbnail(cls, thumbnail_url):

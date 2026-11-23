@@ -76,6 +76,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The format list appears without waiting for the preview picture** (SNAT-0127)
+  Fetching a link used to download the thumbnail first, about 0.8 s on a good connection and up to 10 s when the image host stalls. The formats now show first and the picture follows.
+- **A dismissed Snatch update is no longer looked up at start-up** (SNAT-0129)
+  Self-updating builds fetched the list of release notes on every launch even after you hid the update. They now skip it.
 - **SponsorBlock cuts only sponsor reads** (SNAT-0117)
   It used to cut intros, outros, reminders and more as well.
 

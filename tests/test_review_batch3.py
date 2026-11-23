@@ -635,3 +635,35 @@ def test_a_successful_open_is_silent(monkeypatch):
     monkeypatch.setattr("snatch.platform_utils.open_path", lambda p: None)
     assert utils.open_or_report("/some/folder") is True
     shown.assert_not_called()
+
+
+# -- SNAT-0127: the format list does not wait for the thumbnail ----------
+
+@pytest.mark.parametrize("playlist", [False, True])
+def test_formats_are_shown_before_the_thumbnail_is_fetched(monkeypatch, playlist):
+    monkeypatch.setattr(downloader, "HAS_PIL", True)
+    host = FetchHost()
+    host._show_playlist = MagicMock()
+    data = {"title": "t", "thumbnail": "https://example.invalid/t.jpg",
+            "formats": [{"format_id": "x", "vcodec": "avc1", "ext": "mp4",
+                         "height": 360}]}
+    if playlist:
+        data = {"title": "t", "_type": "playlist",
+                "thumbnail": data["thumbnail"],
+                "entries": [{"url": "https://example.invalid/v", "title": "v"}]}
+    host._probe_formats = lambda url, args: SimpleNamespace(
+        returncode=0, stdout=json.dumps(data), stderr="")
+    shown_when_fetching = []
+
+    def fake_fetch(url):
+        host.root.pump()   # what the main loop would have run by now
+        shown_when_fetching.append(
+            bool(host.formats) or host._show_playlist.called)
+        return MagicMock()
+
+    host._fetch_thumbnail = fake_fetch
+    host._set_thumbnail = MagicMock()
+    host._fetch_generation = 1
+    host._fetch_formats_thread("https://example.invalid/a", ("", "none"), 1)
+    host.root.pump()
+    assert shown_when_fetching == [True]
