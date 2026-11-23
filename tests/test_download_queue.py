@@ -76,6 +76,8 @@ class Host(DownloaderMixin):
         self.last_download_title = ""
         self.last_download_format = ""
         self.video_title = ""
+        self.preferred_resolution = ""
+        self.preferred_ext = ""
         self.failed_cookie_args = None
         self.history = []
         self.started = []

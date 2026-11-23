@@ -602,6 +602,8 @@ class SearchTabMixin:
 
     def _download_search_result(self):
         """Download the selected search result with best format"""
+        if self._refuse_if_busy():
+            return
         url, title = self._get_selected_search_url()
         if not url:
             messagebox.showinfo("Info", "Select a search result first")
@@ -609,7 +611,7 @@ class SearchTabMixin:
         self.url_var.set(url)
         self.notebook.select(0)
         self.last_download_title = title
-        self.quick_download("best")
+        self.quick_download("best", label="best")
 
     def _load_search_to_download(self):
         """Load selected result into Download tab and fetch formats"""

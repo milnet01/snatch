@@ -188,6 +188,8 @@ class DownloaderMixin:
     """
 
     _cached_runtimes = None
+    # Bumped by every fetch; a worker whose token is older is stale.
+    _fetch_generation = 0
 
     PROGRESS_THROTTLE_SEC = 0.15
     THUMBNAIL_SIZE = (160, 120)
@@ -421,8 +423,10 @@ class DownloaderMixin:
         self.progress_bar.config(mode="indeterminate")
         self.progress_bar.start(15)
 
-        thread = threading.Thread(target=self._fetch_formats_thread,
-                                  args=(url, self._cookie_state()))
+        self._fetch_generation += 1
+        thread = threading.Thread(
+            target=self._fetch_formats_thread,
+            args=(url, self._cookie_state(), self._fetch_generation))
         thread.daemon = True
         thread.start()
 
@@ -489,14 +493,30 @@ class DownloaderMixin:
         return (" No video formats came back, so only audio is listed. "
                 "If you expected video, try again in a moment.")
 
-    def _fetch_formats_thread(self, url, cookie_state):
+    def _fetch_formats_thread(self, url, cookie_state, generation=None):
+        """Probe one URL and hand the result to the main thread.
+
+        `generation` is the token fetch_formats issued for this run. A
+        fetch started later bumps the counter, and everything this run
+        schedules is then dropped on the main thread, so two overlapping
+        fetches cannot mix their formats, notes or preview (SNAT-0104).
+        Nothing shared is written here except the cookie state, which is a
+        fact about the browser and not about the video.
+        """
+        if generation is None:
+            generation = self._fetch_generation
+
+        def fresh(fn):
+            """`fn`, made a no-op once a newer fetch has started."""
+            return lambda: fn() if generation == self._fetch_generation else None
+
+        notes = []
         try:
             self.cookie_fallback_used = False
-            self.fetch_notes = []
             cookie_args = self._get_cookie_args(cookie_state)
             cookies_requested = bool(cookie_args)
 
-            self.root.after(0, lambda: self.status_var.set("Fetching formats..."))
+            self.root.after(0, fresh(lambda: self.status_var.set("Fetching formats...")))
 
             result = self._probe_formats(url, cookie_args)
 
@@ -508,8 +528,8 @@ class DownloaderMixin:
             # the exit code and on whether cookies were sent, so no
             # rewording of yt-dlp's errors can stop it firing.
             if result.returncode != 0 and cookie_args:
-                self.root.after(0, lambda: self.status_var.set(
-                    "Cookies failed - retrying without them..."))
+                self.root.after(0, fresh(lambda: self.status_var.set(
+                    "Cookies failed - retrying without them...")))
                 try:
                     retry = self._probe_formats(url, [])
                     if retry.returncode == 0:
@@ -517,7 +537,7 @@ class DownloaderMixin:
                         result = retry
                         cookie_args = []
                         self.cookie_fallback_used = True
-                        self.fetch_notes.append(
+                        notes.append(
                             self._cookie_failure_note(cookie_state[1]))
                 except subprocess.TimeoutExpired:
                     pass  # Report the original failure below.
@@ -531,11 +551,11 @@ class DownloaderMixin:
                 # the runtime for an unrelated failure. That case is now
                 # reported from the success path instead.
                 if "JavaScript runtime" in error_msg:
-                    self.root.after(0, lambda: self._show_error(
+                    self.root.after(0, fresh(lambda: self._show_error(
                         "YouTube JS challenge failed.\n\n"
                         f"{install_hint('jsruntime')}\n\n"
                         "Then restart this app and try again."
-                    ))
+                    )))
                 else:
                     # There is no stable phrase to test for an age gate or
                     # a sign-in wall: yt-dlp relays whatever the site said.
@@ -548,8 +568,8 @@ class DownloaderMixin:
                         "sign in, choose your browser next to 'Cookies' and "
                         "try again."
                     )
-                    self.root.after(0, lambda e=error_msg, h=hint:
-                                    self._show_error(f"Error fetching formats:\n{e}{h}"))
+                    self.root.after(0, fresh(lambda e=error_msg, h=hint:
+                                    self._show_error(f"Error fetching formats:\n{e}{h}")))
                 return
 
             data = json.loads(result.stdout)
@@ -562,8 +582,8 @@ class DownloaderMixin:
             if (cookie_args and "entries" not in data
                     and data.get("_type") != "playlist"
                     and not self._has_video_format(data)):
-                self.root.after(0, lambda: self.status_var.set(
-                    "No video formats with cookies — retrying without them..."))
+                self.root.after(0, fresh(lambda: self.status_var.set(
+                    "No video formats with cookies — retrying without them...")))
                 try:
                     retry = self._probe_formats(url, [])
                     if retry.returncode == 0:
@@ -577,7 +597,7 @@ class DownloaderMixin:
                             self.failed_cookie_args = list(cookie_args)
                             cookie_args = []
                             self.cookie_fallback_used = True
-                            self.fetch_notes.append(
+                            notes.append(
                                 " Cookies returned audio only, so they were"
                                 " skipped.")
                 except (subprocess.TimeoutExpired, json.JSONDecodeError):
@@ -592,21 +612,20 @@ class DownloaderMixin:
             # honest about a source that really does offer audio only.
             if ("entries" not in data and data.get("_type") != "playlist"
                     and not self._has_video_format(data)):
-                self.fetch_notes.append(self._no_video_note(probe_stderr))
+                notes.append(self._no_video_note(probe_stderr))
 
             title = data.get("title", "")
             uploader = data.get("uploader", data.get("channel", ""))
             duration = data.get("duration")
             thumbnail_url = data.get("thumbnail", "")
 
-            self.video_title = title
-            self.last_download_title = title
+            self.root.after(0, fresh(lambda: self._set_fetched_title(title)))
 
             dur_str = f"Duration: {format_duration(duration)}" if duration else ""
 
-            self.root.after(0, lambda: self.preview_title_var.set(title))
-            self.root.after(0, lambda: self.preview_uploader_var.set(uploader))
-            self.root.after(0, lambda: self.preview_duration_var.set(dur_str))
+            self.root.after(0, fresh(lambda: self.preview_title_var.set(title)))
+            self.root.after(0, fresh(lambda: self.preview_uploader_var.set(uploader)))
+            self.root.after(0, fresh(lambda: self.preview_duration_var.set(dur_str)))
 
             if thumbnail_url and HAS_PIL and thumbnail_url.startswith("https://"):
                 try:
@@ -626,11 +645,16 @@ class DownloaderMixin:
                     # The PhotoImage itself is a Tk object, so it is built
                     # on the main thread (STANDARDS.md 4.1); only the decode
                     # and resize run here.
-                    self.root.after(0, lambda img=img: self._set_thumbnail(img))
+                    self.root.after(0, fresh(lambda img=img: self._set_thumbnail(img)))
                 except Exception:
                     log.debug("Thumbnail could not be decoded", exc_info=True)
-                    self.root.after(0, lambda: self.thumb_label.config(
-                        image="", text="No thumbnail"))
+                    self.root.after(0, fresh(lambda: self.thumb_label.config(
+                        image="", text="No thumbnail")))
+            else:
+                # No URL, or nothing to decode it with: without this the
+                # label stays at "Loading..." for ever.
+                self.root.after(0, fresh(lambda: self.thumb_label.config(
+                    image="", text="No thumbnail")))
 
             if data.get("_type") == "playlist" or "entries" in data:
                 # Same guard as the search parser: yt-dlp emits null for
@@ -643,16 +667,16 @@ class DownloaderMixin:
                 if entries:
                     del data  # Free large JSON before scheduling UI updates
                     pl_title = title or "Playlist"
-                    self.root.after(0, lambda: self._show_playlist(entries, pl_title))
-                    self.root.after(0, self._stop_indeterminate)
-                    self.root.after(0, lambda: self.status_var.set(
-                        f"Playlist: {len(entries)} videos found"))
+                    self.root.after(0, fresh(lambda: self._show_playlist(entries, pl_title)))
+                    self.root.after(0, fresh(self._stop_indeterminate))
+                    self.root.after(0, fresh(lambda: self.status_var.set(
+                        f"Playlist: {len(entries)} videos found")))
                     return
 
             formats = [f for f in (data.get("formats") or [])
                        if isinstance(f, dict)]
             del data  # Free large JSON — extracted fields are kept above
-            self.formats = []
+            parsed = []
             for fmt in formats:
                 format_id = fmt.get("format_id", "N/A")
                 ext = fmt.get("ext", "N/A")
@@ -708,7 +732,7 @@ class DownloaderMixin:
                         except ValueError:
                             pass
 
-                self.formats.append({
+                parsed.append({
                     "format_id": format_id,
                     "ext": ext,
                     "resolution": resolution,
@@ -722,16 +746,16 @@ class DownloaderMixin:
                     "height": parsed_height,
                 })
 
-            self.root.after(0, self._update_format_list)
+            self.root.after(0, fresh(lambda: self._update_format_list(parsed, notes)))
 
         except subprocess.TimeoutExpired:
-            self.root.after(0, lambda: self._show_error("Timeout while fetching formats"))
+            self.root.after(0, fresh(lambda: self._show_error("Timeout while fetching formats")))
         except json.JSONDecodeError as e:
             log.warning("yt-dlp returned unparseable format data", exc_info=True)
-            self.root.after(0, lambda e=e: self._show_error(f"Error parsing format data: {e}"))
+            self.root.after(0, fresh(lambda e=e: self._show_error(f"Error parsing format data: {e}")))
         except Exception as e:
             log.exception("Fetching formats failed")
-            self.root.after(0, lambda e=e: self._show_error(f"Error: {e}"))
+            self.root.after(0, fresh(lambda e=e: self._show_error(f"Error: {e}")))
 
     @classmethod
     def _decode_thumbnail(cls, img_data):
@@ -763,7 +787,15 @@ class DownloaderMixin:
         self.progress_bar.config(mode="determinate")
         self.progress_var.set(0)
 
-    def _update_format_list(self):
+    def _set_fetched_title(self, title):
+        """Main thread: the title of the video the current fetch found."""
+        self.video_title = title
+        self.last_download_title = title
+
+    def _update_format_list(self, formats, notes):
+        """Main thread: show what the current fetch found."""
+        self.formats = formats
+        self.fetch_notes = notes
         self._stop_indeterminate()
         self._populate_filter_options()
         self._apply_filters()
@@ -872,6 +904,12 @@ class DownloaderMixin:
                     self.format_tree.see(item_id)
                     return
 
+    def _preferred_format_label(self):
+        """What History shows for a queue download: the saved preference
+        as the Format table words it, or "best" when none is saved."""
+        label = f"{self.preferred_resolution} {self.preferred_ext}".strip()
+        return label or "best"
+
     def _preferred_format_spec(self):
         """Build a yt-dlp format selector from the saved resolution/ext preference.
 
@@ -910,7 +948,21 @@ class DownloaderMixin:
 
     # ── Download ────────────────────────────────────────────────────
 
+    def _refuse_if_busy(self):
+        """True, after telling the user, when a download is already running.
+
+        Asked before the callers record a title or format for the download
+        they are about to start, so a refused click cannot overwrite what
+        the running one will be filed under (SNAT-0104).
+        """
+        if self.is_downloading or self.is_processing_queue:
+            messagebox.showwarning("Busy", "A download is already in progress")
+            return True
+        return False
+
     def download_selected(self):
+        if self._refuse_if_busy():
+            return
         selection = self.format_tree.selection()
         if not selection:
             messagebox.showwarning("Warning", "Please select a format to download")
@@ -943,12 +995,20 @@ class DownloaderMixin:
         else:
             self._start_download(format_id)
 
-    def quick_download(self, format_spec, audio_only=False, merge=False):
+    def quick_download(self, format_spec, audio_only=False, merge=False,
+                       label=None):
+        """Start a download from a Quick Select button.
+
+        `label` is what History shows for the format; the selector itself is
+        yt-dlp syntax and means nothing to a reader.
+        """
+        if self._refuse_if_busy():
+            return
         url = self.url_var.get().strip()
         if not url:
             messagebox.showwarning("Warning", "Please enter a video URL")
             return
-        self.last_download_format = format_spec[:30]
+        self.last_download_format = label or format_spec[:30]
         self._start_download(format_spec, audio_only=audio_only, merge=merge)
 
     def _start_download(self, format_spec, audio_only=False, merge=False):
@@ -958,8 +1018,7 @@ class DownloaderMixin:
         # are never disabled. Without this guard a second download would run
         # alongside the first and fight over the progress bar. The queue
         # counts too: between two items no job is running, but it is not idle.
-        if self.is_downloading or self.is_processing_queue:
-            messagebox.showwarning("Busy", "A download is already in progress")
+        if self._refuse_if_busy():
             return
 
         url = self.url_var.get().strip()
@@ -980,9 +1039,13 @@ class DownloaderMixin:
 
         self.progress_var.set(0)
         self.status_var.set("Starting download...")
-        self._launch_job(DownloadJob(url, save_path, format_spec,
-                                     self._download_options(),
-                                     audio_only=audio_only, merge=merge))
+        # Taken now: by the time the download ends the session-wide values
+        # may describe a later fetch (SNAT-0104).
+        self._launch_job(DownloadJob(
+            url, save_path, format_spec, self._download_options(),
+            audio_only=audio_only, merge=merge,
+            history_title=self.last_download_title or self.video_title,
+            history_format=self.last_download_format))
 
     def _launch_job(self, job):
         """Record a job as running and start its worker. Main thread only."""
@@ -1249,9 +1312,9 @@ class DownloaderMixin:
         # attributes or the URL box: those describe whatever was fetched or
         # typed last, and a queue never touches them.
         self._add_history_entry(
-            job.history_title or self.last_download_title or self.video_title,
+            job.history_title or "",
             job.url,
-            job.history_format or self.last_download_format,
+            job.history_format or "",
             # The file when yt-dlp reported one; the folder otherwise, which
             # is also what entries from older versions hold.
             job.final_path or job.save_path
@@ -1409,6 +1472,7 @@ class DownloaderMixin:
                             "--cookies" in self._get_cookie_args(cookie_state))
         save_path = self.save_path_var.get().strip()
         format_spec, merge = self._preferred_format_spec()
+        format_label = self._preferred_format_label()
 
         while len(self.active_jobs) < limit:
             chosen = next_queue_entries(self.download_queue,
@@ -1427,7 +1491,7 @@ class DownloaderMixin:
                     entry["url"], save_path, format_spec,
                     self._download_options(parallel=limit > 1),
                     merge=merge, history_title=entry.get("title"),
-                    history_format=format_spec, entry=entry))
+                    history_format=format_label, entry=entry))
 
         if self.active_jobs:
             self._show_queue_progress(force=True)

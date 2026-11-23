@@ -233,11 +233,11 @@ class DownloadTabMixin:
 
         ttk.Label(quick_frame, text="Quick Select:", font=("Helvetica", 9, "bold")).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(quick_frame, text="Best Video+Audio",
-                   command=lambda: self.quick_download("best")).pack(side=tk.LEFT, padx=3)
+                   command=lambda: self.quick_download("best", label="best")).pack(side=tk.LEFT, padx=3)
         ttk.Button(quick_frame, text="Best MP4",
-                   command=lambda: self.quick_download("bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]")).pack(side=tk.LEFT, padx=3)
+                   command=lambda: self.quick_download("bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", label="mp4")).pack(side=tk.LEFT, padx=3)
         ttk.Button(quick_frame, text="Audio Only (MP3)",
-                   command=lambda: self.quick_download("bestaudio", audio_only=True)).pack(side=tk.LEFT, padx=3)
+                   command=lambda: self.quick_download("bestaudio", audio_only=True, label="audio")).pack(side=tk.LEFT, padx=3)
 
         # ── Row 5: Queue (left) | Progress (right) ──────────────────
         row5 = ttk.Frame(parent)

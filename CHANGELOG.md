@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **History's Open File opens the file** (SNAT-0106)
   Snatch now records where the finished file is. Older history entries still
   open their folder.
+- **Starting a second fetch or download no longer mixes up titles and formats** (SNAT-0104)
+  A slow earlier fetch can no longer overwrite the format list or the
+  preview of a newer one. History now files a download under the title and
+  format it started with, in plain words rather than a yt-dlp selector. A
+  click refused with "A download is already in progress" no longer changes
+  them. The thumbnail box says "No thumbnail" when there is none.
 
 ### Changed
 
