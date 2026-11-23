@@ -226,9 +226,11 @@ def test_failed_firefox_refresh_keeps_cookies_txt(tmp_path, monkeypatch):
     h = SimpleNamespace(
         browser_var=FakeVar("firefox"), script_dir=str(tmp_path),
         cookies_file_var=FakeVar(str(saved)), status_var=FakeVar(""),
-        _extract_browser_cookies=lambda: None)
-    DownloadTabMixin._refresh_cookies(h)
+        refresh_cookies_btn=MagicMock())
+    # The worker's result, as it reaches the main thread (SNAT-0098).
+    DownloadTabMixin._refresh_cookies_done(h, "firefox", None)
     assert saved.read_text() == "keep me"
+    assert h.cookies_file_var.get() == str(saved)
 
 
 def test_chrome_is_offered():

@@ -1,6 +1,7 @@
 """Download tab UI construction"""
 
 import os
+import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -383,10 +384,33 @@ class DownloadTabMixin:
                 f"{browser.capitalize()} cookies are read directly by "
                 "yt-dlp; nothing to refresh")
             return
-        # The extractor replaces cookies.txt only once it has a complete
-        # new one, so a failure leaves the saved file as it was.
-        extracted = self._extract_browser_cookies()
+        # A database copy and query: off the Tk thread (STANDARDS.md 4.1).
+        self.refresh_cookies_btn.config(state=tk.DISABLED)
+        self.status_var.set(f"Reading cookies from {browser.capitalize()}...")
+        thread = threading.Thread(target=self._refresh_cookies_thread,
+                                  args=(browser,))
+        thread.daemon = True
+        thread.start()
+
+    def _refresh_cookies_thread(self, browser):
+        """Worker: extract, then hand the result to the main thread."""
+        extracted = None
+        try:
+            extracted = self._extract_browser_cookies(browser)
+        finally:
+            # Scheduled even if the extractor raises, so the button comes back.
+            self.root.after(0, lambda browser=browser, extracted=extracted:
+                            self._refresh_cookies_done(browser, extracted))
+
+    def _refresh_cookies_done(self, browser, extracted):
+        """Main thread: show the result of a refresh.
+
+        The extractor replaces cookies.txt only once it has a complete new
+        one, so a failure leaves the saved file as it was.
+        """
+        self.refresh_cookies_btn.config(state=tk.NORMAL)
         if extracted:
+            self.cookies_file_var.set(extracted)
             self.status_var.set("Cookies refreshed from browser")
         else:
             self.status_var.set("Cookie extraction failed")

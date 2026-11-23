@@ -1,5 +1,6 @@
 """Browser cookie extraction and management"""
 
+import contextlib
 import os
 import shutil
 import sqlite3
@@ -74,28 +75,27 @@ def extract_browser_cookies(browser, cookies_out):
         if not db_path:
             return None
         try:
-            # Copy the database files to avoid lock issues with running browser
-            # Use restrictive permissions on temp copies (contain sensitive cookies)
-            with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as tmp:
-                tmp_path = tmp.name
+            # Copied so a running Firefox's lock does not block the read. The
+            # copies hold login cookies, so they go in a directory of their
+            # own: mkdtemp makes it 0700 with an unpredictable name, and no
+            # other user can list, read or pre-create anything inside it
+            # (STANDARDS.md 5.5).
+            tmp_dir = tempfile.mkdtemp(prefix="snatch-cookies-")
             try:
-                shutil.copy2(db_path, tmp_path)
-                os.chmod(tmp_path, 0o600)
+                tmp_path = os.path.join(tmp_dir, "cookies.sqlite")
+                shutil.copyfile(db_path, tmp_path)
                 for ext in ["-wal", "-shm"]:
                     src_file = db_path + ext
                     if os.path.isfile(src_file):
-                        shutil.copy2(src_file, tmp_path + ext)
-                        os.chmod(tmp_path + ext, 0o600)
+                        shutil.copyfile(src_file, tmp_path + ext)
 
                 # Read cookies from the copy
-                conn = sqlite3.connect(tmp_path)
-                cursor = conn.execute(
-                    "SELECT host, name, value, path, expiry, isSecure, isHttpOnly "
-                    "FROM moz_cookies WHERE host IN ('youtube.com', 'google.com') "
-                    "OR host LIKE '%.youtube.com' OR host LIKE '%.google.com'"
-                )
-                rows = cursor.fetchall()
-                conn.close()
+                with contextlib.closing(sqlite3.connect(tmp_path)) as conn:
+                    rows = conn.execute(
+                        "SELECT host, name, value, path, expiry, isSecure, isHttpOnly "
+                        "FROM moz_cookies WHERE host IN ('youtube.com', 'google.com') "
+                        "OR host LIKE '%.youtube.com' OR host LIKE '%.google.com'"
+                    ).fetchall()
 
                 if not rows:
                     return None
@@ -115,13 +115,9 @@ def extract_browser_cookies(browser, cookies_out):
             finally:
                 # Best effort: a failed cleanup must not turn a good write
                 # into None.
-                for p in [tmp_path, tmp_path + "-wal", tmp_path + "-shm"]:
-                    try:
-                        os.unlink(p)
-                    except OSError:
-                        pass
+                shutil.rmtree(tmp_dir, ignore_errors=True)
         except (OSError, sqlite3.Error):
-            # The copy, the temp write and the cleanup unlinks raise OSError;
+            # The temp directory, the copy and the write raise OSError;
             # a locked, encrypted or corrupt cookies.sqlite raises
             # sqlite3.Error. Those are the two things that go wrong here.
             #

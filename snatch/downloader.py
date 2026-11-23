@@ -351,14 +351,14 @@ class DownloaderMixin:
             return []
         return args
 
-    def _extract_browser_cookies(self):
-        """Extract cookies and update the cookies_file_var"""
-        browser = self.browser_var.get()
+    def _extract_browser_cookies(self, browser):
+        """Write `browser`'s cookies to cookies.txt; its path, or None.
+
+        Blocking (a database copy and query) and Tk-free, so it runs on a
+        worker thread; the caller sets cookies_file_var on the main thread.
+        """
         cookies_out = os.path.join(self.script_dir, "cookies.txt")
-        result = extract_browser_cookies(browser, cookies_out)
-        if result:
-            self.cookies_file_var.set(result)
-        return result
+        return extract_browser_cookies(browser, cookies_out)
 
     def check_nodejs(self):
         """Warn only if NO JavaScript runtime is available at all.

@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **SponsorBlock cuts only sponsor reads** (SNAT-0117)
   It used to cut intros, outros, reminders and more as well.
 
+### Security
+
+- **Firefox cookie copies are made in a private folder** (SNAT-0098)
+  Refresh Cookies copies Firefox's cookie database before reading it. The
+  copy now goes in a folder only you can open, and is removed with it. The
+  window also stays responsive while the copy is read.
+
 ## [1.5.0] - 2026-11-16
 
 **Theme:** Snatch as an openSUSE Tumbleweed package.
