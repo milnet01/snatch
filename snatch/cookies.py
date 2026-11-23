@@ -19,8 +19,14 @@ def find_firefox_cookies_db():
         if not os.path.isfile(profiles_ini):
             continue
         base_expanded = os.path.expanduser(base)
-        config = configparser.ConfigParser()
-        config.read(profiles_ini)
+        # Raw: a % in a path is not an interpolation. A malformed or
+        # non-UTF-8 profiles.ini means no Firefox profile, not a crash.
+        config = configparser.RawConfigParser()
+        try:
+            config.read(profiles_ini, encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError, OSError):
+            log.warning("Could not read %s", profiles_ini, exc_info=True)
+            continue
 
         # Check [Install*] sections first — this is the actively used profile
         for section in config.sections():
@@ -85,8 +91,8 @@ def extract_browser_cookies(browser, cookies_out):
                 conn = sqlite3.connect(tmp_path)
                 cursor = conn.execute(
                     "SELECT host, name, value, path, expiry, isSecure, isHttpOnly "
-                    "FROM moz_cookies WHERE host LIKE '%youtube.com' "
-                    "OR host LIKE '%google.com'"
+                    "FROM moz_cookies WHERE host IN ('youtube.com', 'google.com') "
+                    "OR host LIKE '%.youtube.com' OR host LIKE '%.google.com'"
                 )
                 rows = cursor.fetchall()
                 conn.close()
@@ -107,11 +113,13 @@ def extract_browser_cookies(browser, cookies_out):
 
                 return cookies_out
             finally:
-                os.unlink(tmp_path)
-                for ext in ["-wal", "-shm"]:
-                    p = tmp_path + ext
-                    if os.path.isfile(p):
+                # Best effort: a failed cleanup must not turn a good write
+                # into None.
+                for p in [tmp_path, tmp_path + "-wal", tmp_path + "-shm"]:
+                    try:
                         os.unlink(p)
+                    except OSError:
+                        pass
         except (OSError, sqlite3.Error):
             # The copy, the temp write and the cleanup unlinks raise OSError;
             # a locked, encrypted or corrupt cookies.sqlite raises

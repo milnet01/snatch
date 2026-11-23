@@ -415,9 +415,14 @@ Each entry:
   "title": "Video Title",
   "url": "https://...",
   "format": "1080p mp4",
-  "path": "/home/user/Downloads"
+  "path": "/home/user/Downloads/Video Title [id].mp4"
 }
 ```
+
+`path` is the finished file, read from the file yt-dlp writes with
+`--print-to-file after_move:filepath`. Entries from older versions, and a
+download whose path was not reported, hold the save folder instead; History's
+Open File opens either, and Open Folder opens the file's folder.
 
 ### 7.3 Save/Load Lifecycle
 
@@ -620,8 +625,10 @@ Priority order, as `cookies.get_cookie_args` implements it:
 3. Otherwise no cookie arguments at all.
 
 Firefox SQLite extraction is not a step in this chain. `extract_browser_cookies`
-is the explicit "refresh cookies" action, which *writes* `cookies.txt`; that
-file is then ignored until the browser selection is set back to `none`.
+is the "refresh cookies" action for Firefox only, which *writes* `cookies.txt`
+(replacing the old file only when extraction succeeds); that file is then ignored
+until the browser selection is set back to `none`. For any other browser the
+button changes nothing, because yt-dlp reads the browser's own store each time.
 
 ---
 

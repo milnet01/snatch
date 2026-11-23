@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Refresh Cookies no longer deletes your saved cookies.txt** (SNAT-0091)
+  For any browser except Firefox the button now says yt-dlp reads that
+  browser directly, and leaves cookies.txt alone. A failed Firefox refresh
+  keeps the old file. Chrome is now in the browser list. Cookie reading no
+  longer matches look-alike sites such as notyoutube.com, and a damaged
+  Firefox profiles.ini no longer crashes it.
+- **No more reusing cookies that gave audio only** (SNAT-0092)
+  After Snatch said it had skipped cookies that returned audio only, the
+  download still used them. It no longer does.
+- **A video link that also names a playlist is just that video** (SNAT-0093)
+  `watch?v=…&list=…` no longer probes every video in the list, or downloads
+  them all. A link to the playlist page still gives the playlist, and is
+  listed much faster.
+- **History's Open File opens the file** (SNAT-0106)
+  Snatch now records where the finished file is. Older history entries still
+  open their folder.
+
+### Changed
+
+- **SponsorBlock cuts only sponsor reads** (SNAT-0117)
+  It used to cut intros, outros, reminders and more as well.
+
 ## [1.5.0] - 2026-11-16
 
 **Theme:** Snatch as an openSUSE Tumbleweed package.

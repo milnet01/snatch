@@ -108,7 +108,7 @@ class DownloadTabMixin:
         browser_row = ttk.Frame(auth_frame)
         browser_row.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(browser_row, text="Browser cookies:").pack(side=tk.LEFT, padx=(0, 6))
-        browsers = ["none", "firefox", "chromium", "brave", "edge", "opera", "vivaldi"]
+        browsers = ["none", "firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi"]
         browser_combo = ttk.Combobox(browser_row, textvariable=self.browser_var, values=browsers,
                                       state="readonly", width=12)
         browser_combo.pack(side=tk.LEFT, padx=(0, 6))
@@ -375,10 +375,16 @@ class DownloadTabMixin:
         if not browser or browser == "none":
             messagebox.showinfo("Info", "Please select a browser first.")
             return
-        cached = os.path.join(self.script_dir, "cookies.txt")
-        if os.path.isfile(cached):
-            os.remove(cached)
-        self.cookies_file_var.set("")
+        if browser != "firefox":
+            # Only Firefox has an extractor. For every other browser yt-dlp
+            # reads the browser's own store on each fetch and download, so
+            # there is nothing to refresh, and a saved cookies.txt stays.
+            self.status_var.set(
+                f"{browser.capitalize()} cookies are read directly by "
+                "yt-dlp; nothing to refresh")
+            return
+        # The extractor replaces cookies.txt only once it has a complete
+        # new one, so a failure leaves the saved file as it was.
         extracted = self._extract_browser_cookies()
         if extracted:
             self.status_var.set("Cookies refreshed from browser")

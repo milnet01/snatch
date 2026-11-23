@@ -146,9 +146,9 @@ class HistoryTabMixin:
         item = self.history_tree.item(sel[0])
         path = str(item["values"][3]) if len(item["values"]) > 3 else ""
         resolved = self._safe_resolve_path(path)
-        if resolved and os.path.isfile(resolved):
-            open_path(resolved)
-        elif resolved and os.path.isdir(resolved):
+        # A file for entries that recorded one; older entries hold only the
+        # folder, which opens as well.
+        if resolved and (os.path.isfile(resolved) or os.path.isdir(resolved)):
             open_path(resolved)
         else:
             messagebox.showwarning("Not Found", f"Path not found:\n{path}")

@@ -5,12 +5,14 @@ import re
 import json
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import tkinter as tk
 from importlib.util import find_spec
 from tkinter import messagebox
 from io import BytesIO
+from urllib.parse import parse_qs, urlsplit
 
 from .utils import format_duration, format_filesize, clear_treeview
 from .cookies import extract_browser_cookies, get_cookie_args
@@ -138,6 +140,21 @@ def stop_processes(procs, terminate_grace_sec, kill_grace_sec,
     _wait_all(alive, kill_grace_sec, clock)
 
 
+def is_single_video_link(url):
+    """True for a link that names one video but also carries a playlist id.
+
+    `watch?v=X&list=Y` and `youtu.be/X?list=Y` are what a user copies while
+    a playlist plays. They mean the one video (SNAT-0093); a link to the
+    playlist page itself has no `v` and still gets the whole playlist.
+    """
+    parts = urlsplit(url)
+    query = parse_qs(parts.query)
+    if "list" not in query:
+        return False
+    host = (parts.hostname or "").lower()
+    return "v" in query or (host == "youtu.be" and len(parts.path) > 1)
+
+
 class DownloadJob:
     """One running download. `entry` is its queue row, or None if single."""
 
@@ -156,6 +173,10 @@ class DownloadJob:
         self.proc = None
         self.cancelled = False
         self.percent = 0.0
+        # Where yt-dlp is told to write the finished file's path, and what
+        # it wrote (SNAT-0106). None until the worker has run.
+        self.path_file = None
+        self.final_path = None
 
 
 class DownloaderMixin:
@@ -413,7 +434,14 @@ class DownloaderMixin:
         """
         cmd = self._get_base_cmd()
         cmd.extend(cookie_args)
-        cmd.extend(["-J", "--ignore-no-formats-error", "--", url])
+        # --flat-playlist: the probe only needs the entry list, and fully
+        # extracting every video measured about 40 s against 3.3 s. A link
+        # that names one video while carrying a list id is that video alone
+        # (SNAT-0093).
+        cmd.extend(["-J", "--flat-playlist", "--ignore-no-formats-error"])
+        if is_single_video_link(url):
+            cmd.append("--no-playlist")
+        cmd.extend(["--", url])
         return subprocess.run(cmd, capture_output=True, text=True,
                               timeout=self.PROBE_TIMEOUT_SEC)
 
@@ -536,6 +564,10 @@ class DownloaderMixin:
                             del data
                             data = retry_data
                             probe_stderr = retry.stderr
+                            # As the first fallback does: without this the
+                            # download rebuilds the same cookie arguments.
+                            self.failed_cookie_args = list(cookie_args)
+                            cookie_args = []
                             self.cookie_fallback_used = True
                             self.fetch_notes.append(
                                 " Cookies returned audio only, so they were"
@@ -981,18 +1013,29 @@ class DownloaderMixin:
             cmd.extend(["--write-sub", "--write-auto-sub", "--sub-lang", "en"])
 
         if options["sponsorblock"]:
-            cmd.extend(["--sponsorblock-remove", "all"])
+            cmd.extend(["--sponsorblock-remove", "sponsor"])
 
         # Parallel parts inside parallel downloads multiply: three downloads
         # at 8 parts would open 24 connections to one site.
         fragments = "1" if options["parallel"] else options["fragments"]
         cmd.extend(self._rate_args(options["speed_limit"], fragments))
 
+        if is_single_video_link(job.url):
+            cmd.append("--no-playlist")
+
+        # The finished file's path, which a history entry needs and the
+        # progress text does not give reliably. --print-to-file, unlike
+        # --print, does not imply --quiet, so the progress lines stay.
+        if job.path_file:
+            cmd.extend(["--print-to-file", "after_move:filepath",
+                        job.path_file])
+
         cmd.extend(["--", job.url])
         return cmd
 
     def _download_thread(self, job):
         try:
+            job.path_file = self._make_path_file()
             cmd = self._download_cmd(job)
 
             # Bound to a local as well as to the job: the local is this
@@ -1061,6 +1104,7 @@ class DownloaderMixin:
 
             if job.cancelled:
                 return
+            job.final_path = self._read_final_path(job.path_file)
             if proc.returncode == 0:
                 self.root.after(0, lambda: self._download_complete(job))
             else:
@@ -1070,6 +1114,44 @@ class DownloaderMixin:
             log.exception("Download failed")
             message = f"Download error: {e}"
             self.root.after(0, lambda: self._download_failed(job, message))
+        finally:
+            self._remove_path_file(job.path_file)
+
+    @staticmethod
+    def _make_path_file():
+        """An empty owner-only file for yt-dlp to write the final path into.
+
+        None when one cannot be made: the download then records its folder.
+        """
+        try:
+            fd, path = tempfile.mkstemp(prefix="snatch-path-")
+            os.close(fd)
+            return path
+        except OSError:
+            log.warning("Could not make the final-path file", exc_info=True)
+            return None
+
+    @staticmethod
+    def _read_final_path(path_file):
+        """The last path yt-dlp printed, if it names a file that exists."""
+        if not path_file:
+            return None
+        try:
+            with open(path_file, encoding="utf-8", errors="replace") as f:
+                lines = [ln.strip() for ln in f if ln.strip()]
+        except OSError:
+            return None
+        if lines and os.path.isfile(lines[-1]):
+            return lines[-1]
+        return None
+
+    @staticmethod
+    def _remove_path_file(path_file):
+        if path_file:
+            try:
+                os.unlink(path_file)
+            except OSError:
+                log.debug("Removing the final-path file failed", exc_info=True)
 
     def _flush_job_updates(self, job, progress, status):
         """Schedule a worker's pending updates onto the main thread."""
@@ -1147,7 +1229,9 @@ class DownloaderMixin:
             job.history_title or self.last_download_title or self.video_title,
             job.url,
             job.history_format or self.last_download_format,
-            job.save_path
+            # The file when yt-dlp reported one; the folder otherwise, which
+            # is also what entries from older versions hold.
+            job.final_path or job.save_path
         )
 
         self.open_folder_btn.pack(side=tk.LEFT, padx=(10, 0))

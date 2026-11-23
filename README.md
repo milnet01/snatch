@@ -115,7 +115,8 @@ or the folder it went to.
 - **Seven colour themes** — Dark, Nord, Monokai, YouTube, Dracula, Gruvbox and
   Solarized.
 - **Skip sponsor segments** — optionally cuts sponsor reads out of YouTube
-  videos automatically (SponsorBlock).
+  videos automatically (SponsorBlock). Only sponsor reads are cut, not intros,
+  outros or reminders.
 - **Subtitles** — download them alongside the video.
 - **Speed limit** — stop Snatch from eating your whole connection.
 - **Several at once** — download up to three queued videos together. It starts
@@ -125,6 +126,9 @@ or the folder it went to.
   on a slow or distant connection; on a fast one it made little difference in
   testing, so it starts at 1. A speed limit, when set, takes priority.
 - **Audio only** — pull just the sound out, for music or podcasts.
+- **Playlist links** — a video link that also names a playlist
+  (`watch?v=…&list=…`) fetches and downloads that one video. A link to the
+  playlist page itself lists the playlist so you can pick videos.
 - **Private videos** — import cookies from Firefox or Chrome so Snatch can
   reach age-restricted or members-only videos you already have access to.
 - **Updates itself** — on Linux (the AppImage) and Windows, when a newer
