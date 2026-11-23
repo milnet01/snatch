@@ -431,8 +431,9 @@ Open File opens either, and Open Folder opens the file's folder.
 ### 7.3 Save/Load Lifecycle
 
 - **Load:** `_load_config()` called in `__init__`, before widget creation
-- **Save:** `_save_config()` is called from exactly two places — the theme
-  change handler and `_on_close()`. **Nothing saves after a download
+- **Save:** `_save_config()` is called from four places — the theme
+  change handler, `_shutdown_state()`, `_dismiss_app_update()` and
+  `_show_update_available()`. **Nothing saves after a download
   completes**, so a value that must survive a kill rather than a clean quit
   needs its own save call
 - **Graceful fallback:** Returns `{}` on missing/corrupt config

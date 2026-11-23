@@ -6,7 +6,7 @@ AppImage and a macOS `.dmg`. This describes how they are produced.
 ## One script per platform, called by both CI and you
 
 ```
-scripts/fetch-binaries.sh   shared: downloads yt-dlp, ffmpeg and ffprobe into bin/
+scripts/fetch-binaries.sh   shared: downloads yt-dlp, ffmpeg, ffprobe and qjs (and mpv on Windows) into bin/
 scripts/build-linux.sh      -> dist/Snatch-<arch>.AppImage
 scripts/build-windows.sh    -> dist/snatch.exe
 scripts/build-macos.sh      -> dist/Snatch.app and dist/Snatch-<arch>.dmg

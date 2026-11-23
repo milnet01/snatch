@@ -45,6 +45,10 @@ sudo zypper in snatch
 The second command asks whether to trust the repository's signing key. Type
 `a` (trust always). Then start Snatch from your applications menu.
 
+This package does not include drag and drop, because the tool it needs
+(tkinterdnd2) is not packaged for Tumbleweed. Paste links into the link box
+instead.
+
 <details>
 <summary><b>Windows says "Windows protected your PC"</b></summary>
 
@@ -95,9 +99,10 @@ differ, the file is not the one this project released. Don't run it.
 
 ## What you can do with it
 
-**Download tab** — Paste a link (or drag one onto the window), choose the
-quality you want, and click Download. You can queue several at once and watch
-the progress bar for each.
+**Download tab** — Paste a link (or drag one onto the link box), choose the
+quality you want, and click Download. You can queue several at once. One
+progress bar shows the video being downloaded now. Each queued video also has
+its own line with its status.
 
 **Search tab** — Search YouTube without opening a browser. Preview a result to
 check it's the right video before you download it. Use **Uploaded** to keep only
@@ -156,8 +161,11 @@ These stay on your computer. Nothing is uploaded anywhere.
 
 ## Something's not working
 
-**"No video formats found"** — the site may have changed. Click **Check
-version** in the app; a newer yt-dlp usually fixes it.
+**"No video formats found"** — the site may have changed. Snatch checks for
+a newer yt-dlp when it starts. Look at the button at the top right, next to
+the yt-dlp version. If it reads **Update to** and a version number, click it;
+a newer yt-dlp usually fixes this. If it reads **Up to date**, there is no
+newer one.
 
 **Download stops partway** — check the disk isn't full, then try again. Snatch
 resumes where it left off.
