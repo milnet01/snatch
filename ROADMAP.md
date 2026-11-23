@@ -4608,7 +4608,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: gui, tabs, memory.
 
-- 📋 [SNAT-0111] **Fix the local-ci.sh gate: honest report under --no-act, visible pytest output, offline fallback, check git-calling tests under act.**
+- ✅ [SNAT-0111] **Fix the local-ci.sh gate: honest report under --no-act, visible pytest output, offline fallback, check git-calling tests under act.**
   Review type: Codebase.
   - scripts/local-ci.sh:174-198 (medium, code B4 M + read L5 lead): the
     coverage report is a fixed heredoc: --no-act never runs pytest,
@@ -4627,12 +4627,17 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in e3893b5: --no-act report and final line honest,
+  act output logged with tail on failure, offline fallback to cached
+  runner image; git-calling tests already fall back at exit 128
+  (verified from a .git-less export), no change needed; verified by a
+  full local-ci.sh pass and shellcheck.
   **Layman:** The pre-push check can say it is safe to push after skipping the tests and hides why a test failed.
   Kind: fix.
   Source: review-2026-11-23.
   Lanes: build, ci.
 
-- 📋 [SNAT-0112] **Fix release and build script bugs: sign-release publish order, appimage newer-distro timeouts, arch order, dead guard, version-drift regex, key folder mode, wplay.ps1.**
+- ✅ [SNAT-0112] **Fix release and build script bugs: sign-release publish order, appimage newer-distro timeouts, arch order, dead guard, version-drift regex, key folder mode, wplay.ps1.**
   Review type: Codebase.
   - scripts/check-appimage-newer-distro.sh:28-30,58,73 (medium, code B4
     M): image pull happens in create, which has no timeout; only start
@@ -4662,6 +4667,15 @@ Work order, by batch (each batch ends with the full local gate green):
   Records: docs/reviews/local/review-code-2026-11-23/message-1.md;
     docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 7cfe8e2: sign-release returns to draft on
+  post-publish failure, appimage check pulls under timeout plus 125-127
+  cases and zypper output, OS check before arch, dead exe_suffix guard
+  removed, version dots escaped in the drift script and ci.yml, key
+  folder chmod 0700, wplay.ps1 exit codes and own _MEI folder only;
+  verified by shellcheck, a mock sign-release run, fake-podman runs, a
+  drift mutation and a full local-ci.sh pass. wplay.ps1 and the ci.yml
+  awk change are not exercised locally (SNAT-0130 covers the Windows
+  run).
   **Layman:** Several build and release scripts can hang, publish a bad release, or give a wrong error message.
   Kind: fix.
   Source: review-2026-11-23.
