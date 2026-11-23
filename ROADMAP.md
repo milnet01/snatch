@@ -4964,7 +4964,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: build, ci, packaging.
 
-- 📋 [SNAT-0121] **Replace hand-kept numbers and lists with names: tab indices, toggle list, treeview columns, wrap width, misleading constant and default names.**
+- ✅ [SNAT-0121] **Replace hand-kept numbers and lists with names: tab indices, toggle list, treeview columns, wrap width, misleading constant and default names.**
   Review type: Debt.
   - snatch/app.py:465-468,472,478,341-359 + tabs/search.py:610,621
     (medium, read L2): tab positions typed as numbers; last_tab also a
@@ -4985,6 +4985,11 @@ Work order, by batch (each batch ends with the full local gate green):
     belong to one switch; fix: make labels required.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in f5d3c02: tab frames, recorded toggles (labels
+  required), trees read by column name, derived wrap width,
+  MEDIUM_MAX_SEC. last_tab stays a number in config.json by design (file
+  format); verified by tests/test_tree_columns.py, suite, local-ci
+  --lint.
   **Layman:** Tab positions and column numbers are typed by hand in many places, so adding one can quietly break others.
   Kind: refactor.
   Source: review-2026-11-23.
