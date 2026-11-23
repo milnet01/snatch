@@ -5077,7 +5077,7 @@ Work order, by batch (each batch ends with the full local gate green):
   Source: review-2026-11-23.
   Lanes: download-engine, update.
 
-- 📋 [SNAT-0124] **Share the build self-test block, curl policy and changelog check across scripts; rename the ci.yml import step; split local-ci.sh.**
+- ✅ [SNAT-0124] **Share the build self-test block, curl policy and changelog check across scripts; rename the ci.yml import step; split local-ci.sh.**
   Review type: Debt.
   - scripts/build-linux.sh:152-163, build-macos.sh:35-46,
     build-windows.sh:29-40 (medium, read L5): self-test block copied
@@ -5100,12 +5100,23 @@ Work order, by batch (each batch ends with the full local gate green):
     socket setup and prepare_runner_image to top-level functions.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in 56f656b and fcfee89: scripts/selftest-binary.sh,
+  https-curl.sh and changelog-section.sh shared by the build scripts,
+  drift check and ci.yml release job; ci.yml import step renamed;
+  local-ci.sh act branch split into named functions. Verified by
+  shellcheck, check-version-drift.sh, suite, local-ci --lint and a
+  native local-ci --no-act run (real AppImage build with the shared
+  self-test passed). The act run of the real workflow stopped at
+  static-checks on test_stopping_a_download_reaches_its_ffmpeg_child
+  (the sleep child is not reaped inside the act container); 515 other
+  tests passed there and the test passes in the normal suite, so
+  build-linux did not run under act.
   **Layman:** The same build checks are copied across several scripts and have started to differ.
   Kind: refactor.
   Source: review-2026-11-23.
   Lanes: build, ci.
 
-- 📋 [SNAT-0125] **Split _fetch_formats_thread (thumbnail fetch, format-row building) and the other long functions.**
+- ✅ [SNAT-0125] **Split _fetch_formats_thread (thumbnail fetch, format-row building) and the other long functions.**
   Review type: Debt.
   - snatch/downloader.py:456-697 (medium, read L1 Q2): does seven jobs;
     data replaced in two places; test_parser_shapes.py:66-81 and the
@@ -5121,6 +5132,12 @@ Work order, by batch (each batch ends with the full local gate green):
     twice; fix: one pair of create and teardown helpers.
   Records: docs/reviews/local/review-readability-2026-11-23/message-1.md
     (gitignored).
+  Fixed 2026-11-23 in c4ab012: _fetch_formats_thread split
+  (_fetch_thumbnail, _parse_format_rows; source-text assert moved),
+  player socket-folder create/teardown helpers; verified by suite and
+  tests/test_shared_helpers.py. Left: gathering the saved-settings reads
+  in SnatchApp.__init__ (the review was unsure it fits STANDARDS' rule
+  that init stays in __init__; a user call).
   **Layman:** A very long function that does seven jobs is hard to change safely.
   Kind: refactor.
   Source: review-2026-11-23.
