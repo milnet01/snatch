@@ -80,7 +80,9 @@ class UpdateOffer:
     asset_url: str        # browser_download_url of this build's asset
     manifest_url: str
     signature_url: str
-    notes: str            # every version since ours, newest first
+    # The offered release's raw body until with_notes() runs; then every
+    # version since ours, newest first.
+    notes: str
 
 
 def _version_tuple(version):

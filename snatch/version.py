@@ -1,4 +1,4 @@
-"""yt-dlp version checking and update logic"""
+"""yt-dlp version checking and update logic, plus the Snatch self-update check"""
 
 import os
 import re
@@ -32,8 +32,7 @@ UPDATE_CHECK_TIMEOUT_SEC = 10
 #
 # The stable channel does NOT play YouTube (SNAT-0014): 1 in 5 videos played
 # on the then-current stable, 5 in 5 on the nightly. So a self-update that
-# pulled stable would be a downgrade wearing an upgrade's clothes -- and this
-# module used to do exactly that, downloading yt-dlp/yt-dlp's latest release.
+# pulled stable would be a downgrade wearing an upgrade's clothes.
 #
 # Keep the repo and the asset names in step with fetch-binaries.sh, which
 # pins the copy each release bundles. The two cannot share a definition
@@ -195,9 +194,12 @@ def _ytdlp_asset_name():
 
 
 class VersionMixin:
-    """Mixin providing yt-dlp version check and update functionality.
+    """Mixin providing the yt-dlp version check and update, and the check
+    for a newer Snatch (button, offer and update dialog).
     Expects the host class to have: root, version_var, status_var,
-    update_btn, current_version, latest_version.
+    update_btn, app_update_btn, current_version, latest_version,
+    available_app_version, dismissed_app_version, app_update_offer,
+    update_installer, ytdlp_offer_shown, _update_dialog and _save_config().
     """
 
     def check_app_update(self):
@@ -381,12 +383,10 @@ class VersionMixin:
             return (v1 > v2) - (v1 < v2)
 
     def _show_update_available(self):
-        """Offer the newer nightly. Every platform can take it now (SNAT-0016).
+        """Offer the newer nightly. Every platform can take it (SNAT-0016).
 
-        This used to show Windows a passive "download a new Snatch" label,
-        because a packaged build could not replace its own bundled yt-dlp.
-        It can: the download goes to user_bin_dir(), which is writable and
-        outlives the process.
+        The download goes to user_bin_dir(), which is writable and outlives
+        the process, so a packaged build can replace its bundled yt-dlp.
         """
         self.update_btn.config(text=f"Update to {self.latest_version}",
                                state=tk.NORMAL)
@@ -422,14 +422,9 @@ class VersionMixin:
         system's) whenever a fetched one is in use -- the escape hatch for a
         nightly that misbehaves.
 
-        This used to be packaged-builds-only, on the grounds that from source
-        there was no separate bundled copy to revert to. That was true, and
-        it was the bug rather than a reason: user_bin_dir() and the bundled
-        bin/ were the same directory from source, so the update destroyed the
-        pinned copy AND the button that would have undone it was withheld
-        exactly where the damage happened. user_bin_dir() now keeps fetched
-        copies under bin/updated/ from source, so there is a floor to revert
-        to on both paths.
+        Offered on every path, source included: user_bin_dir() keeps fetched
+        copies apart from the bundled bin/ (under bin/updated/ from source),
+        so there is always a bundled copy to revert to.
         """
         if updated_ytdlp_path():
             word, _ = _fallback_words()
@@ -508,11 +503,10 @@ class VersionMixin:
         name, or a build for the wrong architecture; the caller then keeps the
         working copy.
 
-        This is NOT what makes promoting a download safe, and it used to say
-        that it was. It runs the candidate, so by the time it can report
-        anything the file has already executed as the user. What makes the
-        promotion safe is the SHA-256 comparison the caller performs BEFORE
-        calling this.
+        This is NOT what makes promoting a download safe: it runs the
+        candidate, so by the time it can report anything the file has already
+        executed as the user. What makes the promotion safe is the SHA-256
+        comparison the caller performs BEFORE calling this.
         """
         try:
             result = subprocess.run([path, "--version"], capture_output=True,
@@ -533,9 +527,7 @@ class VersionMixin:
         os.replace is atomic within one filesystem, which is why the temp file
         cannot live in /tmp.
 
-        Replaces a curl + pkexec install into /usr/local/bin, which asked for
-        a password, wrote outside the app, and pulled the stable channel that
-        SNAT-0014 established does not play YouTube.
+        It pulls the nightly channel, not stable (SNAT-0014).
         """
         target_dir = user_bin_dir()
         asset = _ytdlp_asset_name()
@@ -598,14 +590,13 @@ class VersionMixin:
             fsync_directory(target_dir)
             self.root.after(0, lambda: self._update_complete(new_version))
         except Exception as e:
-            # Deliberately broad, unlike the two handlers above (SNAT-0053).
+            # Deliberately broad (SNAT-0053).
             # This wraps download, checksum, chmod, probe and replace, and
             # every one of them failing means the same thing: do not install
             # this file, keep the copy we have, tell the user why. Narrowing
             # it would let an unnamed failure escape into a daemon thread,
             # where nothing reports it and the temp file is never cleaned up.
-            # The exception object is reported rather than discarded, which
-            # is what made the other two misleading.
+            # The exception text is shown to the user, not discarded.
             log.exception("yt-dlp self-update failed")
             detail = str(e) or e.__class__.__name__
             self.root.after(0, lambda: self._update_failed(

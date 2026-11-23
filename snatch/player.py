@@ -22,14 +22,12 @@ log = get_logger(__name__)
 def _no_player_message():
     """Explain how to get in-app playback, in terms of THIS platform.
 
-    The embedded player shells out to mpv, which is not bundled. Snatch falls
-    back to opening the video in the default browser. The advice here used to
-    be "sudo apt install mpv" on every platform, which is wrong on Windows and
-    macOS -- exactly the machines least likely to have mpv already.
+    The embedded player shells out to mpv. Only the Windows build bundles it;
+    elsewhere mpv comes from the system. Without one, Snatch falls back to
+    opening the video in the default browser.
 
-    The per-platform step now comes from platform_utils.install_hint, which
-    two other messages share. This function had the only correct three-way
-    branch in the codebase and the others never got it (SNAT-0053).
+    The per-platform install step comes from platform_utils.install_hint,
+    which two other messages share (SNAT-0053).
     """
     return ("No in-app player.\n\n"
             "Snatch opened the video in your browser instead.\n\n"
@@ -63,9 +61,10 @@ def _embedding_env():
 class PlayerMixin:
     """Mixin providing embedded mpv player functionality.
     Expects the host class to have: root, player_frame, player_status_label,
-    play_pause_btn, now_playing_var, player_time_var, seek_var, volume_var,
-    cookies_file_var, mpv_process, mpv_socket_path, player_update_id,
-    player_paused, _user_seeking, and _is_valid_url().
+    play_pause_btn, fullscreen_btn, now_playing_var, player_time_var,
+    seek_var, volume_var, cookies_file_var, browser_var, mpv_process,
+    mpv_socket_path, player_update_id, player_paused, _user_seeking,
+    _is_valid_url(), cancel_download() and _play_search_result().
     """
 
     POLL_PLAYING_MS = 500
@@ -116,12 +115,11 @@ class PlayerMixin:
         # mpv's IPC accepts every input command, loadfile and run included,
         # so whoever can connect owns the player's command surface.
         #
-        # What this replaces: snatch-mpv-<pid>, fully predictable, placed
-        # directly in XDG_RUNTIME_DIR -- or, where that is unset (a
-        # non-systemd box, an su session, a container), in a shared
-        # world-writable /tmp, on a branch the ownership check never reached.
-        # The check also tested st_uid but not mode, so a self-owned 0777
-        # runtime dir passed. mkdtemp makes both questions moot (SNAT-0052).
+        # The parent is XDG_RUNTIME_DIR when it is ours, else the system
+        # temp dir. The st_uid test below only picks that parent: it does
+        # not make a directory safe (it ignores mode), and it need not,
+        # because the mkdtemp directory is private wherever it is made
+        # (SNAT-0052).
         #
         # Where Snatch has no IPC client (Windows, where the path would name
         # a pipe), no server is asked for: an endpoint nothing here uses is
@@ -245,16 +243,20 @@ class PlayerMixin:
         filesystem object there, os.path.exists is False forever, and every
         _mpv_command returned None — leaving play/pause, volume, seek and the
         position readout inert on a platform this project builds and ships,
-        silently, because the handler below swallows everything.
+        silently, because _mpv_command returns None on any failure.
 
         Reaching Windows means a named-pipe client rather than AF_UNIX, which
-        is a feature and not this fix. What this does is stop pretending: the
-        controls are disabled with a visible reason instead of doing nothing.
+        is a feature and not this fix. Where this is False, the player
+        controls are disabled with a visible reason (see the player
+        controls in tabs/search.py).
         """
         return not is_windows() and hasattr(socket, "AF_UNIX")
 
     def _mpv_command(self, command):
-        """Send a command to mpv via IPC socket and return response"""
+        """Send a command to mpv via IPC socket.
+
+        Returns the first reply that carries this request's id, or None when
+        there is no socket, no reply in time, or any socket error."""
         if not self._ipc_supported():
             return None
         if not self.mpv_socket_path or not os.path.exists(self.mpv_socket_path):

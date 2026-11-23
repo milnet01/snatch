@@ -234,16 +234,12 @@ def user_bin_dir():
     settings of someone who already has them.
 
     Running from SOURCE it is app_data_dir()/bin/updated, not
-    app_data_dir()/bin. From source app_data_dir() is the repo root, so the
-    plain path is <repo>/bin -- the very directory scripts/fetch-binaries.sh
-    fills with the PINNED copy a release bundles. A self-update therefore
-    overwrote the pin and left no floor to fall back to, which made
-    find_ytdlp()'s own docstring, docs/building.md and the dialog shown to
-    the user ("The copy that came with Snatch is kept, so you can go back to
-    it at any time") all false on that path. Frozen builds are unaffected:
-    there the bundled copy lives inside the packaged app and
-    never shared this one. A distro package takes the frozen layout, so it
-    and the AppImage share one fetched yt-dlp (SNAT-0028).
+    app_data_dir()/bin: from source app_data_dir() is the repo root, and
+    <repo>/bin is where scripts/fetch-binaries.sh puts the PINNED copy, which
+    an update must never overwrite (the dialog promises the bundled copy is
+    kept). Frozen builds need no such split: their bundled copy lives inside
+    the packaged app. A distro package takes the frozen layout, so it and the
+    AppImage share one fetched yt-dlp (SNAT-0028).
 
     Cached -- find_ytdlp() runs on every subprocess call and the Windows
     writability probe is a real filesystem write.
