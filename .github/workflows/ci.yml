@@ -1,7 +1,8 @@
 name: ci
 
-# Every job below delegates to a script in scripts/. That is deliberate: the
-# local gate (scripts/local-ci.sh) runs this same file through `act`, and the
+# The build, release and signing steps delegate to scripts in scripts/; the
+# lint and test jobs also run a few commands inline. The local gate
+# (scripts/local-ci.sh) runs this same file through `act`, and the
 # per-platform builds run the same scripts, so a local pass and a CI pass
 # cannot drift apart.
 
@@ -149,7 +150,8 @@ jobs:
           #
           # libfuse2 is deliberately NOT installed: build-linux.sh sets
           # APPIMAGE_EXTRACT_AND_RUN=1, so appimagetool unpacks itself instead
-          # of mounting, and CI never executes the AppImage it produces.
+          # of mounting. (build-linux.sh does run the finished AppImage for
+          # its smoke test, with the same variable set.)
           scripts/apt-install.sh \
             python3-tk tk-dev desktop-file-utils \
             libxcursor1 libxrandr2 libxinerama1 libxi6 libxss1
@@ -305,6 +307,8 @@ jobs:
       # a download can be checked against what this job published. Hashed
       # from each file's own directory so the names in the file are bare,
       # which is what `sha256sum -c` matches against in a downloads folder.
+      # Three assets, matching PLATFORM_ASSETS in scripts/sign-release.py;
+      # change both together.
       - name: Write SHA256SUMS
         run: |
           for f in artifacts/snatch-linux/Snatch-*.AppImage \

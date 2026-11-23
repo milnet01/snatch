@@ -31,8 +31,8 @@ echo "version_source: snatch/__init__.py -> $version"
 # an unescaped dot matches any character, so 1.5.0 would pass for 1x5y0.
 vre="${version//./\\.}"
 
-# Each entry is "<file>:<grep -E pattern>", where the pattern must match a
-# line carrying $version. The pattern is anchored on the KEY so a match
+# check <file> <label> <grep -E pattern>: the pattern must match a line
+# carrying $version. The pattern is anchored on the KEY so a match
 # proves that key holds the version, not merely that the version appears
 # somewhere in the file.
 check() {

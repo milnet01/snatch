@@ -14,9 +14,8 @@
 #   timeout(1)           kill an attempt that hangs anyway, so that the retry
 #                        below can actually happen
 #
-# Both apt call sites in .github/workflows/ci.yml go through this script.
-# They are here rather than inline because fixing one of the two and missing
-# the other is precisely what happened with needrestart on 2026-08-19.
+# Every apt call site in .github/workflows/ci.yml goes through this script,
+# so a fix to the apt options lands in all of them at once.
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then

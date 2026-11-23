@@ -18,7 +18,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# Every CI job pins this in actions/setup-python.
+# Every CI job pins this in actions/setup-python (python-version in
+# .github/workflows/ci.yml); change them together.
 PYTHON_VERSION="3.12"
 
 check_only=0

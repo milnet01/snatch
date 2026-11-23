@@ -43,13 +43,9 @@ def main():
         # mode exercises the same path, and what is under test is that
         # anything other than 0o600 gets tightened.
         #
-        # Derived from PRIVATE_DATA_FILES rather than zipped against a fixed
-        # tuple of modes. zip stops at the shorter side, so a fourth entry in
-        # the registry silently created three fixture files while the
-        # assertion below still compared against all four -- turning CI red on
-        # a file the fixture never made, which reads as the permission pass
-        # being broken when it is fine. It also means this script is no longer
-        # a place a new private file has to be registered (SNAT-0063).
+        # Derived from PRIVATE_DATA_FILES, so a new private file needs no
+        # registration here (SNAT-0063). Every file the registry names gets a
+        # fixture, and the assertions below compare against the same list.
         for name in PRIVATE_DATA_FILES:
             path = os.path.join(data_dir, name)
             with open(path, "w", encoding="utf-8") as handle:
@@ -69,7 +65,8 @@ def main():
             "second pass should find nothing — the mode check is not converging"
 
         # A missing file is not an error.
-        os.unlink(os.path.join(data_dir, "cookies.txt"))
+        missing_name = PRIVATE_DATA_FILES[0]
+        os.unlink(os.path.join(data_dir, missing_name))
         assert tighten_user_data_permissions(data_dir) == [], \
             "a missing file must be skipped, not reported"
 
@@ -79,15 +76,15 @@ def main():
         with open(outside, "w", encoding="utf-8") as handle:
             handle.write("x")
         os.chmod(outside, 0o664)
-        os.symlink(outside, os.path.join(data_dir, "cookies.txt"))
+        os.symlink(outside, os.path.join(data_dir, missing_name))
         assert tighten_user_data_permissions(data_dir) == [], \
             "a symlink must be skipped"
         assert mode_of(outside) == 0o664, \
             "chmod followed a symlink and re-moded a file outside the data dir"
 
         # The write path still installs 0o600 over a loose existing file.
-        os.unlink(os.path.join(data_dir, "cookies.txt"))
-        target = os.path.join(data_dir, "config.json")
+        os.unlink(os.path.join(data_dir, missing_name))
+        target = os.path.join(data_dir, PRIVATE_DATA_FILES[1])
         os.chmod(target, 0o664)
         with atomic_private_write(target) as handle:
             handle.write("{}")

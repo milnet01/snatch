@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Prints what platform_utils resolves on the current platform.
 
-Run on Linux before pushing: confirms the dev-mode path resolution still
-matches the pre-existing behaviour (same project root, same yt-dlp on PATH).
-Run inside the GitHub Actions Windows build (post-PyInstaller, against the
-.exe via `--add-data`): confirms bundled binaries are found.
+Run by scripts/local-ci.sh and by the three scripts/build-*.sh, always as a
+plain script and always BEFORE PyInstaller, so it checks path resolution from
+source and, with --require-bundled, that fetch-binaries.sh left the binaries
+in bin/. It never runs against the packaged app.
 """
 
 import os
@@ -29,13 +29,11 @@ def main(require_bundled=False):
 
     # Sanity asserts — fail loud if something looks wrong.
     #
-    # These run UNCONDITIONALLY. They used to sit behind `if pu.is_frozen():`,
-    # and sys.frozen is set only inside a PyInstaller bundle — while all four
-    # call sites (build-linux.sh:20, build-windows.sh:20, build-macos.sh:22,
-    # local-ci.sh:68) run this as a plain script, every one of them BEFORE
-    # PyInstaller. So the branch never executed on any platform and the file
-    # asserted nothing at all. Each build script fetches the bundled binaries
-    # at step 1, so by the time this runs they are on disk in both modes.
+    # These run UNCONDITIONALLY, not behind `if pu.is_frozen():`: sys.frozen
+    # is set only inside a PyInstaller bundle, and every caller (see the
+    # module docstring) runs this as a plain script before PyInstaller.
+    # Each build script fetches the bundled binaries first, so by the time
+    # this runs they are on disk.
     assert os.path.isdir(pu.app_data_dir()), \
         f"app_data_dir must exist: {pu.app_data_dir()}"
 
@@ -48,18 +46,14 @@ def main(require_bundled=False):
     # --require-bundled: only the three BUILD scripts pass it.
     #
     # The assert above passes when yt-dlp is merely on PATH, which is a
-    # legitimate runtime answer and NOT what a build needs — PyInstaller is
-    # about to bundle the copy in bin/. Measured while writing this: hiding
-    # bin/yt-dlp on a machine with /usr/local/bin/yt-dlp left it green, so it
-    # would have caught nothing and only worked by accident on a bare runner.
+    # legitimate runtime answer and NOT what a build needs: PyInstaller is
+    # about to bundle the copy in bin/.
     #
-    # But this stronger check holds only where fetch-binaries.sh has already
-    # run, and that is three of the four call sites. build-linux.sh:69,
-    # build-windows.sh:17 and build-macos.sh:19 fetch at step 1;
-    # local-ci.sh:68 deliberately does not, because the pre-push gate runs
-    # against a clean temp checkout and downloading ~100 MB is not a lint
-    # pass. So the flag says which contract is being checked rather than
-    # asserting the build's invariant everywhere and failing the gate.
+    # The stronger check holds only where fetch-binaries.sh has already run:
+    # the three build scripts fetch first; scripts/local-ci.sh does not,
+    # because the pre-push gate runs against a clean temp checkout and a
+    # download is not a lint pass. So the flag says which contract is being
+    # checked.
     if require_bundled:
         assert pu._find_bundled_binary("yt-dlp") is not None, \
             "no bundled yt-dlp — run scripts/fetch-binaries.sh before building"

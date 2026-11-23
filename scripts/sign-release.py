@@ -37,7 +37,8 @@ from snatch.version import SNATCH_TAG_RE
 REPO = "milnet01/snatch"
 DEFAULT_KEY = Path("~/.config/snatch-release/signing.key").expanduser()
 SUMS = "SHA256SUMS"
-# One of each, as the release job in .github/workflows/ci.yml attaches them.
+# One of each, as the release job in .github/workflows/ci.yml attaches them
+# (its SHA256SUMS step lists the same three; change both together).
 PLATFORM_ASSETS = (re.compile(r"Snatch-[A-Za-z0-9_]+\.AppImage"),
                    re.compile(r"snatch\.exe"),
                    re.compile(r"Snatch-[A-Za-z0-9_]+\.dmg"))

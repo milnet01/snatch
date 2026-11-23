@@ -1,3 +1,13 @@
+# Windows smoke test for the bundled player, run on a Windows
+# machine. Setup: copy a built snatch.exe to C:\snatch-test, then run this
+# script from PowerShell.
+#
+# It kills any running snatch and mpv first, so close your own copies before
+# running it. It then starts snatch.exe for 30 seconds, finds the _MEI* folder
+# PyInstaller unpacked for this run, reports whether the bundled mpv, qjs,
+# yt-dlp and ffmpeg are present and run, and tries to play one YouTube video
+# through the bundled mpv and yt-dlp with no window and no sound. It ends by
+# killing the processes it started and deleting only its own _MEI* folder.
 $ErrorActionPreference = "Continue"
 Set-Location C:\snatch-test
 Get-Process snatch,mpv -ErrorAction SilentlyContinue | Stop-Process -Force

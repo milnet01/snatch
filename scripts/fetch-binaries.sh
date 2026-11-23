@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Download the yt-dlp, ffmpeg and ffprobe binaries this platform needs into
-# ./bin/, ready for PyInstaller to bundle. Shared by all three build scripts
-# and by the GitHub workflow, so there is exactly one copy of these URLs.
+# Download the yt-dlp, ffmpeg, ffprobe and qjs binaries this platform needs
+# (and mpv on Windows) into ./bin/, ready for PyInstaller to bundle. Shared by
+# all three build scripts, which the GitHub workflow runs, so there is exactly
+# one copy of these URLs. pyinstaller.spec lists the same binaries; change
+# both together.
 #
 # platform_utils._find_bundled_binary() looks for <_MEIPASS>/bin/<stem> (plus
 # .exe on Windows), so the filenames written here are a contract with the app.
@@ -35,7 +37,7 @@ QUICKJS_TAG="${QUICKJS_TAG:-v0.16.1}"
 # mpv powers the in-app video player. It is NOT one binary like the others:
 # the Windows build is an archive of mpv.exe plus a set of DLLs, so it is
 # unpacked into bin/mpv/ as a directory. The release tag is pinned; the asset
-# filename inside it carries a build hash and is resolved at fetch time.
+# filename inside it carries a build hash, so it is pinned too (MPV_WIN_ASSET).
 MPV_WIN_TAG="${MPV_WIN_TAG:-20261015}"
 # The asset name carries a build hash, so it is pinned rather than resolved.
 # It USED to be looked up through api.github.com at fetch time, and that call
@@ -63,8 +65,8 @@ MPV_MIRROR_REPO="${MPV_MIRROR_REPO:-milnet01/snatch}"
 # account compromise upstream would reach every Snatch user through our own
 # release. Pinning the tag does not pin the CONTENT; this does.
 #
-# Captured 2026-09-02 from the GitHub API's own `digest` field for each asset,
-# spot-checked against a real download (qjs-linux-x86_64 matched exactly).
+# Each digest is the GitHub API's own `digest` field for the asset at its
+# pinned tag.
 #
 # BUMPING A PIN MEANS UPDATING A DIGEST. That is the point -- it makes an
 # upstream content change visible instead of automatic. To refresh one:
@@ -141,11 +143,10 @@ esac
 echo "==> fetching binaries for $uname_s/$uname_m (ffmpeg: $ffmpeg_slug)"
 mkdir -p "$BIN_DIR"
 
-# The cache used to be keyed on the DESTINATION FILENAME, which carries no
-# version -- so bumping a pin above and re-running silently reused the old
-# binary while printing "cached", and a maintainer verifying a bump tested the
-# version they were replacing. CI never saw it: a fresh checkout has no bin/,
-# so this only ever failed where nobody was watching. URL stamps fixed that
+# The cache is keyed on the source URL, not the destination filename: the
+# filename carries no version, so a bump would silently reuse the old binary.
+# CI never sees a stale cache (a fresh checkout has no bin/), so this only
+# matters to a maintainer re-running locally. URL stamps do that
 # and were then superseded by the content check below, which catches a pin
 # change and a tampered file alike; the last stamp reader went with SNAT-0065.
 # True when $1 already exists with the SHA-256 $2 -- the cache is keyed on
@@ -248,6 +249,7 @@ ls -lh "$BIN_DIR"
 # Prove each binary actually executes on this host, rather than trusting that a
 # 200 response meant we got the right architecture. Windows binaries under a
 # Linux checkout obviously cannot be run, so this only fires natively.
+# Hand-kept: the same stems as pyinstaller.spec's bundle list.
 for stem in yt-dlp ffmpeg ffprobe qjs; do
     b="$BIN_DIR/${stem}${exe_suffix}"
     printf "    %-10s " "$stem"
