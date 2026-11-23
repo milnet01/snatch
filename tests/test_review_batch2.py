@@ -129,6 +129,7 @@ def _png_header(width, height):
 
 def test_a_thumbnail_claiming_huge_dimensions_is_refused_before_decoding(
         monkeypatch):
+    pytest.importorskip("PIL", reason="Pillow absent: Snatch shows no thumbnails")
     from PIL import Image, ImageFile
     from snatch.downloader import DownloaderMixin
     decoded = []
@@ -145,6 +146,7 @@ def test_a_thumbnail_claiming_huge_dimensions_is_refused_before_decoding(
 
 
 def test_a_normal_thumbnail_still_decodes():
+    pytest.importorskip("PIL", reason="Pillow absent: Snatch shows no thumbnails")
     from io import BytesIO
     from PIL import Image
     from snatch.downloader import DownloaderMixin

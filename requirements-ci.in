@@ -8,3 +8,5 @@ pip-audit==2.10.1
 # requirements.txt, so the version is pinned in one place only.
 -c requirements.txt
 cryptography
+# The thumbnail size guard's tests decode real images (SNAT-0099).
+pillow
