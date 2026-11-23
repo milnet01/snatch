@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A subtitle that fails to download no longer loses the video** (SNAT-0131)
+  With subtitles on, a hiccup fetching them (for example YouTube saying "too many requests") made the whole download fail. The video now downloads and Snatch says the subtitles were skipped.
 - **Open File and Open Folder work on Ubuntu 22.04/24.04 and Debian 12** (SNAT-0130)
   Their xdg-open rejects the `--` Snatch passed, so the buttons did nothing. Snatch now passes an absolute path instead.
 - **No black console windows flash on Windows** (SNAT-0130)

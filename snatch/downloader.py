@@ -250,6 +250,8 @@ class DownloadJob:
         # it wrote (SNAT-0106). None until the worker has run.
         self.path_file = None
         self.final_path = None
+        # Set when yt-dlp said it could not fetch the subtitles (SNAT-0131).
+        self.subtitles_skipped = False
 
 
 class DownloaderMixin:
@@ -262,6 +264,10 @@ class DownloaderMixin:
     _fetch_generation = 0
 
     PROGRESS_THROTTLE_SEC = 0.15
+    # yt-dlp's wording for a subtitle it could not fetch, shown as a warning
+    # once --ignore-errors is on, and the note the user is given for it.
+    SUBTITLE_WARNING = "Unable to download video subtitles"
+    SUBTITLES_SKIPPED_NOTE = "The subtitles were skipped (they could not be downloaded)."
     THUMBNAIL_SIZE = (160, 120)
     # The thumbnail URL comes out of remote JSON, so its size is not ours to
     # trust and the 10 s timeout bounds latency rather than bytes. A YouTube
@@ -1195,6 +1201,10 @@ class DownloaderMixin:
 
         if options["subtitles"]:
             cmd.extend(["--write-sub", "--write-auto-sub", "--sub-lang", "en"])
+            # Without this a subtitle failure (YouTube's HTTP 429) aborts the
+            # whole video. With it yt-dlp only warns, and a real video
+            # failure still exits non-zero (SNAT-0131).
+            cmd.append("--ignore-errors")
 
         if options["sponsorblock"]:
             cmd.extend(["--sponsorblock-remove", "sponsor"])
@@ -1259,6 +1269,8 @@ class DownloaderMixin:
                     line = line.strip()
                     if line:
                         tail.append(line)
+                        if self.SUBTITLE_WARNING in line:
+                            job.subtitles_skipped = True
 
                     progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
                     if progress_match:
@@ -1453,11 +1465,21 @@ class DownloaderMixin:
         if job.entry is None:
             self._stop_indeterminate()
             self.progress_var.set(100)
-            self.status_var.set("Download complete!")
             self._update_title_progress()
-            messagebox.showinfo("Success", "Download completed successfully!")
+            if job.subtitles_skipped:
+                self.status_var.set("Download complete! "
+                                    + self.SUBTITLES_SKIPPED_NOTE)
+                messagebox.showinfo(
+                    "Success", "Download completed successfully!\n\n"
+                    + self.SUBTITLES_SKIPPED_NOTE)
+            else:
+                self.status_var.set("Download complete!")
+                messagebox.showinfo("Success",
+                                    "Download completed successfully!")
             self._finish_job(job)
         else:
+            if job.subtitles_skipped:
+                job.entry["reason"] = self.SUBTITLES_SKIPPED_NOTE
             self._queue_job_ended(job, "Done")
 
     def _download_failed(self, job, message):
