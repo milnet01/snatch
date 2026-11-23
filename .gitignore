@@ -49,3 +49,7 @@ AppDir/
 .cache/
 appimagetool
 *.AppImage
+
+# Codebase review records: hold unfixed leads, security ones included, and
+# this repository is public. Spec loop logs beside them stay tracked.
+docs/reviews/local/
