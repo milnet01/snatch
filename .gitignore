@@ -31,6 +31,8 @@ __pycache__/
 # enumerated once and RECORDED, and a recipe only one machine can see records
 # nothing. cut-release reads it from the repo.
 !.claude/bump.json
+# ...and the coding rules that load with matching files, which every clone needs.
+!.claude/rules/
 
 # Session working files kept for reference, not shipped: one-off probes
 # and stub tests. Each folder carries a README saying what it holds.
