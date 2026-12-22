@@ -66,8 +66,15 @@ jobs:
       # by hand. The build lock is what ships; the CI lock is the tooling.
       # It reads Linux's markers, so the macOS- and Windows-only build
       # packages (macholib, pefile) are not audited here.
+      #
+      # One exception, approved by the maintainer 2026-12-22: CVE-2026-137940
+      # is a crash in Pillow's ImageMath, which Snatch never calls, and no
+      # fixed Pillow is released. Remove it with the move to Pillow 13.1.0.
       - name: Dependency advisories (pip-audit)
-        run: pip-audit --require-hashes --disable-pip -r requirements-build.txt -r requirements-ci.txt
+        run: >-
+          pip-audit --require-hashes --disable-pip
+          --ignore-vuln CVE-2026-137940
+          -r requirements-build.txt -r requirements-ci.txt
 
       - name: Byte-compile every module
         run: python -m compileall -q snatch.py snatch scripts

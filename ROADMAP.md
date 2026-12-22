@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=131 -->
+<!-- ants-roadmap-id-high-water: SNAT=132 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -987,6 +987,18 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: package.
   Source: obs-build-log-2026-11-16.
   Lanes: packaging.
+
+- 📋 [SNAT-0132] **Move to a fixed Pillow and remove the CVE-2026-137940 exception.**
+  Pillow 13.0.0 can be crashed through ImageMath (GHSA-rr9w-vmjp-9cg9).
+  Snatch never calls ImageMath, and on 2026-12-22 no fixed release
+  existed, so the user approved one --ignore-vuln in ci.yml's pip-audit
+  step. Upstream's fix (Pillow PR 10641) is merged; 13.1.0 is due
+  2027-01-02. When it is out: move the Pillow pin in requirements.txt,
+  re-run scripts/lock-requirements.sh, and delete the exception.
+  **Layman:** A picture library Snatch ships has a flaw Snatch cannot trigger; switch to the repaired version when it comes out.
+  Kind: security.
+  Source: release-gate-2026-12-22.
+  Lanes: packaging, security.
 
 ## Application
 
