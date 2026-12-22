@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-22
+
+**Theme:** Fixes and hardening from a full code review.
+
 ### Changed
 
 - **The bundled yt-dlp is newer**
