@@ -456,6 +456,18 @@ and application work. IDs are allocated from `.roadmap-counter`.
   README gained a Tumbleweed install section with the commands above.
   Waiting-on: user, for the GUI steps; then send the commands to
   ants-projects-hub-website (their msg 2140 asks for them, unacked).
+  §7.1 run on 2026-12-22 against the installed snatch-1.5.0-1.1, on a
+  hidden display (Xvfb, openbox) with a fresh XDG_DATA_HOME and
+  PATH=/usr/bin:/bin from the reopen on:
+  - Step 3 PASSED: answered No; on reopening, no dialog, and the button
+    read "Update to 2026.12.18.232715".
+  - Step 4 PASSED: Yes installed that nightly; a YouTube video downloaded
+    as an MP4 with video and audio.
+  - Step 5 PASSED: Revert returned the version line to 2026.12.06.
+  - Step 6 PASSED: only files in the data folder; rpm -V snatch clean.
+  - Step 7 PASSED: no "Snatch X available" button.
+  - Step 2 PARTLY: the window icon shows. The menu launch and taskbar icon
+    need a real desktop and are NOT verified.
   **Layman:** Put Snatch in the normal software installers for Linux, so people can install and update it the way they install everything else.
   Kind: package.
   Source: user-request-2026-08-20.
