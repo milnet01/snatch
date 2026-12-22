@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The bundled yt-dlp is newer**
+  Downloads of Snatch now come with yt-dlp nightly 2026.12.18.232715, so a new
+  install no longer starts by asking you to update it.
+- **The format list appears without waiting for the preview picture** (SNAT-0127)
+  Fetching a link used to download the thumbnail first, about 0.8 s on a good connection and up to 10 s when the image host stalls. The formats now show first and the picture follows.
+- **A dismissed Snatch update is no longer looked up at start-up** (SNAT-0129)
+  Self-updating builds fetched the list of release notes on every launch even after you hid the update. They now skip it.
+- **SponsorBlock cuts only sponsor reads** (SNAT-0117)
+  It used to cut intros, outros, reminders and more as well.
+
 ### Fixed
 
 - **A subtitle that fails to download no longer loses the video** (SNAT-0131)
@@ -75,15 +87,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Open File, Open Folder and the donate and log links say when they fail** (SNAT-0106)
   If there is no program to open them with, Snatch now shows an error
   instead of doing nothing.
-
-### Changed
-
-- **The format list appears without waiting for the preview picture** (SNAT-0127)
-  Fetching a link used to download the thumbnail first, about 0.8 s on a good connection and up to 10 s when the image host stalls. The formats now show first and the picture follows.
-- **A dismissed Snatch update is no longer looked up at start-up** (SNAT-0129)
-  Self-updating builds fetched the list of release notes on every launch even after you hid the update. They now skip it.
-- **SponsorBlock cuts only sponsor reads** (SNAT-0117)
-  It used to cut intros, outros, reminders and more as well.
 
 ### Security
 
