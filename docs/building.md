@@ -256,5 +256,5 @@ the release page instead of updating themselves.
   fetches it up front and passes `--runtime-file` so a network problem fails
   fast and visibly instead.
 - **The macOS app is unsigned and un-notarised.** Gatekeeper blocks the first
-  double-click; the README documents the right-click → Open workaround. Signing
+  double-click; the README documents the Open Anyway step. Signing
   needs a paid Apple Developer account.

@@ -10,19 +10,23 @@ It's a friendly face on a powerful tool called
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Snatch does the clicking so you
 never have to type a command.
 
+![Snatch's Download tab with a video loaded: its picture, title and length, a list of the qualities on offer, and the Download button](docs/screenshots/snatch-download.png)
+
+*Shown: Big Buck Bunny, © Blender Foundation, [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
+
 ---
 
 ## Download
 
 Grab the file for your computer from the
 **[Releases page](https://github.com/milnet01/snatch/releases/latest)**.
-Everything is inside that one file — you do **not** need to install Python,
-yt-dlp, ffmpeg or anything else.
+Everything you need to download videos is inside that one file. You do **not**
+need to install Python, yt-dlp or ffmpeg.
 
 | Your computer | File to download | How to open it |
 |---|---|---|
 | **Windows** | `snatch.exe` | Double-click it. |
-| **Mac** | `Snatch-arm64.dmg` | Open it, drag Snatch to Applications. **First time only:** right-click the app and choose **Open** (see below). |
+| **Mac** | `Snatch-arm64.dmg` | Open it, drag Snatch to Applications. **First time only:** your Mac will block it until you allow it (see below). |
 | **Linux** | `Snatch-x86_64.AppImage` | Right-click → Properties → tick "allow executing as program", then double-click. |
 
 **The Mac version is the least tested.** It needs a Mac with an Apple chip (M1
@@ -63,9 +67,9 @@ Apple charges a yearly fee to sign apps, and Snatch isn't signed. The app is
 fine; macOS is just being cautious about software it can't trace to a paid
 developer account.
 
-To open it the first time: **right-click** (or Control-click) the Snatch app
-and choose **Open**, then click **Open** in the box that appears. You only do
-this once — after that it opens normally.
+To allow it: try to open Snatch once and close the warning. Then open **System
+Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to
+the message about Snatch. You only do this once — after that it opens normally.
 </details>
 
 <details>
@@ -107,7 +111,9 @@ its own line with its status.
 **Search tab** — Search YouTube without opening a browser. Preview a result to
 check it's the right video before you download it. Use **Uploaded** to keep only
 recent videos (last hour, today, this week, this month or this year), and click
-a result to see the date it was uploaded.
+a result to see the date it was uploaded. On Windows the preview player is built
+in. On Linux and Mac it uses a free player called [mpv](https://mpv.io/) if you
+have it installed; without it, the preview opens in your web browser.
 
 **Media Info tab** — Point it at a video file already on your computer and it
 tells you what's inside: how long it is, the quality, the file type.
@@ -134,11 +140,13 @@ or the folder it went to.
 - **Playlist links** — a video link that also names a playlist
   (`watch?v=…&list=…`) fetches and downloads that one video. A link to the
   playlist page itself lists the playlist so you can pick videos.
-- **Private videos** — import cookies from Firefox or Chrome so Snatch can
-  reach age-restricted or members-only videos you already have access to.
+- **Private videos** — let Snatch use your web browser's sign-in (its "cookies")
+  to reach age-restricted or members-only videos you already have access to. On
+  Windows this works with Firefox only. On Linux and Mac you can also pick
+  Chrome and similar browsers.
 - **Updates itself** — on Linux (the AppImage) and Windows, when a newer
-  Snatch is out it shows what changed since your version. Say yes and it
-  installs the update and reopens, with your queue and settings intact. It
+  Snatch is out it shows what changed since your version. Click **Update now** and
+  it installs the update and reopens, with your queue and settings intact. It
   refuses any update not signed by this project's own key. On a Mac, or
   when running from source, the button opens the download page instead.
 

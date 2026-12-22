@@ -5,7 +5,7 @@
 # Run natively on macOS. The workflow calls this same script.
 #
 # The app is unsigned and un-notarised, so Gatekeeper blocks a first
-# double-click. README documents the right-click -> Open workaround; do not
+# double-click. README documents the Open Anyway step; do not
 # "fix" that here by disabling anything on the user's machine.
 set -euo pipefail
 
