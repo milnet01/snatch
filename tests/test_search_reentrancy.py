@@ -13,6 +13,8 @@ the point is the ordering of the guard and the state writes, and a real
 widget tree would not make that any more true.
 """
 
+import subprocess
+
 import pytest
 
 from snatch.tabs import search
@@ -184,14 +186,27 @@ def test_a_failed_search_releases_the_guard(messages):
     assert messages.errors
 
 
-def test_the_thread_does_not_write_search_results_itself():
+def test_the_thread_does_not_write_search_results_itself(monkeypatch):
     """The assignment must not be reintroduced in _search_thread.
 
     On the worker it raced _change_theme, which clears search_results: the
     callback then filled the tree while the list was empty, and every row
     reported "Select a search result first".
     """
-    import inspect
+    monkeypatch.setattr(
+        search.subprocess, "run",
+        lambda *a, **k: subprocess.CompletedProcess(
+            a, 0, stdout='{"entries": [{"title": "a"}]}', stderr=""))
+    host = _Host()
+    host._get_base_cmd = lambda: ["yt-dlp"]
+    host._get_cookie_args = lambda *a: []
+    published = []
+    host._display_search_results = lambda *a: published.append(a)
+    before = list(host.search_results)
 
-    source = inspect.getsource(SearchTabMixin._search_thread)
-    assert "self.search_results" not in source
+    host._search_thread("ytsearch5:cats", 5, "Any", ("", "none"))
+
+    assert published == [] and host.search_results == before
+    for _token, _ms, func in host.root.scheduled:
+        func()
+    assert published

@@ -122,7 +122,8 @@ def test_yes_opens_the_release_page(monkeypatch):
     host = Host()
     host.available_app_version = "1.4.0"
     host._on_app_update_click()
-    assert opened.call_args[0][0].startswith("https://github.com/milnet01/snatch/")
+    assert opened.call_args[0][0] == (
+        "https://github.com/milnet01/snatch/releases/latest")
     assert host.dismissed_app_version == ""
 
 

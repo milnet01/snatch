@@ -42,3 +42,6 @@ def test_click_on_select_column_flips_only_that_row():
     DownloaderMixin._toggle_playlist_select(host, SimpleNamespace(x=0, y=0))
     assert host.playlist_tree.rows["1"]["select"] == PLAYLIST_CHECKED
     assert host.playlist_tree.rows["2"]["select"] == PLAYLIST_CHECKED
+    DownloaderMixin._toggle_playlist_select(host, SimpleNamespace(x=0, y=0))
+    assert host.playlist_tree.rows["1"]["select"] == PLAYLIST_CHECKED
+    assert host.playlist_tree.rows["2"]["select"] == PLAYLIST_UNCHECKED

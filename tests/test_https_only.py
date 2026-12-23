@@ -130,6 +130,23 @@ def _network_uses(package=PACKAGE):
                     yield rel, f"uses {tail}"
 
 
+def test_version_py_fetches_only_through_open_https():
+    """The scan below skips version.py, where urllib.request is allowed only
+    to build the checked opener and its request."""
+    tree = ast.parse((PACKAGE / "version.py").read_text(encoding="utf-8"))
+    allowed = ("_open_https", "_HttpsOnlyRedirects", "_HTTPS_OPENER")
+    outside = []
+    for node in tree.body:
+        names = [t.id for t in getattr(node, "targets", [])
+                 if isinstance(t, ast.Name)]
+        if getattr(node, "name", None) in allowed or set(names) & set(allowed):
+            continue
+        outside += [ast.unparse(n) for n in ast.walk(node)
+                    if isinstance(n, ast.Attribute)
+                    and ast.unparse(n).startswith("urllib.request.")]
+    assert outside == []
+
+
 def test_only_version_py_names_a_network_client():
     outside = sorted({(rel, what) for rel, what in _network_uses()
                       if rel != "snatch/version.py"})

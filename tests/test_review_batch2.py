@@ -153,7 +153,7 @@ def test_a_normal_thumbnail_still_decodes():
     buf = BytesIO()
     Image.new("RGB", (1280, 720)).save(buf, "PNG")
     img = DownloaderMixin._decode_thumbnail(buf.getvalue())
-    assert max(img.size) <= max(DownloaderMixin.THUMBNAIL_SIZE)
+    assert img.size == (240, 135)
 
 
 # -- SNAT-0100: bounded release-API reads, every failure handled ------------
@@ -463,10 +463,12 @@ def test_windows_mpv_gets_no_ipc_endpoint(monkeypatch):
     monkeypatch.setattr(player, "find_mpv", lambda: "mpv.exe")
     monkeypatch.setattr(player, "find_ytdlp", lambda: None)
     monkeypatch.setattr(player, "is_windows", lambda: True)
+    monkeypatch.setattr(test_mpv_socket._FakePopen, "last_cmd", None)
     h = test_mpv_socket._Host()
     h._play_in_mpv("https://example.com/v.mp4")
     try:
         cmd = test_mpv_socket._FakePopen.last_cmd
+        assert cmd is not None
         assert not any(a.startswith("--input-ipc-server") for a in cmd)
         assert h._mpv_socket_dir is None
     finally:

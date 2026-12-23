@@ -51,8 +51,9 @@ def _thread_target_names(tree):
 def _tk_access_outside_after(func_node):
     """Tk variable reads/writes in this function, skipping root.after payloads.
 
-    Anything passed to root.after runs on the main thread by definition, so
-    its subtree is not walked.
+    Only the body of a lambda handed to root.after runs on the main thread.
+    The call's other arguments, and a lambda's defaults, are worked out on
+    the worker, so those are walked.
 
     What counts as a Tk variable is a naming convention: an attribute whose
     name ends in `_var`, read with .get() or .set(). An alias or a getattr()
@@ -60,19 +61,28 @@ def _tk_access_outside_after(func_node):
     """
     found = []
 
-    def walk(node):
+    def walk(node, scheduled=False):
+        if scheduled and isinstance(node, ast.Lambda):
+            for default in node.args.defaults + node.args.kw_defaults:
+                if default is not None:
+                    walk(default)
+            return  # the body runs on the main thread
         if isinstance(node, ast.Call):
             target = node.func
             if (isinstance(target, ast.Attribute) and target.attr == "after"
                     and isinstance(target.value, ast.Attribute)
                     and target.value.attr == "root"):
-                return  # scheduled onto the main thread; not a breach
+                for arg in node.args + [k.value for k in node.keywords]:
+                    # A method passed by name is not called here.
+                    if not isinstance(arg, ast.Attribute):
+                        walk(arg, scheduled=True)
+                return
         if (isinstance(node, ast.Attribute) and node.attr in ("get", "set")
                 and isinstance(node.value, ast.Attribute)
                 and node.value.attr.endswith("_var")):
             found.append((node.lineno, f"{node.value.attr}.{node.attr}()"))
         for child in ast.iter_child_nodes(node):
-            walk(child)
+            walk(child, scheduled)
 
     for child in ast.iter_child_nodes(func_node):
         walk(child)
@@ -93,8 +103,9 @@ def _worker_functions():
 
 def test_at_least_one_worker_is_found():
     """Guards the walker itself: a broken matcher would pass every test below."""
-    workers = list(_worker_functions())
-    assert len(workers) >= 4, [n.name for _, n in workers]
+    names = {node.name for _, node in _worker_functions()}
+    # One target=self.method and one plain-name target.
+    assert {"_download_thread", "poll"} <= names, sorted(names)
 
 
 def test_no_worker_touches_a_tk_variable_directly():

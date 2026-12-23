@@ -11,11 +11,14 @@ property that broke: no message names a package manager the platform does not
 have.
 """
 
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from snatch import downloader
 from snatch import platform_utils as pu
+from snatch.tabs import media_info
 from snatch.platform_utils import install_hint
 
 TOOLS = ("ffmpeg", "mpv", "jsruntime")
@@ -38,10 +41,12 @@ def test_every_tool_has_advice_on_every_platform(tool, platform):
 
 
 @pytest.mark.parametrize("tool", TOOLS)
-def test_no_apt_on_macos(tool):
+def test_no_linux_package_manager_on_macos(tool):
     """The exact defect: apt does not exist on macOS."""
     with _on("macos"):
-        assert "apt" not in install_hint(tool)
+        hint = install_hint(tool)
+        for manager in ("apt", "zypper", "dnf", "pacman"):
+            assert manager not in hint, f"{manager} named on macOS"
 
 
 @pytest.mark.parametrize("tool", TOOLS)
@@ -75,6 +80,29 @@ def test_an_unknown_tool_raises_rather_than_advising_nothing():
     nothing in particular. A KeyError fails a test instead."""
     with pytest.raises(KeyError):
         install_hint("not-a-tool")
+
+
+def test_the_ffprobe_message_carries_the_platform_step(monkeypatch):
+    def missing(*_a):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(media_info, "run_captured", missing)
+    shown = []
+    host = SimpleNamespace(
+        root=SimpleNamespace(after=lambda _ms, func: func()),
+        _show_media_result=lambda _generation, text: shown.append(text))
+    with _on("macos"):
+        media_info.MediaInfoTabMixin._analyze_media_thread(host, "x.mp4", 1)
+        assert install_hint("ffmpeg") in shown[0]
+
+
+def test_the_runtime_warning_carries_the_platform_step(monkeypatch):
+    box = MagicMock()
+    monkeypatch.setattr(downloader, "messagebox", box)
+    with _on("macos"):
+        downloader.DownloaderMixin._warn_no_jsruntime(
+            SimpleNamespace(status_var=MagicMock()))
+        assert install_hint("jsruntime") in box.showwarning.call_args[0][1]
 
 
 def test_the_player_message_carries_the_platform_step():

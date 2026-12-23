@@ -180,10 +180,13 @@ def test_stopping_a_download_reaches_its_ffmpeg_child(tmp_path):
     proc = subprocess.Popen(
         ["sh", "-c", f"sleep 60 & echo $! > {pidfile}; wait"],
         start_new_session=True)
-    for _ in range(100):
+    for _ in range(500):
         if pidfile.exists() and pidfile.read_text().strip():
             break
         time.sleep(0.02)
+    else:
+        os.killpg(proc.pid, 9)
+        pytest.fail("the shell never wrote its child's pid")
     child = int(pidfile.read_text())
     downloader.stop_processes([proc], 3, 2)
     for _ in range(100):
@@ -324,8 +327,11 @@ def test_arrowing_through_rows_starts_one_date_fetch(monkeypatch):
     for row in "12345":
         host.search_tree.selected = row
         host._on_search_select(None)
+    assert started == [] and len(host.root.timers) == 1
     host.root.run()
     assert len(started) == 1            # only the row left selected
+    assert host.search_results[4].get("_date_pending")
+    assert host._date_wanted is None
 
 
 def test_a_clicked_row_still_gets_its_date(monkeypatch):
@@ -359,6 +365,7 @@ def test_a_cleared_search_drops_late_results():
     host = SearchHost()
     host._search_generation = 1
     host.search_tree.insert = MagicMock()
+    host.is_searching = True
     host._clear_search()                # bumps the generation to 2
     host._display_search_results([{"title": "late"}], 1)
     host._search_error("late error", 1)
@@ -379,7 +386,9 @@ def test_a_bare_video_id_gets_a_date(monkeypatch):
 # -- SNAT-0108: player ---------------------------------------------------
 
 import os
+import shutil
 import socket
+import tempfile
 import threading
 
 from snatch import platform_utils, player, selftest
@@ -433,9 +442,11 @@ def test_a_refused_launch_undoes_the_ui(phost, monkeypatch):
 def test_stopping_does_not_wait_for_mpv_on_the_main_thread(phost):
     release = threading.Event()
     waited = threading.Event()
+    waited_on = []
 
     class Slow(mpv_fixtures._FakePopen):
         def wait(self, timeout=None):
+            waited_on.append(threading.current_thread())
             waited.set()
             release.wait(5)
             return 0
@@ -446,6 +457,7 @@ def test_stopping_does_not_wait_for_mpv_on_the_main_thread(phost):
     assert phost.mpv_process is None
     assert waited.wait(2)
     release.set()
+    assert waited_on[0] is not threading.main_thread()
 
 
 def _serve(path, lines):
@@ -465,15 +477,25 @@ def _serve(path, lines):
     threading.Thread(target=run, daemon=True).start()
 
 
-def test_the_reply_is_matched_by_request_id(tmp_path, monkeypatch):
+def test_the_reply_is_matched_by_request_id(monkeypatch):
+    class Patient(socket.socket):
+        def settimeout(self, _seconds):
+            super().settimeout(5)   # a loaded machine must not time it out
+
     monkeypatch.setattr(player, "is_windows", lambda: False)
     host = mpv_fixtures._Host()
-    host.mpv_socket_path = str(tmp_path / "ipc")
-    _serve(host.mpv_socket_path, lambda rid: [
-        {"event": "property-change", "data": 99},       # an event, with data
-        {"request_id": rid + 100, "data": 7},          # someone else's reply
-        {"request_id": rid, "error": "success", "data": 42}])
-    assert host._mpv_command(["get_property", "time-pos"])["data"] == 42
+    # A socket path has a short limit, which pytest's folders can pass.
+    folder = tempfile.mkdtemp(prefix="sn-")
+    try:
+        host.mpv_socket_path = os.path.join(folder, "ipc")
+        _serve(host.mpv_socket_path, lambda rid: [
+            {"event": "property-change", "data": 99},   # an event, with data
+            {"request_id": rid + 100, "data": 7},      # someone else's reply
+            {"request_id": rid, "error": "success", "data": 42}])
+        monkeypatch.setattr(player.socket, "socket", Patient)
+        assert host._mpv_command(["get_property", "time-pos"])["data"] == 42
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # SNAT-0108 platform half
@@ -603,11 +625,13 @@ def test_a_theme_switch_keeps_cancel_usable_during_a_download():
     idle.cancel_btn.config.assert_not_called()
 
 
-def test_the_close_path_clears_the_instance_history_cache():
-    import inspect
-    source = inspect.getsource(app_module.SnatchApp._on_close)
-    assert "self._history_cache = None" in source
-    assert "HistoryTabMixin._history_cache = None" not in source
+def test_the_close_path_clears_the_instance_history_cache(monkeypatch):
+    monkeypatch.setattr(HistoryTabMixin, "_history_cache", ["kept"])
+    host = MagicMock()
+    host._history_cache = [{"title": "film"}]
+    app_module.SnatchApp._on_close(host)
+    assert host._history_cache is None
+    assert HistoryTabMixin._history_cache == ["kept"]
 
 
 class _MHost(MediaInfoTabMixin):

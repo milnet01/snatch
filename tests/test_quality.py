@@ -149,7 +149,7 @@ def test_an_id_that_would_change_the_selector_is_not_used(ffmpeg):
 
 def test_nothing_is_joined_without_ffmpeg(monkeypatch):
     monkeypatch.setattr(quality, "find_ffmpeg", lambda: None)
-    for choice in ("best", "anywhere"):
+    for choice in ("best", "anywhere", "720p"):
         assert "+" not in quality.job_args(choice, rows(YOUTUBE))["format_spec"]
 
 

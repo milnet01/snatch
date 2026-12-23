@@ -19,11 +19,14 @@ of remote JSON and the ffprobe output grows with the stream count, so in
 both cases the size is decided somewhere other than this codebase.
 """
 
-import inspect
+import io
 import json
 import subprocess
 from types import SimpleNamespace
 
+import pytest
+
+from snatch import downloader
 from snatch.downloader import DownloaderMixin
 from snatch.tabs import search
 from snatch.tabs.media_info import MediaInfoTabMixin
@@ -109,7 +112,7 @@ class _FormatsHost(DownloaderMixin):
         self.formats = formats
         self.format_list_updated = True
 
-    def _show_error(self, message):
+    def _fetch_error(self, message):
         self.errors.append(message)
 
 
@@ -191,13 +194,21 @@ def test_null_formats_become_an_empty_list():
 
 # ── Reads whose size is decided elsewhere ────────────────────────────
 
-def test_the_thumbnail_read_is_capped():
-    source = inspect.getsource(DownloaderMixin._fetch_thumbnail)
-    # Reading exactly the cap cannot distinguish "fits" from "was truncated",
-    # so the read asks for one byte more and rejects on the overflow.
-    assert "resp.read(cls.MAX_THUMBNAIL_BYTES + 1)" in source
-    assert "len(img_data) > cls.MAX_THUMBNAIL_BYTES" in source
-    assert DownloaderMixin.MAX_THUMBNAIL_BYTES > 0
+def test_the_thumbnail_read_is_capped(monkeypatch):
+    asked = []
+
+    class Reply(io.BytesIO):
+        def read(self, size=-1):
+            asked.append(size)
+            return super().read(size)
+
+    monkeypatch.setattr(DownloaderMixin, "MAX_THUMBNAIL_BYTES", 8)
+    monkeypatch.setattr(downloader, "_open_https",
+                        lambda url, timeout: Reply(b"x" * 100))
+    with pytest.raises(ValueError, match="exceeds 8 bytes"):
+        DownloaderMixin._fetch_thumbnail("https://example.invalid/t.jpg")
+    # One byte past the cap, to tell "fits" from "was cut short".
+    assert asked == [9]
 
 
 class _TextHost(MediaInfoTabMixin):

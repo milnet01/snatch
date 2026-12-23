@@ -82,6 +82,23 @@ def showing(widget):
     return widget.winfo_manager() != ""
 
 
+def on_screen(widget):
+    """Managed, and so is every frame around it."""
+    while widget.winfo_class() != "Tk":
+        if not showing(widget):
+            return False
+        widget = widget.master
+    return True
+
+
+def buttons(widget, text):
+    found = ([widget] if widget.winfo_class() == "TButton"
+             and widget.cget("text") == text else [])
+    for child in widget.winfo_children():
+        found += buttons(child, text)
+    return found
+
+
 # ── All layouts ─────────────────────────────────────────────────────
 
 
@@ -127,6 +144,8 @@ def test_the_four_pages_keep_their_order(make_app, name):
     app = make_app(layout=name, last_tab=2)
     assert app._current_tab_position() == 2
     assert app.notebook.select() == str(app.media_tab)
+    assert list(app.notebook.tabs()) == [str(page) for page in (
+        app.download_tab, app.search_tab, app.media_tab, app.history_tab)]
 
 
 @pytest.mark.parametrize("name", sorted(LAYOUTS))
@@ -197,12 +216,17 @@ def test_picking_a_plain_choice_again_unmarks_the_list(app):
     assert app.layout._plain_choice() == "anywhere"
 
 
-def test_a_saved_format_does_not_override_the_saved_quality(make_app):
-    app = make_app(quality="anywhere", preferred_resolution="1920x1080",
+# Only One step has a row for "anywhere"; the others show the nearest height.
+@pytest.mark.parametrize("name,shown", [
+    ("one_step", "anywhere"), ("side_by_side", "1080p"), ("one_list", "1080p")])
+def test_a_saved_format_does_not_override_the_saved_quality(make_app, name,
+                                                            shown):
+    app = make_app(layout=name, quality="anywhere",
+                   preferred_resolution="1920x1080",
                    preferred_ext="mp4")
     app._fetch_formats_thread = lambda *args: None
     find(app)
-    assert app.layout._plain_choice() == "anywhere"
+    assert app.layout._plain_choice() == shown and app.quality == "anywhere"
 
 
 def test_a_choice_not_on_offer_cannot_be_picked_but_is_remembered(one_step):
@@ -278,10 +302,19 @@ def test_fullscreen_leaves_only_the_player_and_escape_brings_all_back(one_step):
     layout = app.layout
     others = (layout._header, layout._footer, layout._disclaimer,
               *layout._beside_player)
+    # Named here too: the layout's own list could miss one.
+    named = (app.search_entry, app.search_channel_entry, app.search_tree)
+    app.root.deiconify()
     app._toggle_fullscreen()
+    app.root.update()
     assert not any(showing(w) for w in others)
-    app._toggle_fullscreen()
+    assert not any(on_screen(w) for w in named)
+    assert on_screen(app.player_frame)
+    app.root.focus_force()
+    app.root.event_generate("<Escape>")
+    app.root.update()
     assert all(showing(w) for w in others)
+    assert all(on_screen(w) for w in named)
 
 
 def test_a_playlist_hides_the_picture_and_a_video_brings_it_back(app):
@@ -308,7 +341,8 @@ def test_add_to_queue_from_search_uses_the_last_quality(app):
     app.quality = "anywhere"
     app._display_search_results([{"title": "Spring", "url": URL}])
     app.search_tree.selection_set("1")
-    app._queue_search_result(app.quality)
+    add, = buttons(app.search_tab, "Add to queue")
+    add.invoke()
     row, = app.download_queue
     assert (row["title"], row["choice"]) == ("Spring", "anywhere")
 
@@ -564,7 +598,7 @@ def test_settings_change_the_apps_own_values_and_done_saves(app, tmp_path):
     speed.event_generate("<<ComboboxSelected>>")
     app.root.update()
     assert app.speed_limit_var.get() == "1M"
-    window.close()
+    window.done_btn.invoke()
     assert app._settings_window is None
     assert json.loads((tmp_path / "config.json").read_text())["speed_limit"] == "1M"
 
@@ -761,6 +795,8 @@ def test_add_to_queue_with_no_format_picked_says_so(app):
     app.layout._set_choice("list")
     app.layout.add_to_queue()
     assert not app.download_queue
+    assert app.said[-1] == ("showwarning", "Add to queue",
+                            "Please select a format first")
 
 
 def test_add_to_queue_keeps_the_picked_sound_only_format(app):
@@ -1018,6 +1054,7 @@ def test_progress_rewords_a_row_and_does_not_make_it_again(one_list, tmp_path):
     app._job_progress(app.started[0], 62.0)
     app.layout._draw_list()
     assert list(app.layout._rows.values()) == before
+    assert "62%" in listed(app)[0][1]
 
 
 def test_the_chips_offer_the_main_sizes(one_list, tmp_path):
@@ -1054,10 +1091,14 @@ def test_fullscreen_from_one_list_and_back(one_list):
     app = one_list
     layout = app.layout
     others = (*layout._around_player, layout._search_side)
+    # Named here too: the layout's own list could miss one.
+    named = (app.search_channel_entry, app.search_tree)
     app._toggle_fullscreen()
     assert not any(showing(w) for w in others)
+    assert not any(on_screen(w) for w in named)
     app._toggle_fullscreen()
     assert all(showing(w) for w in others)
+    assert all(on_screen(w) for w in named)
     assert layout._search_side.pack_info()["side"] == "right"
 
 
@@ -1106,6 +1147,7 @@ def test_a_hand_edited_history_still_lists_the_rest(one_list):
                           {"title": "film", "path": "/made/up.mp4"}]
     assert [row[0] for row in listed(app)] == ["['x']", "Unknown", "film"]
     press(app, "['x']", "Open file")
+    assert app.said[-1][:2] == ("showwarning", "Not Found")
 
 
 def test_progress_shows_where_the_list_does_not(one_list, tmp_path):

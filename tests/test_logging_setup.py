@@ -89,8 +89,12 @@ def test_unrecognised_truthy_value_falls_back_to_debug(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX mode bits are not the access control on Windows")
-def test_log_file_is_owner_only(tmp_path, monkeypatch):
+@pytest.mark.parametrize("existing", [False, True], ids=["new", "was-readable"])
+def test_log_file_is_owner_only(tmp_path, monkeypatch, existing):
     monkeypatch.setenv(logging_setup.LOG_ENV, "1")
+    if existing:
+        (tmp_path / logging_setup.LOG_FILENAME).touch()
+        (tmp_path / logging_setup.LOG_FILENAME).chmod(0o644)
 
     logging_setup.configure_logging(str(tmp_path))
     logging_setup.get_logger("snatch.probe").warning("anything")

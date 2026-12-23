@@ -124,6 +124,7 @@ def test_the_socket_lives_in_a_private_directory(host):
     mode = stat.S_IMODE(os.stat(host._mpv_socket_dir).st_mode)
     assert mode == 0o700, f"directory is {oct(mode)}, reachable by others"
     assert os.path.dirname(host.mpv_socket_path) == host._mpv_socket_dir
+    assert f"--input-ipc-server={host.mpv_socket_path}" in _FakePopen.last_cmd
 
 
 def test_the_directory_name_is_not_predictable(host):
@@ -135,7 +136,7 @@ def test_the_directory_name_is_not_predictable(host):
     # The old name was snatch-mpv-<pid>, identical for the life of the
     # process, so a squatter needed only the pid.
     assert host._mpv_socket_dir != first
-    assert str(os.getpid()) not in os.path.basename(host._mpv_socket_dir)
+    assert os.path.basename(host._mpv_socket_dir) != f"snatch-mpv-{os.getpid()}"
 
 
 def test_the_fallback_branch_is_private_too(host, monkeypatch, tmp_path):
@@ -174,7 +175,9 @@ def test_stopping_survives_a_directory_that_cannot_be_removed(host):
     assert host._mpv_socket_dir is None
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root can remove anything")
+# Windows has no geteuid, and the module must still import there.
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0,
+                    reason="root can remove anything")
 def test_stopping_survives_a_directory_that_exists_but_cannot_be_removed(
         host, tmp_path):
     """The case above is a missing folder; this one is present and refused."""
@@ -324,8 +327,8 @@ def test_a_failed_play_gives_the_sites_own_reason(host, monkeypatch):
     mpv_log = host._mpv_log
     assert f"--log-file={mpv_log}" in _FakePopen.last_cmd
     with open(mpv_log, "w", encoding="utf-8") as f:
-        f.write("[   0.1][v][cplayer] ERROR: not an error line\n"
-                "[   8.2][e][ytdl_hook] ERROR: [youtube] abc: This video is private\n"
+        f.write("[   8.2][e][ytdl_hook] ERROR: [youtube] abc: This video is private\n"
+                "[   8.25][v][cplayer] ERROR: not an error line\n"
                 "[   8.3][e][ytdl_hook] youtube-dl failed: unexpected error\n")
     monkeypatch.setattr(host.mpv_process, "poll", lambda: 2, raising=False)
 

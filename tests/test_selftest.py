@@ -9,7 +9,7 @@ import pathlib
 
 import pytest
 
-from snatch import platform_utils, selftest
+from snatch import platform_utils, selftest, version
 
 PACKAGE = pathlib.Path(selftest.__file__).resolve().parent
 
@@ -21,6 +21,13 @@ def test_every_module_is_checked():
         if p.name not in ("__init__.py", "__main__.py")
     }
     assert set(selftest.MODULES) == on_disk
+
+
+@pytest.fixture(autouse=True)
+def no_bundled_binaries(monkeypatch):
+    """A filled bin/ folder in the checkout would be run by these tests."""
+    for name in ("_find_bundled_binary", "_find_bundled_mpv"):
+        monkeypatch.setattr(platform_utils, name, lambda *_a: None)
 
 
 def test_a_source_run_passes(tmp_path):
@@ -91,7 +98,7 @@ def test_https_passes_when_the_url_answers(tmp_path, monkeypatch):
     # the opener the update check uses, so it meets the same certificates.
     monkeypatch.setenv(selftest.HTTPS_URL_ENV, "https://example.invalid/")
     seen = []
-    monkeypatch.setattr(selftest, "_open_https",
+    monkeypatch.setattr(version, "_open_https",
                         lambda url, timeout: seen.append(url) or _Answer())
     report = tmp_path / "report.txt"
 

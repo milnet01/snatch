@@ -99,7 +99,7 @@ def test_expected_digest_raises_when_the_asset_is_absent(monkeypatch):
 
 def test_expected_digest_rejects_a_malformed_digest(monkeypatch):
     import snatch.version as v
-    _sums(monkeypatch, "not-a-sha  yt-dlp\n")
+    _sums(monkeypatch, "z" * 64 + "  yt-dlp\n")    # right length, not hex
     with pytest.raises(ValueError):
         v._ytdlp_expected_digest("2026.08.30.232658", "yt-dlp")
 

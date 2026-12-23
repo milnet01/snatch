@@ -47,7 +47,7 @@ def _run(tree, release):
                PATH=f"{tree / 'fakebin'}{os.pathsep}{os.environ['PATH']}")
     env.pop("YTDLP_REPO", None)
     return subprocess.run(["bash", str(tree / "scripts/update-ytdlp-pin.sh")],
-                          env=env, capture_output=True, text=True,
+                          cwd=tree, env=env, capture_output=True, text=True,
                           timeout=SCRIPT_TIMEOUT_SEC)
 
 

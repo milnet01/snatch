@@ -69,15 +69,26 @@ _NO_WINDOW_EXEMPT = {
 }
 
 
+_LAUNCHERS = ("run", "Popen", "call", "check_call", "check_output",
+              "getoutput", "getstatusoutput")
+
+
 def _subprocess_calls(path):
     tree = ast.parse(path.read_text())
     src = path.read_text()
     for node in ast.walk(tree):
+        # A launcher imported by name would slip past the match below.
+        if isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+            yield node.lineno, ast.get_source_segment(src, node)
         if (isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
-                and node.func.attr in ("run", "Popen")
+                and node.func.attr in _LAUNCHERS
                 and getattr(node.func.value, "id", "") == "subprocess"):
             yield node.lineno, ast.get_source_segment(src, node)
+
+
+def test_the_subprocess_scan_sees_a_known_call():
+    assert list(_subprocess_calls(SNATCH / "selftest.py"))
 
 
 @pytest.mark.parametrize(
@@ -154,7 +165,8 @@ def test_garbage_lock_is_treated_as_stale(tmp_path):
 def test_copy_without_the_lock_neither_loads_nor_saves(tmp_path):
     from snatch.downloader import DownloaderMixin
     queue = tmp_path / "queue.json"
-    queue.write_text('["https://example.com/x"]')
+    saved = '[{"url": "https://example.com/x", "title": "x"}]'
+    queue.write_text(saved)
 
     class H(DownloaderMixin):
         queue_file = str(queue)
@@ -163,7 +175,7 @@ def test_copy_without_the_lock_neither_loads_nor_saves(tmp_path):
         queue_locked_out = True
     h = H()
     h._save_queue()
-    assert queue.read_text() == '["https://example.com/x"]'
+    assert queue.read_text() == saved
     h.download_queue = []
     h._load_queue()
     assert h.download_queue == []

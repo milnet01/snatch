@@ -39,6 +39,12 @@ class _Response(io.BytesIO):
         super().__init__(body)
         size = len(body) if length is None else length
         self.headers = {"Content-Length": str(size)}
+        self.consumed = 0
+
+    def read(self, *args):
+        data = super().read(*args)
+        self.consumed += len(data)
+        return data
 
 
 class Network:
@@ -48,12 +54,14 @@ class Network:
         self.files = files
         self.lengths = lengths or {}
         self.opened = []
+        self.replies = {}
 
     def __call__(self, url, _timeout):
         self.opened.append(url)
         if url not in self.files:
             raise OSError(f"404 {url}")
-        return _Response(self.files[url], self.lengths.get(url))
+        self.replies[url] = _Response(self.files[url], self.lengths.get(url))
+        return self.replies[url]
 
 
 @pytest.fixture
@@ -187,10 +195,11 @@ def test_manifest_at_the_cap_is_parsed_and_one_byte_over_is_not():
 
 
 def test_fetch_small_stops_reading_past_its_limit(monkeypatch):
-    monkeypatch.setattr(self_update, "_open_https",
-                        Network({"https://x/f": b"a" * 11}))
+    net = Network({"https://x/f": b"a" * 1000})
+    monkeypatch.setattr(self_update, "_open_https", net)
     with pytest.raises(UpdateVerificationError, match="larger than 10"):
         self_update._fetch_small("https://x/f", 10)
+    assert net.replies["https://x/f"].consumed == 11
     monkeypatch.setattr(self_update, "_open_https",
                         Network({"https://x/f": b"a" * 10}))
     assert self_update._fetch_small("https://x/f", 10) == b"a" * 10
@@ -313,10 +322,11 @@ def test_failure_leaves_no_temp_on_cancel(monkeypatch, tmp_path, release_key):
 def test_failure_leaves_no_temp_on_an_oversize_length(
         monkeypatch, tmp_path, release_key):
     running = _running_file(tmp_path)
-    _serve(monkeypatch, release_key,
-           lengths={BASE + ASSET: self_update.UPDATE_MAX_BYTES + 1})
-    with pytest.raises(UpdateDownloadError):
+    net = _serve(monkeypatch, release_key,
+                 lengths={BASE + ASSET: self_update.UPDATE_MAX_BYTES + 1})
+    with pytest.raises(UpdateDownloadError, match="far larger"):
         _download(tmp_path)
+    assert net.replies[BASE + ASSET].consumed == 0
     assert _leftovers(tmp_path) == []
     assert running.read_bytes() == b"the build that is running"
 

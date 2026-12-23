@@ -40,3 +40,5 @@ def test_non_numeric_suffix_is_stripped_not_fatal():
     # Stable releases have carried suffixes; the function strips non-digits
     # rather than raising, and the caller relies on always getting an answer.
     assert cmp("2026.7.4.1", "2026.7.4") > 0
+    # Compared as text, .10 would sort below .9.
+    assert cmp("2026.10.4-dev", "2026.9.4") > 0

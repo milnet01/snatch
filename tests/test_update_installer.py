@@ -63,6 +63,7 @@ def test_detect_a_windows_build(platform, tmp_path, monkeypatch):
     monkeypatch.setattr(update_installer.sys, "executable", str(exe))
     installer = detect_installer()
     assert isinstance(installer, WindowsInstaller)
+    assert installer.target == Path(os.path.realpath(exe))
     assert installer.asset_name == "snatch.exe"
 
 
@@ -200,6 +201,7 @@ def test_state_saved_before_spawn(tmp_path, monkeypatch):
         install_and_relaunch(Host(order), AppImageInstaller(image),
                              str(_new_build(tmp_path)))
     assert order == ["config", "queue", "spawn", "exit 0"]
+    assert image.read_bytes() == b"new build"
 
 
 def test_declining_to_stop_downloads_installs_nothing(tmp_path, monkeypatch):

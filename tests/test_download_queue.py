@@ -277,6 +277,24 @@ def test_no_start_after_cancel(host):
 
 
 # INV-10
+@pytest.mark.parametrize("lines,code", [
+    (["[Merger] Merging formats into x.mp4"], 0), ([], 1),
+], ids=["merging-then-done", "failed"])
+def test_a_cancel_after_the_worker_ends_drops_what_it_queued(
+        host, monkeypatch, lines, code):
+    job = DownloadJob(url=URLS[0], save_path="/tmp", format_spec="best",
+                      options=host._download_options(), entry=rows(URLS[0])[0])
+    host.active_jobs.append(job)
+    monkeypatch.setattr(subprocess, "Popen",
+                        lambda *a, **k: FakeProc(lines, code))
+    host._download_thread(job)
+    job.cancelled = True
+    host.root.pump()
+    assert host.history == []
+    assert job.entry["status"] == "Pending"
+    host.queue_tree.set.assert_not_called()
+
+
 def test_cancelled_job_is_silent(host, monkeypatch):
     job = DownloadJob(url=URLS[0], save_path="/tmp", format_spec="best",
                       options=host._download_options(), entry=rows(URLS[0])[0])

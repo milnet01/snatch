@@ -7,6 +7,8 @@ python3, which then loads the bundle's older libcrypto and dies (SNAT-0087).
 
 import os
 
+import pytest
+
 from snatch import platform_utils
 
 
@@ -44,16 +46,21 @@ def _bundles(monkeypatch, tmp_path, present):
     for index in present:
         open(paths[index], "w").close()
     monkeypatch.setattr(platform_utils, "SYSTEM_CA_BUNDLES", tuple(paths))
-    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
-    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+        # Set first, so that what the code writes is undone after the test.
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
     return paths
 
 
-def test_the_first_system_bundle_found_is_used(monkeypatch, tmp_path):
+@pytest.mark.parametrize("present,used", [([1], 1), ([0, 1], 0)],
+                         ids=["only-the-second", "both"])
+def test_the_first_system_bundle_found_is_used(monkeypatch, tmp_path,
+                                               present, used):
     _frozen(monkeypatch)
-    paths = _bundles(monkeypatch, tmp_path, [1])
+    paths = _bundles(monkeypatch, tmp_path, present)
     platform_utils.use_system_ca_bundle()
-    assert os.environ["SSL_CERT_FILE"] == paths[1]
+    assert os.environ["SSL_CERT_FILE"] == paths[used]
 
 
 def test_the_users_own_certificate_setting_wins(monkeypatch, tmp_path):

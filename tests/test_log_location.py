@@ -34,7 +34,7 @@ def test_off_says_how_to_turn_it_on(tmp_path, monkeypatch):
 
     text, folder = describe_log(str(tmp_path))
 
-    assert "off" in text.lower()
+    assert text.startswith("The log is off.")
     assert "Settings" in text
     assert log_path(str(tmp_path)) in text
     assert folder is None

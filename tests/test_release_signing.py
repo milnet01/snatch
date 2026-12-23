@@ -70,8 +70,10 @@ def _tracked_files():
 
 
 def test_no_private_key_is_tracked():
+    files = _tracked_files()
+    assert "snatch/update_key.py" in files      # an empty list proves nothing
     leaks = []
-    for name in _tracked_files():
+    for name in files:
         path = ROOT / name
         if path.is_file() and PRIVATE_KEY.search(path.read_bytes()):
             leaks.append(name)

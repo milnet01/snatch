@@ -11,6 +11,9 @@ from snatch import selftest, update_key
 
 
 def test_committed_key_verifies_the_fixture():
+    # A new key with a matching signature would pass the check below alone.
+    assert update_key.RELEASE_PUBLIC_KEY_B64 == (
+        "eICOEpgEsLwFPVaVy0P+JSByTNKzrNPH20m/9/I7/oI=")
     update_key.public_key().verify(
         base64.b64decode(selftest.SELFTEST_SIGNATURE, validate=True),
         selftest.SELFTEST_MANIFEST)
