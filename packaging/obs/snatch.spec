@@ -2,7 +2,7 @@
 #
 # Ships Snatch's own source under /usr/share/snatch, run by the system's
 # Python. Python, Tk, Pillow, ffmpeg, yt-dlp and QuickJS come from Tumbleweed.
-# The empty snatch/INSTALLED_BY_PACKAGE written in %install is what tells the
+# The empty snatch/INSTALLED_BY_PACKAGE written in %%install is what tells the
 # app it was installed by a package: its data then goes to
 # $XDG_DATA_HOME/snatch, and it never offers its own updates.
 
@@ -17,13 +17,16 @@ URL:            https://github.com/milnet01/snatch
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 
-# For %check, which imports every module and loads Tcl.
+# For %%check, which imports every module and loads Tcl.
 BuildRequires:  python3
 BuildRequires:  python3-tk
 BuildRequires:  python3-Pillow-tk
 BuildRequires:  python3-cryptography
 # Owns the hicolor directories the icons land in, for the filelist check.
 BuildRequires:  hicolor-icon-theme
+# For %%check. rpmlint runs it too, and calls the .desktop file invalid when
+# the build has no working copy (SNAT-0090).
+BuildRequires:  desktop-file-utils
 
 Requires:       python3 >= 3.10
 Requires:       python3-tk
@@ -81,6 +84,8 @@ install -Dm0644 icon.png \
 # directory keeps the result off the build machine's $HOME.
 XDG_DATA_HOME="$PWD/selftest-data" \
     python3 %{buildroot}%{_datadir}/snatch/snatch.py --selftest
+desktop-file-validate \
+    %{buildroot}%{_datadir}/applications/io.github.milnet01.snatch.desktop
 
 # No post-install scriptlet: Tumbleweed's file triggers refresh the icon
 # cache and the desktop database.

@@ -967,7 +967,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: test.
   Source: session-2026-11-03.
 
-- 📋 [SNAT-0090] **Clear the real rpmlint findings in the Tumbleweed package.**
+- 🚧 [SNAT-0090] **Clear the real rpmlint findings in the Tumbleweed package.**
   The first OBS build of 1.5.0 (home:milnet:snatch, openSUSE_Tumbleweed)
   succeeded and its %check self-test passed, but rpmlint reported:
   - no-changelogname-tag: no snatch.changes file (osc vc makes one).
@@ -983,6 +983,13 @@ and application work. IDs are allocated from `.roadmap-counter`.
   launcher runs it), files-duplicate icon.png, and
   branding-requires-unversioned hicolor-icon-theme.
   Part of SNAT-0028.
+  Changed 2026-12-23, proven only by the next OBS build: %% in the
+  header comments; "osc vc" in the release steps, which makes
+  snatch.changes; desktop-file-utils in BuildRequires. The
+  invalid-desktopfile error came from the build environment: rpmlint
+  runs desktop-file-validate and reports the file when that fails to
+  run. ants-terminal has the package and no such error; finbreak and
+  snatch lack it and both have the error.
   **Layman:** Tidy small warnings the openSUSE build service raised about the Snatch package; none stops it installing or working.
   Kind: package.
   Source: obs-build-log-2026-11-16.
