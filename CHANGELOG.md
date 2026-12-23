@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **A new, simpler window: one step at a time** (SNAT-0133)
+  Paste a link and click Find video, then choose Best quality, Plays anywhere or Sound only, each with its size. The full list of formats is still there, one click away. Search results now show pictures.
+- **A Settings window** (SNAT-0133)
+  Colours, download folder, speed limit, private videos, the log and the yt-dlp version are in one place, behind the Settings button.
+- **The queue remembers what you chose for each video** (SNAT-0133)
+  It shows each video's title and quality, and keeps both when you close Snatch.
+
+### Changed
+
+- **The old window is still available** (SNAT-0133)
+  Close Snatch, then set `"layout": "classic"` in `config.json`.
+- **A download shows its title, percent and time left** (SNAT-0133)
+  The new window says this in plain words instead of repeating yt-dlp's own lines.
+
 ### Fixed
 
 - **"Best" now means the best the site has** (SNAT-0136)

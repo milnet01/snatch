@@ -404,8 +404,7 @@ class VersionMixin:
         The download goes to user_bin_dir(), which is writable and outlives
         the process, so a packaged build can replace its bundled yt-dlp.
         """
-        self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}",
-                               state=tk.NORMAL)
+        self._set_ytdlp_button(f"Update to {self.ytdlp_latest_version}", tk.NORMAL)
         self.status_var.set(
             f"Update available: {self.ytdlp_current_version} -> {self.ytdlp_latest_version}")
         # A distro package asks once ever while it runs the system's copy; the
@@ -418,6 +417,15 @@ class VersionMixin:
             self._save_config()
         self._prompt_update()
 
+    # The open Settings window, which shows the same button; None when closed.
+    _settings_window = None
+
+    def _set_ytdlp_button(self, text, state):
+        """What the yt-dlp button says and whether it can be pressed."""
+        self.ytdlp_update_btn.config(text=text, state=state)
+        if self._settings_window is not None:
+            self._settings_window.refresh()
+
     def _check_failed(self, label=None):
         """A version probe or the GitHub check failed. Main thread.
 
@@ -429,7 +437,7 @@ class VersionMixin:
         if updated_ytdlp_path():
             self._refresh_idle_button()
         elif label:
-            self.ytdlp_update_btn.config(text=label, state=tk.DISABLED)
+            self._set_ytdlp_button(label, tk.DISABLED)
 
     def _refresh_idle_button(self):
         """Set the button for the nothing-to-update case.
@@ -444,10 +452,9 @@ class VersionMixin:
         """
         if updated_ytdlp_path():
             word, _ = _fallback_words()
-            self.ytdlp_update_btn.config(text=f"Revert to {word} yt-dlp",
-                                   state=tk.NORMAL)
+            self._set_ytdlp_button(f"Revert to {word} yt-dlp", tk.NORMAL)
         else:
-            self.ytdlp_update_btn.config(text="Up to date", state=tk.DISABLED)
+            self._set_ytdlp_button("Up to date", tk.DISABLED)
 
     def update_ytdlp(self):
         """Button action: fetch the newer nightly, or go back to the bundled copy.
@@ -506,7 +513,7 @@ class VersionMixin:
     def _do_update(self):
         """Perform the actual update"""
         self.status_var.set("Updating yt-dlp...")
-        self.ytdlp_update_btn.config(state=tk.DISABLED, text="Updating...")
+        self._set_ytdlp_button("Updating...", tk.DISABLED)
         thread = threading.Thread(target=self._update_ytdlp_thread)
         thread.daemon = True
         thread.start()
@@ -640,13 +647,13 @@ class VersionMixin:
             self.status_var.set(f"Updated from {old_version} to {new_version}")
             messagebox.showinfo("Success", f"yt-dlp updated successfully!\n\n{old_version} -> {new_version}")
         elif new_version and new_version != old_version:
-            self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}", state=tk.NORMAL)
+            self._set_ytdlp_button(f"Update to {self.ytdlp_latest_version}", tk.NORMAL)
             self.status_var.set(f"Updated to {new_version}, but {self.ytdlp_latest_version} is available")
             messagebox.showinfo("Partial Update",
                                 f"yt-dlp updated from {old_version} to {new_version},\n"
                                 f"but version {self.ytdlp_latest_version} is still newer.")
         else:
-            self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}", state=tk.NORMAL)
+            self._set_ytdlp_button(f"Update to {self.ytdlp_latest_version}", tk.NORMAL)
             self.status_var.set("Update may not have applied")
             messagebox.showwarning("Update Warning",
                                    "The download finished but the version did not change.\n\n"
@@ -656,5 +663,5 @@ class VersionMixin:
     def _update_failed(self, message):
         """Handle failed update"""
         self.status_var.set("Update failed")
-        self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}", state=tk.NORMAL)
+        self._set_ytdlp_button(f"Update to {self.ytdlp_latest_version}", tk.NORMAL)
         messagebox.showerror("Error", message)

@@ -93,12 +93,12 @@ The limit in force is stored in the job's `options` when it is created. The `--`
 | Where | Single download | Queue |
 |---|---|---|
 | Progress bar | that download | `(finished + sum of running percents / 100) / rows` |
-| Status line | yt-dlp's line, as now | `Downloading 3 of 10...`, or `Downloading 3 of 10 (2 at once)` while more than one runs |
+| Status line | yt-dlp's line in the classic layout; `Downloading <title>` in the others | `Downloading 3 of 10...`, or `Downloading 3 of 10 (2 at once)` while more than one runs |
 | Window title | percent, as now | the bar's percent |
 | Queue row Status | not applicable | `Pending`, `Starting`, `42%`, `Merging`, `Done`, `Failed`, `Cancelled` |
 | Merge | indeterminate bar, as now | row says `Merging`; bar stays determinate |
 
-The menu is an `ttk.Combobox` labelled "At once:" in `queue_btn_row` in `snatch/tabs/download.py`. Its variable is `self.queue_at_once_var`, saved as the `queue_at_once` key in `_save_config`, default `"1"`. `queue_limit` treats a value it does not offer as 1.
+The menu is a `ttk.Combobox`: "Videos at once" in `snatch/settings_window.py`, and "At once:" in `snatch/layouts/classic.py`. Its variable is `self.queue_at_once_var`, saved as the `queue_at_once` key in `_save_config`, default `"1"`. `queue_limit` treats a value it does not offer as 1.
 
 Workers report at most every `PROGRESS_THROTTLE_SEC`, as now. The main-thread handler stores the percent and redraws only if `PROGRESS_THROTTLE_SEC` has passed since the last redraw. It updates the queue row in place and does not rebuild the tree.
 

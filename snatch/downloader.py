@@ -21,7 +21,8 @@ from .cookies import extract_browser_cookies, get_cookie_args
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
-from .quality import best_spec
+from .layouts.base import Layout
+from .quality import CHOICES, best_spec, history_label, job_args
 from .version import _open_https
 from .utils import read_json_file, write_private_json
 
@@ -35,6 +36,8 @@ HAS_PIL = find_spec("PIL") is not None
 # How many queued videos may download together (SNAT-0069). Small, because
 # unbounded parallel downloads invite rate limiting. "1" is the default.
 QUEUE_AT_ONCE_CHOICES = ("1", "2", "3")
+# What the speed limit menu offers, as yt-dlp's --limit-rate takes it.
+SPEED_LIMITS = ("Unlimited", "1M", "2M", "5M", "10M", "20M")
 OUTPUT_TEMPLATE = "%(title)s.%(ext)s"
 # Two videos with one title would write one file. yt-dlp's lock does not stop
 # that: sanitize_open falls back to a plain open, and never locks on Windows.
@@ -92,7 +95,8 @@ def queue_percent(queue, running_percents):
 
 def rows_to_save(queue):
     """The rows worth keeping across a restart: everything not yet Done."""
-    return [{"url": e["url"], "title": e.get("title")}
+    return [{key: e.get(key) for key in ("url", "title", "choice")
+             if key != "choice" or key in e}
             for e in queue if e["status"] != "Done"]
 
 
@@ -101,10 +105,34 @@ def is_playlist_data(data):
     return data.get("_type") == "playlist" or "entries" in data
 
 
-def queue_row(url, title):
-    """A new, Pending queue row; the title is cut to what the tree shows."""
-    return {"url": url, "status": "Pending",
-            "title": title[:QUEUE_TITLE_CHARS]}
+def queue_row(url, title, choice=None):
+    """A new, Pending queue row; the title is cut to what the tree shows.
+
+    `choice` is one of quality.CHOICES. Without one the row downloads in the
+    format last picked from the full list.
+    """
+    row = {"url": url, "status": "Pending", "title": title[:QUEUE_TITLE_CHARS]}
+    if choice in CHOICES:
+        row["choice"] = choice
+    return row
+
+
+def progress_text(percent, eta):
+    """"62%, about 40 s left". `eta` is yt-dlp's own text, or None."""
+    text = f"{percent:.0f}%"
+    if not eta:
+        return text
+    seconds = 0
+    for part in eta.split(":"):
+        seconds = seconds * 60 + int(part)
+    minutes = round(seconds / 60)
+    if seconds < 60:
+        left = f"{seconds} s"
+    elif minutes < 60:
+        left = f"{minutes} min"
+    else:
+        left = f"{minutes // 60} h {minutes % 60} min"
+    return f"{text}, about {left} left"
 
 
 def parse_saved_queue(data, is_valid_url):
@@ -124,7 +152,7 @@ def parse_saved_queue(data, is_valid_url):
         title = item.get("title")
         if not isinstance(title, str) or not title:
             title = url
-        rows.append(queue_row(url, title))
+        rows.append(queue_row(url, title, item.get("choice")))
     return rows
 
 
@@ -247,6 +275,7 @@ class DownloadJob:
         self.proc = None
         self.cancelled = False
         self.percent = 0.0
+        self.eta = None
         # Where yt-dlp is told to write the finished file's path, and what
         # it wrote (SNAT-0106). None until the worker has run.
         self.path_file = None
@@ -260,6 +289,10 @@ class DownloaderMixin:
     Expects the host class to provide all relevant GUI widgets and state variables.
     """
 
+    # Replaced by the real one when the window is built.
+    layout = Layout()
+    # The jobs now running. The app gives itself a list; this is the default.
+    active_jobs = ()
     _cached_runtimes = None
     # Bumped by every fetch; a worker whose token is older is stale.
     _fetch_generation = 0
@@ -269,7 +302,10 @@ class DownloaderMixin:
     # once --ignore-errors is on, and the note the user is given for it.
     SUBTITLE_WARNING = "Unable to download video subtitles"
     SUBTITLES_SKIPPED_NOTE = "The subtitles were skipped (they could not be downloaded)."
-    THUMBNAIL_SIZE = (160, 120)
+    # Queue rows the current run leaves waiting (see _process_queue).
+    _held_rows = ()
+
+    THUMBNAIL_SIZE = (240, 135)
     # The thumbnail URL comes out of remote JSON, so its size is not ours to
     # trust and the 10 s timeout bounds latency rather than bytes. A YouTube
     # maxresdefault.jpg is well under 1 MB; 8 MB leaves room for an unusual
@@ -507,9 +543,12 @@ class DownloaderMixin:
         self.video_thumbnail = None
 
         self.status_var.set("Fetching available formats...")
-        self.progress_var.set(0)
-        self.progress_bar.config(mode="indeterminate")
-        self.progress_bar.start(15)
+        # The bar belongs to a running download, if there is one.
+        if not self.active_jobs:
+            self.progress_var.set(0)
+            self.progress_bar.config(mode="indeterminate")
+            self.progress_bar.start(15)
+        self.layout.fetch_started()
 
         self._fetch_generation += 1
         thread = threading.Thread(
@@ -517,6 +556,23 @@ class DownloaderMixin:
             args=(url, self._cookie_state(), self._fetch_generation))
         thread.daemon = True
         thread.start()
+
+    def abandon_fetch(self):
+        """Drop a lookup whose link the user has since changed."""
+        self._fetch_generation += 1
+        self._end_fetch_progress()
+
+    def _end_fetch_progress(self):
+        """Give the bar back, unless a download has it."""
+        if not self.active_jobs:
+            self._stop_indeterminate()
+
+    def _fetch_error(self, message):
+        """Main thread: a lookup failed."""
+        self.layout.fetch_failed()
+        self._end_fetch_progress()
+        self.status_var.set("Error")
+        messagebox.showerror("Error", message)
 
     def _probe_formats(self, url, cookie_args):
         """Dump one URL's metadata as JSON with the given cookie arguments.
@@ -636,7 +692,7 @@ class DownloaderMixin:
                 # cannot be why this run failed; it is reported from the
                 # success path instead.
                 if "JavaScript runtime" in error_msg:
-                    self.root.after(0, fresh(lambda: self._show_error(
+                    self.root.after(0, fresh(lambda: self._fetch_error(
                         "YouTube JS challenge failed.\n\n"
                         f"{install_hint('jsruntime')}\n\n"
                         "Then restart this app and try again."
@@ -650,11 +706,12 @@ class DownloaderMixin:
                     # alike and cannot rot when yt-dlp rewords an error.
                     hint = "" if cookies_requested else (
                         "\n\nIf this video is age-restricted or asks you to "
-                        "sign in, choose your browser next to 'Cookies' and "
-                        "try again."
+                        "sign in, choose the browser you are signed in "
+                        "with (in Settings, under Private videos) and try "
+                        "again."
                     )
                     self.root.after(0, fresh(lambda e=error_msg, h=hint:
-                                    self._show_error(f"Error fetching formats:\n{e}{h}")))
+                                    self._fetch_error(f"Error fetching formats:\n{e}{h}")))
                 return
 
             data = json.loads(result.stdout)
@@ -725,7 +782,7 @@ class DownloaderMixin:
                     pl_title = title or "Playlist"
                     self.root.after(0, fresh(lambda entries=entries, pl_title=pl_title:
                                     self._show_playlist(entries, pl_title)))
-                    self.root.after(0, fresh(self._stop_indeterminate))
+                    self.root.after(0, fresh(self._end_fetch_progress))
                     self.root.after(0, fresh(lambda entries=entries: self.status_var.set(
                         f"Playlist: {len(entries)} videos found")))
                     self._load_preview_thumbnail(thumbnail_url, fresh)
@@ -741,13 +798,13 @@ class DownloaderMixin:
             self._load_preview_thumbnail(thumbnail_url, fresh)
 
         except subprocess.TimeoutExpired:
-            self.root.after(0, fresh(lambda: self._show_error("Timeout while fetching formats")))
+            self.root.after(0, fresh(lambda: self._fetch_error("Timeout while fetching formats")))
         except json.JSONDecodeError as e:
             log.warning("yt-dlp returned unparseable format data", exc_info=True)
-            self.root.after(0, fresh(lambda e=e: self._show_error(f"Error parsing format data: {e}")))
+            self.root.after(0, fresh(lambda e=e: self._fetch_error(f"Error parsing format data: {e}")))
         except Exception as e:
             log.exception("Fetching formats failed")
-            self.root.after(0, fresh(lambda e=e: self._show_error(f"Error: {e}")))
+            self.root.after(0, fresh(lambda e=e: self._fetch_error(f"Error: {e}")))
 
     def _load_preview_thumbnail(self, thumbnail_url, fresh):
         """Fetch the preview picture after the formats are on their way.
@@ -858,11 +915,14 @@ class DownloaderMixin:
                 "resolution": resolution,
                 "fps": fps,
                 "filesize": size_str,
+                "size_bytes": filesize,
+                "channels": fmt.get("audio_channels"),
                 "note": note,
                 "vcodec": vcodec,
                 "acodec": acodec,
                 "video_only": is_video_only,
                 "audio_only": is_audio_only,
+                "width": width,
                 "height": parsed_height,
             })
         return parsed
@@ -906,14 +966,13 @@ class DownloaderMixin:
         """Main thread: show what the current fetch found."""
         self.formats = formats
         self.fetch_notes = notes
-        self._stop_indeterminate()
+        self._end_fetch_progress()
         self._populate_filter_options()
         self._apply_filters()
         self._auto_select_preferred()
         note = "".join(self.fetch_notes)
-        self.status_var.set(
-            f"Found {len(self.formats)} formats. "
-            f"Video-only formats will auto-merge with best audio.{note}")
+        self.status_var.set(self.layout.found_message(len(self.formats)) + note)
+        self.layout.formats_ready()
 
     def _show_error(self, message):
         self._stop_indeterminate()
@@ -1070,6 +1129,14 @@ class DownloaderMixin:
             return True
         return False
 
+    def remember_selected_format(self):
+        """Make the selected row the format a queue item without a choice of
+        its own downloads in."""
+        selection = self.format_tree.selection()
+        if selection:
+            self.preferred_resolution = self.format_tree.set(selection[0], "resolution")
+            self.preferred_ext = self.format_tree.set(selection[0], "ext")
+
     def download_selected(self):
         if self._refuse_if_busy():
             return
@@ -1120,6 +1187,13 @@ class DownloaderMixin:
         self.last_download_format = label or format_spec[:30]
         self._start_download(format_spec, audio_only=audio_only, merge=merge)
 
+    def download_choice(self, choice):
+        """Download the video on screen as one of quality.CHOICES."""
+        if self._refuse_if_busy():
+            return
+        self.last_download_format = history_label(choice, self.formats)
+        self._start_download(**job_args(choice, self.formats))
+
     def _start_download(self, format_spec, audio_only=False, merge=False):
         # The disabled download_btn is not the control it looks like:
         # app.py binds <Control-d> to download_selected regardless of widget
@@ -1154,11 +1228,13 @@ class DownloaderMixin:
 
     def _launch_job(self, job):
         """Record a job as running and start its worker. Main thread only."""
+        self._end_fetch_progress()  # a lookup may still have the bar
         self.active_jobs.append(job)
         self.is_downloading = True
         self.download_btn.config(state=tk.DISABLED)
         self.cancel_btn.config(state=tk.NORMAL)
         self.open_folder_btn.pack_forget()
+        self.layout.downloads_started()
         self._spawn_worker(job)
 
     def _spawn_worker(self, job):
@@ -1276,6 +1352,8 @@ class DownloaderMixin:
                     progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
                     if progress_match:
                         pending_progress = float(progress_match.group(1))
+                        eta_match = re.search(r'\bETA (\d+(?::\d+){1,2})\b', line)
+                        job.eta = eta_match.group(1) if eta_match else None
 
                     if "[Merger]" in line or "[ExtractAudio]" in line:
                         self.root.after(0, lambda job=job: self._job_merging(job))
@@ -1394,13 +1472,17 @@ class DownloaderMixin:
         if job.entry is None:
             self.progress_var.set(percent)
             self._update_title_progress(percent=percent)
+            self.layout.show_progress(progress_text(percent, job.eta))
+            if not self.layout.shows_ytdlp_lines:
+                self.status_var.set(f"Downloading {job.history_title or job.url}")
         else:
             job.entry["status"] = f"{percent:.0f}%"
             self._show_queue_progress()
 
     def _job_status(self, job, status):
         """yt-dlp's own line, for a single download. A queue shows its count."""
-        if job.entry is None and not job.cancelled:
+        if (job.entry is None and not job.cancelled
+                and self.layout.shows_ytdlp_lines):
             self.status_var.set(status)
 
     def _job_merging(self, job):
@@ -1416,6 +1498,7 @@ class DownloaderMixin:
         """Switch to indeterminate progress for merge/extract phase"""
         self.progress_bar.config(mode="indeterminate")
         self.progress_bar.start(15)
+        self.layout.show_progress("")
         self.status_var.set("Merging audio and video...")
 
     def _show_queue_progress(self, force=False):
@@ -1427,13 +1510,14 @@ class DownloaderMixin:
         running = [job for job in self.active_jobs if job.entry is not None]
         for job in running:
             self._set_row_status(job.entry, job.entry["status"])
-        percent = queue_percent(self.download_queue,
+        rows = self._running_rows()
+        percent = queue_percent(rows,
                                 [job.percent for job in running])
         self.progress_var.set(percent)
         self._update_title_progress(percent=percent)
-        finished = sum(e["status"] in QUEUE_FINISHED_STATES
-                       for e in self.download_queue)
-        total = len(self.download_queue)
+        self.layout.show_progress(f"{percent:.0f}%")
+        finished = sum(e["status"] in QUEUE_FINISHED_STATES for e in rows)
+        total = len(rows)
         at_once = f" ({len(running)} at once)" if len(running) > 1 else "..."
         self.status_var.set(f"Downloading {min(finished + 1, total)} of {total}{at_once}")
 
@@ -1509,6 +1593,7 @@ class DownloaderMixin:
         self.is_downloading = False
         self.download_btn.config(state=tk.NORMAL)
         self.cancel_btn.config(state=tk.DISABLED)
+        self.layout.downloads_ended()
 
     def cancel_download(self):
         """Stop every running download, and the queue."""
@@ -1530,15 +1615,22 @@ class DownloaderMixin:
 
     # ── Queue ───────────────────────────────────────────────────────
 
-    def _add_to_queue(self):
-        """Add current URL to the download queue"""
+    def _add_to_queue(self, choice=None, title=None):
+        """Add the link in the box to the download queue.
+
+        `title` is the video's, when it has been looked up.
+        """
         url = self.url_var.get().strip()
         if not self._url_is_usable(url, "Please enter a URL to add to queue"):
             return
-        self.download_queue.append(queue_row(url, url))
+        self._queue_video(url, title or url, choice)
+        self.url_var.set("")
+
+    def _queue_video(self, url, title, choice):
+        """Add one video, already checked, to the end of the queue."""
+        self.download_queue.append(queue_row(url, title, choice))
         self._refresh_queue_tree()
         self._save_queue()
-        self.url_var.set("")
 
     def _load_queue(self):
         """Restore the saved queue. Nothing here may raise, or start a download."""
@@ -1566,10 +1658,11 @@ class DownloaderMixin:
         for i, entry in enumerate(self.download_queue, 1):
             self.queue_tree.insert("", tk.END, iid=str(id(entry)), values=(
                 i,
-                entry["url"][:70],
+                self.layout.queue_row_text(entry),
                 entry["status"]
             ))
         self.queue_status_label.config(text=f"{len(self.download_queue)} items in queue")
+        self.layout.queue_changed()
 
     def _set_row_status(self, entry, status):
         """Change one row in place. A cleared queue no longer has the row."""
@@ -1577,6 +1670,7 @@ class DownloaderMixin:
         iid = str(id(entry))
         if self.queue_tree.exists(iid):
             self.queue_tree.set(iid, "status", status)
+        self.layout.queue_changed()
 
     def _clear_queue(self):
         """Clear the download queue. Running jobs keep their rows and finish."""
@@ -1584,8 +1678,16 @@ class DownloaderMixin:
         self._refresh_queue_tree()
         self._save_queue()
 
-    def _process_queue(self):
-        """Download the queue's unfinished rows, as many at once as allowed."""
+    def _running_rows(self):
+        """The queue's rows, less those the current run leaves alone."""
+        held = {id(entry) for entry in self._held_rows}
+        return [e for e in self.download_queue if id(e) not in held]
+
+    def _process_queue(self, only=None):
+        """Download the queue's unfinished rows, as many at once as allowed.
+
+        With `only`, a list of rows, the others now in the queue keep waiting.
+        """
         if not self.download_queue:
             messagebox.showinfo("Queue Empty", "No items in the download queue")
             return
@@ -1593,8 +1695,10 @@ class DownloaderMixin:
             messagebox.showwarning("Busy", "A download is already in progress")
             return
 
+        chosen = {id(entry) for entry in only or self.download_queue}
+        self._held_rows = [e for e in self.download_queue if id(e) not in chosen]
         # A row that did not get done runs again; a Done one does not.
-        for entry in self.download_queue:
+        for entry in self._running_rows():
             if entry["status"] != "Done":
                 entry["status"] = "Pending"
         self._refresh_queue_tree()
@@ -1606,8 +1710,9 @@ class DownloaderMixin:
     def _announce_queue_end(self):
         """Say how the queue ended, by outcome: a queue that failed
         throughout is not "complete" (SNAT-0105)."""
-        done = sum(e["status"] == "Done" for e in self.download_queue)
-        failed = [e for e in self.download_queue if e["status"] == "Failed"]
+        rows = self._running_rows()
+        done = sum(e["status"] == "Done" for e in rows)
+        failed = [e for e in rows if e["status"] == "Failed"]
         if not failed:
             self.status_var.set("Queue complete!")
             messagebox.showinfo("Queue Complete",
@@ -1639,7 +1744,7 @@ class DownloaderMixin:
         format_label = self._preferred_format_label()
 
         while len(self.active_jobs) < limit:
-            chosen = next_queue_entries(self.download_queue,
+            chosen = next_queue_entries(self._running_rows(),
                                         {job.url for job in self.active_jobs},
                                         limit - len(self.active_jobs))
             if not chosen:
@@ -1650,16 +1755,22 @@ class DownloaderMixin:
                 if not save_path or not os.path.isdir(save_path):
                     self._set_row_status(entry, "Failed")
                     continue
+                choice = entry.get("choice")
+                if choice in CHOICES:
+                    how, label = job_args(choice), history_label(choice)
+                else:
+                    how = {"format_spec": format_spec, "merge": merge}
+                    label = format_label
                 self._set_row_status(entry, "Starting")
                 self._launch_job(DownloadJob(
-                    entry["url"], save_path, format_spec,
-                    self._download_options(parallel=limit > 1),
-                    merge=merge, history_title=entry.get("title"),
-                    history_format=format_label, entry=entry))
+                    entry["url"], save_path,
+                    options=self._download_options(parallel=limit > 1),
+                    history_title=entry.get("title"),
+                    history_format=label, entry=entry, **how))
 
         if self.active_jobs:
             self._show_queue_progress(force=True)
-        elif not any(e["status"] == "Pending" for e in self.download_queue):
+        elif not any(e["status"] == "Pending" for e in self._running_rows()):
             self.is_processing_queue = False
             self.progress_var.set(100)
             self._update_title_progress()
@@ -1670,11 +1781,6 @@ class DownloaderMixin:
     def _show_playlist(self, entries, title):
         """Display playlist entries in the playlist treeview"""
         self.playlist_entries = entries
-        # Before the format list, which is empty for a playlist: in a short
-        # window the row packed first keeps its space (SNAT-0085).
-        self.playlist_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 12),
-                                 before=self.format_tree.master)
-
         clear_treeview(self.playlist_tree)
 
         for i, entry in enumerate(entries, 1):
@@ -1687,11 +1793,12 @@ class DownloaderMixin:
         self.preview_title_var.set(f"Playlist: {title}")
         self.preview_uploader_var.set(f"{len(entries)} videos")
         self.preview_duration_var.set("")
+        self.layout.show_playlist()
 
     def _hide_playlist(self):
         """Hide the playlist section"""
         self.playlist_entries = []
-        self.playlist_frame.pack_forget()
+        self.layout.hide_playlist()
 
     def _toggle_playlist_select(self, event):
         """Toggle selection checkbox on click"""
@@ -1717,8 +1824,13 @@ class DownloaderMixin:
         for item_id in self.playlist_tree.get_children():
             self.playlist_tree.set(item_id, "select", PLAYLIST_UNCHECKED)
 
-    def _download_playlist_selected(self):
-        """Add selected playlist videos to queue and process"""
+    def _download_playlist_selected(self, choice=None, start=False):
+        """Queue the marked playlist videos.
+
+        With `start` they begin at once, if nothing else is downloading, and
+        the rest of the queue keeps waiting. Otherwise the user is told how to
+        start it.
+        """
         selected_indices = []
         for item_id in self.playlist_tree.get_children():
             if self.playlist_tree.set(item_id, "select") == PLAYLIST_CHECKED:
@@ -1729,7 +1841,7 @@ class DownloaderMixin:
             messagebox.showinfo("Info", "No videos selected")
             return
 
-        added = 0
+        added = []
         for idx in selected_indices:
             if idx < len(self.playlist_entries):
                 entry = self.playlist_entries[idx]
@@ -1739,10 +1851,16 @@ class DownloaderMixin:
                 # The same scheme check as a typed URL: these come from
                 # remote JSON and are handed to yt-dlp as-is.
                 if self._is_valid_url(url):
-                    self.download_queue.append(queue_row(url, title))
-                    added += 1
+                    added.append(queue_row(url, title, choice))
+        self.download_queue.extend(added)
 
         self._refresh_queue_tree()
         self._save_queue()
-        messagebox.showinfo("Queued", f"Added {added} videos to queue.\n"
+        if start and added:
+            if self.is_downloading or self.is_processing_queue:
+                self.status_var.set(f"Added {len(added)} videos to the queue")
+            else:
+                self._process_queue(only=added)
+            return
+        messagebox.showinfo("Queued", f"Added {len(added)} videos to queue.\n"
                                       f"Click 'Download Queue' to start.")

@@ -29,13 +29,21 @@ snatch/
 ├── update_dialog.py           # UpdateDialog — notes, Update now / Skip / Later
 ├── update_key.py              # The release signing key's public half
 ├── downloader.py              # DownloaderMixin — downloads, queue, format logic
+├── quality.py                 # The three plain choices: which formats each one means
+├── settings_window.py         # SettingsWindow — options chosen once
 ├── platform_utils.py          # Platform-aware paths, bundled-binary lookup, open_path
-└── tabs/
+├── layouts/                   # What the window looks like (§2.4)
+│   ├── __init__.py             # Docstring only: importing here makes a cycle
+│   ├── base.py                 # Layout — the hooks, and builders layouts share
+│   ├── one_step.py             # OneStepLayout — the default
+│   ├── classic.py              # ClassicLayout — everything on one page
+│   └── registry.py             # LAYOUTS by config name, DEFAULT_LAYOUT
+└── tabs/                      # What each page does
     ├── __init__.py             # Empty module marker
-    ├── download.py             # DownloadTabMixin — Download tab UI
-    ├── search.py               # SearchTabMixin — Search tab UI + logic
-    ├── media_info.py           # MediaInfoTabMixin — Media Info tab + ffprobe
-    └── history.py              # HistoryTabMixin — History tab + management
+    ├── download.py             # DownloadTabMixin — link box, paste, drag and drop
+    ├── search.py               # SearchTabMixin — YouTube search
+    ├── media_info.py           # MediaInfoTabMixin — ffprobe
+    └── history.py              # HistoryTabMixin — history list and file
 ```
 
 ### 2.2 Mixin Composition
@@ -53,7 +61,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 - Mixins must not define `__init__` — all initialization happens in `SnatchApp.__init__`
 - Mixins may access `self.*` attributes set by `SnatchApp.__init__` or other mixins
 - Each mixin should document its expected attributes/methods in a class docstring
-- Tab mixins expose a single `_create_*_tab(parent)` method called by `create_widgets()`
+- Mixins hold behaviour and never build a page; a layout does (§2.4)
 
 ### 2.3 Tab Architecture
 
@@ -63,6 +71,21 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 | Search | `SearchTabMixin` | YouTube search, results, embedded player |
 | Media Info | `MediaInfoTabMixin` | Local file analysis via ffprobe |
 | History | `HistoryTabMixin` | Download history browsing |
+
+### 2.4 Layouts
+
+`self.layout` builds the window, and stores on the app each widget and
+variable the logic uses (`app.format_tree`, `app.progress_bar`).
+`create_widgets()` calls its `build()`; a theme switch calls `close()`, then
+builds again.
+
+- **Every layout makes every widget the logic uses**, unshown where it has no
+  place for one. `tests/test_layouts.py` checks this for each entry in `LAYOUTS`.
+- **Where layouts differ in what should happen, the logic calls a hook** on
+  `self.layout`. The hooks are listed in `Layout` (`layouts/base.py`) and do
+  nothing by default. The logic never asks which layout is running.
+- **A new layout** is a `Layout` subclass and a line in `LAYOUTS`. An unknown
+  name in `config.json` becomes `DEFAULT_LAYOUT`.
 
 ---
 
@@ -137,6 +160,11 @@ canvas = tk.Canvas(parent, bg=theme.BG, highlightthickness=0)
 | `Status.TLabel` | Label | Status bar text (9pt success) |
 | `Dark.TCheckbutton` | Checkbutton | Themed checkbox |
 | `Dark.TRadiobutton` | Radiobutton | Themed radio button |
+
+The one-step layout and Settings use a plainer set, defined in
+`_setup_plain_styles` (`theme.py`): `Go.TButton` for the one main action on a
+page, `Quiet.TButton` for the others, `Link.TButton` for a text link, and
+`Page`, `Dim` and `Heading` labels.
 
 ### 3.4 Layout Patterns
 
@@ -399,6 +427,7 @@ MANIFEST_MAX_BYTES = 64 * 1024         # self_update: cap on SNATCH-UPDATE
 | `preferred_resolution` | string | `""` | Last-used format resolution |
 | `preferred_ext` | string | `""` | Last-used format extension |
 | `browser` | string | `"none"` | Browser for cookie extraction |
+| `cookies_file` | string | `cookies.txt`, if there | Cookies file in use; `""` once the user turns it off |
 | `merge_audio` | int | `1` | Auto-merge audio with video-only |
 | `subtitles` | int | `0` | Download subtitles |
 | `sponsorblock` | int | `0` | Enable SponsorBlock segment removal |
@@ -407,6 +436,8 @@ MANIFEST_MAX_BYTES = 64 * 1024         # self_update: cap on SNATCH-UPDATE
 | `dismissed_app_version` | string | `""` | The newer Snatch the user said No or Skip this version to; a later one shows again |
 | `queue_at_once` | string | `"1"` | Queue items run together; see `docs/specs/SNAT-0069-parallel-queue.md` |
 | `theme` | string | `"Dark"` | Active theme name |
+| `layout` | string | `"one_step"` | Window layout, a name in `layouts/registry.py` |
+| `quality` | string | `"best"` | Last plain choice: `best`, `anywhere` or `sound` |
 | `last_tab` | int | `0` | Position of the notebook tab to reopen on launch (the file can only hold a number; the code selects tabs by frame) |
 
 ### 7.2 History File
@@ -434,9 +465,9 @@ Open File opens either, and Open Folder opens the file's folder.
 ### 7.3 Save/Load Lifecycle
 
 - **Load:** `_load_config()` called in `__init__`, before widget creation
-- **Save:** `_save_config()` is called from four places — the theme
-  change handler, `_shutdown_state()`, `_dismiss_app_update()` and
-  `_show_update_available()`. **Nothing saves after a download
+- **Save:** `_save_config()` is called from the theme
+  change handler, `_shutdown_state()`, `_dismiss_app_update()`,
+  `_show_update_available()` and closing Settings. **Nothing saves after a download
   completes**, so a value that must survive a kill rather than a clean quit
   needs its own save call
 - **Graceful fallback:** Returns `{}` on missing/corrupt config
@@ -673,7 +704,7 @@ python snatch.py   # Launch the GUI
 | `config.json` | See below | `0o600` | JSON (2-space indent) |
 | `history.json` | See below | `0o600` | JSON array (2-space indent) |
 | `cookies.txt` | See below | `0o600` | Netscape cookie format |
-| `queue.json` | See below | `0o600` | JSON array of `url` and `title`; restored as Pending, never auto-started |
+| `queue.json` | See below | `0o600` | JSON array of `url`, `title` and, when a plain choice was made, `choice`; restored as Pending, never auto-started |
 | `snatch.log` | See below | `0o600` | Rotating text log (§5.3) |
 
 **Location is decided by `platform_utils.app_data_dir()`, not by this table.**

@@ -1,5 +1,6 @@
 """Theme definitions and ttk style configuration"""
 
+import tkinter as tk
 from tkinter import ttk
 
 
@@ -237,11 +238,16 @@ def setup_styles(theme=None):
                    font=("Helvetica", 9))
 
     # Entry styles
+    # clam draws a light and a dark line inside every border, near white by
+    # default, so each is set to the colour of what it edges.
     style.configure("TEntry", fieldbackground=theme.ENTRY_BG, foreground=theme.FG,
-                   insertcolor=theme.FG, bordercolor=theme.BORDER)
+                   insertcolor=theme.FG, bordercolor=theme.BORDER,
+                   lightcolor=theme.BORDER, darkcolor=theme.BORDER)
     style.map("TEntry",
               fieldbackground=[("focus", theme.BG_LIGHTER)],
-              bordercolor=[("focus", theme.ACCENT)])
+              bordercolor=[("focus", theme.ACCENT)],
+              lightcolor=[("focus", theme.ACCENT)])
+    style.configure("TSeparator", background=theme.BORDER)
 
     # Button styles
     style.configure("TButton", background=theme.BUTTON_BG, foreground=theme.BUTTON_FG,
@@ -310,8 +316,11 @@ def setup_styles(theme=None):
                    background=theme.BG_LIGHTER,
                    foreground=theme.FG,
                    arrowcolor=theme.FG,
-                   bordercolor=theme.BORDER)
+                   bordercolor=theme.BORDER,
+                   lightcolor=theme.BORDER, darkcolor=theme.BORDER)
     style.map("TCombobox",
+              bordercolor=[("focus", theme.ACCENT)],
+              lightcolor=[("focus", theme.ACCENT)],
               fieldbackground=[("readonly", theme.ENTRY_BG)],
               foreground=[("readonly", theme.FG)])
 
@@ -333,7 +342,110 @@ def setup_styles(theme=None):
               background=[("active", theme.BG)],
               foreground=[("active", theme.FG)])
 
+    _setup_plain_styles(style, theme)
+
     # Scale style for dark theme
     style.configure("TScale",
                    background=theme.BG,
                    troughcolor=theme.BG_LIGHT)
+
+
+def _setup_plain_styles(style, theme):
+    """The larger, flatter styles of the Settings window and the layouts
+    built around plain choices (snatch/layouts/)."""
+    body = ("Helvetica", 11)
+    style.configure("Page.TLabel", font=body)
+    style.configure("Dim.TLabel", foreground=theme.FG_DIM, font=body)
+    style.configure("Heading.TLabel", font=("Helvetica", 12, "bold"))
+    style.configure("VideoTitle.TLabel", font=("Helvetica", 15, "bold"))
+
+    def button(name, background, foreground, hover, font=body, padding=(14, 7),
+               border=None):
+        border = border or background
+        # clam draws a light and a dark edge; one colour makes them flat.
+        style.configure(name, background=background, foreground=foreground,
+                        bordercolor=border, lightcolor=background,
+                        darkcolor=background, focuscolor=theme.VIDEO_ONLY,
+                        font=font, padding=padding)
+        style.map(name,
+                  background=[("disabled", background), ("active", hover)],
+                  lightcolor=[("active", hover)], darkcolor=[("active", hover)],
+                  foreground=[("disabled", theme.FG_DIM)])
+
+    button("Quiet.TButton", theme.BG_LIGHT, theme.FG, theme.BG_LIGHTER,
+           border=theme.BORDER)
+    button("Go.TButton", theme.BUTTON_BG, theme.BUTTON_FG, theme.ACCENT_HOVER,
+           font=("Helvetica", 13, "bold"), padding=(28, 9))
+    button("Link.TButton", theme.BG, theme.FG, theme.BG_LIGHTER,
+           font=("Helvetica", 11, "underline"), padding=(4, 3))
+    button("Nav.TButton", theme.BG, theme.FG_DIM, theme.BG_LIGHTER)
+    button("NavOn.TButton", theme.BG, theme.FG, theme.BG_LIGHTER,
+           font=("Helvetica", 11, "bold"))
+
+    # These hug their words; a button is otherwise at least eleven wide.
+    for name in ("Link.TButton", "Nav.TButton", "NavOn.TButton"):
+        style.configure(name, width=0)
+
+    for name in ("Option.TCheckbutton", "Choice.TRadiobutton",
+                 "ChoiceOn.TRadiobutton"):
+        ground = theme.BG_LIGHT if name.startswith("ChoiceOn") else theme.BG
+        style.configure(name, background=ground, foreground=theme.FG,
+                        font=body, indicatorsize=16, padding=(0, 4),
+                        indicatorbackground=theme.ENTRY_BG,
+                        indicatorforeground=theme.BUTTON_FG,
+                        focuscolor=theme.VIDEO_ONLY)
+        style.map(name, background=[("active", ground)],
+                  foreground=[("disabled", theme.FG_DIM)],
+                  indicatorbackground=[("selected", theme.BUTTON_BG)])
+
+    _use_tick_boxes(style, theme)
+
+    # The strip along the bottom of the window.
+    style.configure("Footer.TFrame", background=theme.BG_LIGHT)
+    style.configure("Footer.TLabel", background=theme.BG_LIGHT,
+                    foreground=theme.FG, font=body)
+    style.configure("Footer.Horizontal.TProgressbar", background=theme.SUCCESS,
+                    lightcolor=theme.SUCCESS, darkcolor=theme.SUCCESS,
+                    troughcolor=theme.ENTRY_BG, bordercolor=theme.BORDER)
+
+    style.configure("Results.Treeview", rowheight=78, font=body,
+                    borderwidth=0)
+    # A notebook whose pages are switched by buttons, so it draws no tabs.
+    style.configure("Pages.TNotebook", borderwidth=0, bordercolor=theme.BG,
+                    lightcolor=theme.BG, darkcolor=theme.BG, tabmargins=0)
+    style.layout("Pages.TNotebook.Tab", [])
+
+
+TICK_BOX_PX = 18
+
+
+def _tick_box(root, edge, fill, tick=None):
+    """A square picture of a tick box, with a tick if given its colour."""
+    size = TICK_BOX_PX
+    image = tk.PhotoImage(master=root, width=size + 6, height=size)
+    image.put(edge, to=(0, 0, size, size))
+    image.put(fill, to=(2, 2, size - 2, size - 2))
+    if tick:
+        # Down to the low point, then up to the right, three pixels thick.
+        for x in range(4, 14):
+            y = x + 4 if x <= 7 else 18 - x
+            image.put(tick, to=(x, y - 1, x + 1, y + 2))
+    return image
+
+
+def _use_tick_boxes(style, theme):
+    """Draw Option.TCheckbutton with a tick: clam marks a chosen box with a
+    cross, which can be read as "off"."""
+    root = style.master
+    element = f"{theme.__name__}.tick"
+    if element not in style.element_names():
+        off = _tick_box(root, theme.FG_DIM, theme.ENTRY_BG)
+        on = _tick_box(root, theme.BUTTON_BG, theme.BUTTON_BG, theme.BUTTON_FG)
+        # Tk keeps only a name, so the pictures live as long as the window.
+        root.tick_boxes = getattr(root, "tick_boxes", []) + [off, on]
+        style.element_create(element, "image", off, ("selected", on))
+    style.layout("Option.TCheckbutton", [
+        ("Checkbutton.padding", {"sticky": "nswe", "children": [
+            (element, {"side": "left", "sticky": ""}),
+            ("Checkbutton.focus", {"side": "left", "sticky": "w", "children": [
+                ("Checkbutton.label", {"sticky": "nswe"})]})]})])

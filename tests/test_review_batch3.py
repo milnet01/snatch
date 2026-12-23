@@ -562,7 +562,7 @@ def test_a_hand_edited_toggle_becomes_zero_or_one(raw, default, expected):
 
 def test_a_theme_switch_keeps_cancel_usable_during_a_download():
     host = SimpleNamespace(is_downloading=True, download_btn=MagicMock(),
-                           cancel_btn=MagicMock())
+                           cancel_btn=MagicMock(), layout=MagicMock())
     app_module.SnatchApp._restore_running_download_buttons(host)
     host.download_btn.config.assert_called_with(state="disabled")
     host.cancel_btn.config.assert_called_with(state="normal")

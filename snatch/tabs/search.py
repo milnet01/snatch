@@ -11,6 +11,7 @@ from urllib.parse import quote
 from ..utils import format_duration, format_view_count, clear_treeview
 from ..platform_utils import no_window_kwargs
 from ..logging_setup import get_logger
+from ..layouts.base import Layout
 from ..quality import best_spec
 
 log = get_logger(__name__)
@@ -25,6 +26,13 @@ MEDIUM_MAX_SEC = 20 * 60
 # One full extraction, run for the single row a user clicks: measured 4.1 s
 # on 2026-09-03. This bounds one that has stopped answering.
 DATE_FETCH_TIMEOUT_SEC = 60
+
+# What the search page's menus offer. The code matches on these labels.
+SEARCH_CATEGORIES = ("Any", "Trailer", "Gameplay", "Review", "Walkthrough")
+DURATION_CHOICES = ("Any", "Short (< 4 min)", "Medium (4-20 min)",
+                    "Long (> 20 min)")
+SORT_CHOICES = ("Relevance", "Upload Date")
+RESULT_COUNTS = ("10", "20", "50")
 
 # How long the selection must hold still before its upload date is fetched,
 # so arrowing through the list does not start a yt-dlp run per row.
@@ -132,6 +140,8 @@ class SearchTabMixin:
     and other shared state.
     """
 
+    # Replaced by the real one when the window is built.
+    layout = Layout()
     # Upload-date fetch state (SNAT-0107): the pending debounce, whether one
     # extraction is running, and the one request waiting behind it.
     _date_after_id = None
@@ -333,6 +343,7 @@ class SearchTabMixin:
             self.search_tree.insert("", tk.END, iid=str(i), values=values)
 
         self.search_status_var.set(f"{len(entries)} results")
+        self.layout.results_shown()
 
     def _search_error(self, message, generation=None):
         if self._stale_search(generation):
@@ -459,6 +470,7 @@ class SearchTabMixin:
         if self.search_tree.exists(str(idx + 1)):
             self.search_tree.set(str(idx + 1), "uploaded",
                                  _format_upload_date(entry["upload_date"]) or "unknown")
+            self.layout.result_dated(str(idx + 1))
 
     def _get_selected_search_url(self):
         """URL and title of the selected search result.
@@ -488,6 +500,14 @@ class SearchTabMixin:
         self.notebook.select(self.download_tab)
         self.last_download_title = title
         self.quick_download(best_spec(), label="best")
+
+    def _queue_search_result(self, choice=None):
+        """Add the selected result to the download queue."""
+        url, title = self._get_selected_search_url()
+        if not url:
+            return
+        self._queue_video(url, title, choice)
+        self.search_status_var.set("Added to the queue")
 
     def _load_search_to_download(self):
         """Load selected result into Download tab and fetch formats"""

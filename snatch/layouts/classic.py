@@ -5,11 +5,11 @@ from tkinter import ttk
 
 from .base import Layout
 from ..cookies import BROWSERS
-from ..downloader import QUEUE_AT_ONCE_CHOICES
+from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS
 from ..platform_utils import find_mpv
-from ..player import _no_player_message
 from ..quality import best_spec
-from ..tabs.search import UPLOADED_BUCKETS
+from ..tabs.search import (DURATION_CHOICES, RESULT_COUNTS, SEARCH_CATEGORIES,
+                           SORT_CHOICES, UPLOADED_BUCKETS)
 from ..theme import THEMES, get_theme
 from ..widgets import ScrollableFrame, attach_context_menu
 
@@ -42,7 +42,6 @@ class ClassicLayout(Layout):
                                   app.app_update_offer)
 
         # Opens the donation pages .github/FUNDING.yml lists (SNAT-0015).
-        app._donate_menu = None
         app.donate_btn = ttk.Button(version_frame, text="Donate",
                                      command=app._show_donate_menu,
                                      style="Small.TButton")
@@ -70,6 +69,9 @@ class ClassicLayout(Layout):
                                       state=tk.DISABLED)
         app.ytdlp_update_btn.pack(side=tk.LEFT)
 
+        ttk.Button(version_frame, text="Settings", command=app.open_settings,
+                   style="Small.TButton").pack(side=tk.LEFT, padx=(6, 0))
+
         # Packed before the notebook so the notebook's expand cannot push it
         # off the bottom of a short window.
         ttk.Label(parent, text=app.DISCLAIMER, style="Version.TLabel",
@@ -77,6 +79,15 @@ class ClassicLayout(Layout):
                   justify=tk.CENTER).pack(side=tk.BOTTOM, pady=(10, 0))
 
         self.build_pages(parent)
+
+    def show_playlist(self):
+        # Before the format list, which is empty for a playlist: in a short
+        # window the row packed first keeps its space (SNAT-0085).
+        self.app.playlist_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 12),
+                                     before=self.app.format_tree.master)
+
+    def hide_playlist(self):
+        self.app.playlist_frame.pack_forget()
 
     # What the format or playlist list keeps before the tab starts to scroll:
     # enough for its filter or button row and a few rows of results.
@@ -146,7 +157,7 @@ class ClassicLayout(Layout):
         app.preview_title_label = tk.Label(preview_info, textvariable=app.preview_title_var,
                                             bg=theme.BG, fg=theme.FG,
                                             font=("Helvetica", 10, "bold"),
-                                            anchor="w", wraplength=350, justify="left")
+                                            anchor="w", wraplength=270, justify="left")
         app.preview_title_label.pack(fill=tk.X, pady=(0, 4))
 
         app.preview_uploader_label = tk.Label(preview_info, textvariable=app.preview_uploader_var,
@@ -202,53 +213,9 @@ class ClassicLayout(Layout):
 
         ttk.Label(filter_frame, text="Filter:", font=("Helvetica", 9, "bold")).pack(side=tk.LEFT, padx=(0, 8))
 
-        ttk.Label(filter_frame, text="Resolution:").pack(side=tk.LEFT, padx=(0, 4))
-        app.filter_res_combo = ttk.Combobox(filter_frame, textvariable=app.filter_res_var,
-                                             values=["All"], state="readonly", width=10)
-        app.filter_res_combo.pack(side=tk.LEFT, padx=(0, 10))
-        app.filter_res_combo.bind("<<ComboboxSelected>>", lambda e: app._apply_filters())
+        self.build_format_filters(filter_frame)
 
-        ttk.Label(filter_frame, text="Type:").pack(side=tk.LEFT, padx=(0, 4))
-        app.filter_type_combo = ttk.Combobox(filter_frame, textvariable=app.filter_type_var,
-                                              values=["All", "Video+Audio", "Video Only", "Audio Only"],
-                                              state="readonly", width=12)
-        app.filter_type_combo.pack(side=tk.LEFT, padx=(0, 10))
-        app.filter_type_combo.bind("<<ComboboxSelected>>", lambda e: app._apply_filters())
-
-        ttk.Label(filter_frame, text="Ext:").pack(side=tk.LEFT, padx=(0, 4))
-        app.filter_ext_combo = ttk.Combobox(filter_frame, textvariable=app.filter_ext_var,
-                                             values=["All"], state="readonly", width=8)
-        app.filter_ext_combo.pack(side=tk.LEFT, padx=(0, 10))
-        app.filter_ext_combo.bind("<<ComboboxSelected>>", lambda e: app._apply_filters())
-
-        columns = ("format_id", "ext", "resolution", "fps", "filesize", "note")
-        app.format_tree = ttk.Treeview(format_frame, columns=columns, show="headings",
-                                         selectmode="browse", height=10)
-
-        app.format_tree.heading("format_id", text="Format ID")
-        app.format_tree.heading("ext", text="Ext")
-        app.format_tree.heading("resolution", text="Resolution")
-        app.format_tree.heading("fps", text="FPS")
-        app.format_tree.heading("filesize", text="Size")
-        app.format_tree.heading("note", text="Codec Info")
-
-        app.format_tree.column("format_id", width=80, minwidth=60)
-        app.format_tree.column("ext", width=60, minwidth=40)
-        app.format_tree.column("resolution", width=110, minwidth=80)
-        app.format_tree.column("fps", width=50, minwidth=40)
-        app.format_tree.column("filesize", width=90, minwidth=60)
-        app.format_tree.column("note", width=350, minwidth=200)
-
-        fmt_scrollbar = ttk.Scrollbar(format_frame, orient=tk.VERTICAL,
-                                   command=app.format_tree.yview)
-        app.format_tree.configure(yscrollcommand=fmt_scrollbar.set)
-        app.format_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        fmt_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-
-        # Pre-configure row color tags (used by _apply_filters)
-        app.format_tree.tag_configure("video_only", foreground=theme.VIDEO_ONLY)
-        app.format_tree.tag_configure("audio_only", foreground=theme.AUDIO_ONLY)
-        app.format_tree.tag_configure("muxed", foreground=theme.SUCCESS)
+        self.build_format_list(format_frame)
 
         # Playlist treeview (hidden by default, shown for playlists)
         app.playlist_frame = ttk.LabelFrame(parent, text="Playlist Videos", padding="12")
@@ -262,24 +229,7 @@ class ClassicLayout(Layout):
         ttk.Button(pl_btn_row, text="Download Selected", command=app._download_playlist_selected,
                    style="Accent.TButton").pack(side=tk.RIGHT)
 
-        pl_columns = ("select", "index", "title", "duration")
-        app.playlist_tree = ttk.Treeview(app.playlist_frame, columns=pl_columns,
-                                          show="headings", selectmode="extended", height=8)
-        app.playlist_tree.heading("select", text="Sel")
-        app.playlist_tree.heading("index", text="#")
-        app.playlist_tree.heading("title", text="Title")
-        app.playlist_tree.heading("duration", text="Duration")
-        app.playlist_tree.column("select", width=40, minwidth=30)
-        app.playlist_tree.column("index", width=40, minwidth=30)
-        app.playlist_tree.column("title", width=500, minwidth=200)
-        app.playlist_tree.column("duration", width=80, minwidth=60)
-        app.playlist_tree.bind("<ButtonRelease-1>", app._toggle_playlist_select)
-
-        pl_scroll = ttk.Scrollbar(app.playlist_frame, orient=tk.VERTICAL,
-                                  command=app.playlist_tree.yview)
-        app.playlist_tree.configure(yscrollcommand=pl_scroll.set)
-        app.playlist_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        pl_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.build_playlist_list(app.playlist_frame)
 
         # ── Row 4: Quick buttons (full width) ───────────────────────
         # Rows 4 to 6 are packed from the bottom and listed BEFORE the format
@@ -322,15 +272,7 @@ class ClassicLayout(Layout):
                                             style="Version.TLabel")
         app.queue_status_label.pack(side=tk.RIGHT)
 
-        q_columns = ("num", "url", "status")
-        app.queue_tree = ttk.Treeview(queue_frame, columns=q_columns, show="headings", height=3)
-        app.queue_tree.heading("num", text="#")
-        app.queue_tree.heading("url", text="URL")
-        app.queue_tree.heading("status", text="Status")
-        app.queue_tree.column("num", width=30, minwidth=25)
-        app.queue_tree.column("url", width=300, minwidth=150)
-        app.queue_tree.column("status", width=80, minwidth=50)
-        app.queue_tree.pack(fill=tk.BOTH, expand=True)
+        self.build_queue_list(queue_frame)
 
         # Right: Progress + Speed
         progress_frame = ttk.LabelFrame(row5, text="Download Progress", padding="8")
@@ -340,7 +282,7 @@ class ClassicLayout(Layout):
         progress_top.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(progress_top, text="Speed Limit:").pack(side=tk.LEFT, padx=(0, 4))
         speed_combo = ttk.Combobox(progress_top, textvariable=app.speed_limit_var,
-                                   values=["Unlimited", "1M", "2M", "5M", "10M", "20M"],
+                                   values=SPEED_LIMITS,
                                    state="readonly", width=10)
         speed_combo.pack(side=tk.LEFT, padx=(0, 10))
         # Ignored while a speed limit is set; _rate_args says why.
@@ -411,7 +353,7 @@ class ClassicLayout(Layout):
         search_bar = ttk.LabelFrame(parent, text="YouTube Search", padding="12")
         search_bar.pack(fill=tk.X, pady=(0, 8))
 
-        app.search_var = tk.StringVar()
+        self.make_search_variables()
         app.search_entry = ttk.Entry(search_bar, textvariable=app.search_var,
                                       font=("Helvetica", 10))
         app.search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
@@ -419,7 +361,6 @@ class ClassicLayout(Layout):
         attach_context_menu(app.search_entry)
 
         ttk.Label(search_bar, text="Channel:").pack(side=tk.LEFT, padx=(0, 4))
-        app.search_channel_var = tk.StringVar()
         app.search_channel_entry = ttk.Entry(search_bar,
                                               textvariable=app.search_channel_var,
                                               font=("Helvetica", 10), width=20)
@@ -438,8 +379,7 @@ class ClassicLayout(Layout):
 
         ttk.Label(filter_row, text="Category:",
                   font=("Helvetica", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        app.search_category_var = tk.StringVar(value="Any")
-        for cat in ["Any", "Trailer", "Gameplay", "Review", "Walkthrough"]:
+        for cat in SEARCH_CATEGORIES:
             ttk.Radiobutton(filter_row, text=cat,
                             variable=app.search_category_var, value=cat,
                             style="Dark.TRadiobutton").pack(side=tk.LEFT, padx=(0, 4))
@@ -448,28 +388,23 @@ class ClassicLayout(Layout):
                   foreground=theme.BORDER).pack(side=tk.LEFT, padx=6)
 
         ttk.Label(filter_row, text="Duration:").pack(side=tk.LEFT, padx=(0, 4))
-        app.search_duration_var = tk.StringVar(value="Any")
         ttk.Combobox(filter_row, textvariable=app.search_duration_var,
-                     values=["Any", "Short (< 4 min)", "Medium (4-20 min)",
-                             "Long (> 20 min)"],
+                     values=DURATION_CHOICES,
                      state="readonly", width=16).pack(side=tk.LEFT, padx=(0, 10))
 
         ttk.Label(filter_row, text="Uploaded:").pack(side=tk.LEFT, padx=(0, 4))
-        app.search_uploaded_var = tk.StringVar(value="Any")
         ttk.Combobox(filter_row, textvariable=app.search_uploaded_var,
                      values=list(UPLOADED_BUCKETS),
                      state="readonly", width=11).pack(side=tk.LEFT, padx=(0, 10))
 
         ttk.Label(filter_row, text="Sort:").pack(side=tk.LEFT, padx=(0, 4))
-        app.search_sort_var = tk.StringVar(value="Relevance")
         ttk.Combobox(filter_row, textvariable=app.search_sort_var,
-                     values=["Relevance", "Upload Date"],
+                     values=SORT_CHOICES,
                      state="readonly", width=12).pack(side=tk.LEFT, padx=(0, 10))
 
         ttk.Label(filter_row, text="Results:").pack(side=tk.LEFT, padx=(0, 4))
-        app.search_count_var = tk.StringVar(value="20")
         ttk.Combobox(filter_row, textvariable=app.search_count_var,
-                     values=["10", "20", "50"],
+                     values=RESULT_COUNTS,
                      state="readonly", width=5).pack(side=tk.LEFT)
 
         # ── Main content: Results (top) | Player (bottom) ─────────
@@ -483,32 +418,7 @@ class ClassicLayout(Layout):
         results_frame = ttk.LabelFrame(content, text="Search Results", padding="8")
         results_frame.grid(row=0, column=0, sticky="nsew")
 
-        # The date for a row is fetched when the row is clicked.
-        r_columns = ("num", "title", "channel", "duration", "views", "uploaded")
-        app.search_tree = ttk.Treeview(results_frame, columns=r_columns,
-                                         show="headings", selectmode="browse",
-                                         height=8)
-        app.search_tree.heading("num", text="#")
-        app.search_tree.heading("title", text="Title")
-        app.search_tree.heading("channel", text="Channel")
-        app.search_tree.heading("duration", text="Duration")
-        app.search_tree.heading("views", text="Views")
-        app.search_tree.heading("uploaded", text="Uploaded")
-        app.search_tree.column("num", width=30, minwidth=25)
-        app.search_tree.column("title", width=380, minwidth=200)
-        app.search_tree.column("channel", width=140, minwidth=80)
-        app.search_tree.column("duration", width=70, minwidth=45)
-        app.search_tree.column("views", width=90, minwidth=50)
-        app.search_tree.column("uploaded", width=90, minwidth=70)
-
-        app.search_tree.bind("<<TreeviewSelect>>", app._on_search_select)
-        app.search_tree.bind("<Double-1>", lambda e: app._play_search_result())
-
-        r_scroll = ttk.Scrollbar(results_frame, orient=tk.VERTICAL,
-                                 command=app.search_tree.yview)
-        app.search_tree.configure(yscrollcommand=r_scroll.set)
-        app.search_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        r_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.build_results_list(results_frame)
 
         # Action buttons + status
         results_btn_frame = ttk.Frame(content)
@@ -527,7 +437,6 @@ class ClassicLayout(Layout):
                    command=app._load_search_to_download,
                    style="Small.TButton").pack(side=tk.LEFT)
 
-        app.search_status_var = tk.StringVar(value="")
         ttk.Label(results_btn_frame, textvariable=app.search_status_var,
                   style="Version.TLabel").pack(side=tk.RIGHT)
 
@@ -535,79 +444,4 @@ class ClassicLayout(Layout):
         player_outer = ttk.LabelFrame(content, text="Player", padding="8")
         player_outer.grid(row=2, column=0, sticky="nsew")
 
-        app.player_frame = tk.Frame(player_outer, bg=theme.PLAYER_BG, width=480, height=270)
-        app.player_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
-        app.player_frame.pack_propagate(False)
-        # Double-click the video area to toggle fullscreen, the convention
-        # every other player uses.
-        app.player_frame.bind("<Double-Button-1>", lambda e: app._toggle_fullscreen())
-
-        app.player_status_label = tk.Label(app.player_frame,
-                                            text="No video loaded",
-                                            bg=theme.PLAYER_BG, fg=theme.FG_DIM,
-                                            font=("Helvetica", 11))
-        app.player_status_label.place(relx=0.5, rely=0.5, anchor="center")
-
-        # Player controls
-        controls_frame = ttk.Frame(player_outer)
-        controls_frame.pack(fill=tk.X, pady=(0, 4))
-
-        app.play_pause_btn = ttk.Button(controls_frame, text="Play", width=5,
-                                          command=app._toggle_play_pause)
-        app.play_pause_btn.pack(side=tk.LEFT, padx=(0, 3))
-
-        ttk.Button(controls_frame, text="Stop", width=5,
-                   command=app._stop_player).pack(side=tk.LEFT, padx=(0, 3))
-
-        app.fullscreen_btn = ttk.Button(controls_frame, text="Fullscreen", width=10,
-                                          command=app._toggle_fullscreen)
-        app.fullscreen_btn.pack(side=tk.LEFT, padx=(0, 8))
-
-        ttk.Label(controls_frame, text="Vol:").pack(side=tk.LEFT, padx=(0, 4))
-        app.volume_var = tk.IntVar(value=80)
-        app.volume_scale = ttk.Scale(controls_frame, from_=0, to=100,
-                                       variable=app.volume_var,
-                                       orient=tk.HORIZONTAL, length=80,
-                                       command=app._on_volume_change)
-        app.volume_scale.pack(side=tk.LEFT, padx=(0, 8))
-
-        app.now_playing_var = tk.StringVar(value="")
-        tk.Label(controls_frame, textvariable=app.now_playing_var,
-                 bg=theme.BG, fg=theme.FG_DIM,
-                 font=("Helvetica", 8), anchor="w").pack(side=tk.LEFT,
-                                                          fill=tk.X, expand=True)
-
-        # Seek bar
-        seek_frame = ttk.Frame(player_outer)
-        seek_frame.pack(fill=tk.X)
-
-        app.seek_var = tk.DoubleVar(value=0)
-        app.seek_scale = ttk.Scale(seek_frame, from_=0, to=100,
-                                     variable=app.seek_var,
-                                     orient=tk.HORIZONTAL)
-        app.seek_scale.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
-        app.seek_scale.bind("<Button-1>",
-                             lambda e: app._on_seek_press())
-        app.seek_scale.bind("<ButtonRelease-1>", app._on_seek_release)
-
-        app.player_time_var = tk.StringVar(value="--:-- / --:--")
-        ttk.Label(seek_frame, textvariable=app.player_time_var,
-                  style="Version.TLabel").pack(side=tk.RIGHT)
-
-        # Where mpv's IPC transport is not reachable, say so rather than
-        # shipping controls that quietly do nothing. On Windows mpv serves
-        # --input-ipc-server over a named pipe, not a filesystem socket, so
-        # every _mpv_command returns None there. Stop and Fullscreen do not
-        # use IPC and stay live.
-        if not app._ipc_supported():
-            for widget in (app.play_pause_btn, app.volume_scale,
-                           app.seek_scale):
-                widget.state(["disabled"])
-            app.player_time_var.set("transport controls unavailable "
-                                     "on this platform")
-
-        # Same authority as the Play button and the player itself: a packaged
-        # build ships mpv, which shutil.which() cannot see.
-        if not find_mpv():
-            app.player_status_label.config(text=_no_player_message(),
-                                            fg=theme.ACCENT)
+        self.build_player(player_outer)

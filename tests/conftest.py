@@ -48,3 +48,48 @@ def _isolate_from_the_real_machine(request, tmp_path_factory, monkeypatch):
     level = logger.level
     yield
     logger.setLevel(level)
+
+
+@pytest.fixture
+def make_app(tmp_path, monkeypatch):
+    """Build the real window with a given config.json; skip with no display.
+
+    Nothing reaches the network, and every message box is recorded in
+    app.said instead of being shown.
+    """
+    import json
+    import tkinter as tk
+    from tkinter import messagebox
+
+    import snatch.app as app_module
+    from snatch import platform_utils
+
+    said, built = [], []
+    for name in dir(messagebox):
+        if name.startswith(("ask", "show")):
+            monkeypatch.setattr(messagebox, name, lambda *a, _name=name, **k:
+                                said.append((_name, *a)) and False)
+    for module in (app_module, platform_utils):
+        monkeypatch.setattr(module, "app_data_dir", lambda: str(tmp_path))
+    for name in ("check_ytdlp_version", "check_app_update", "check_js_runtime"):
+        monkeypatch.setattr(app_module.SnatchApp, name, lambda self: None)
+
+    def make(**config):
+        (tmp_path / "config.json").write_text(json.dumps(config),
+                                              encoding="utf-8")
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            pytest.skip("no display")
+        root.withdraw()
+        app = app_module.SnatchApp(root)
+        app.said = said
+        root.update()
+        built.append(app)
+        return app
+
+    yield make
+    for app in built:
+        app.layout.close()
+        app._cleanup_toggles()
+        app.root.destroy()

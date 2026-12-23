@@ -6,42 +6,31 @@ pointed at) behind. Every Donate click left a whole tk.Menu behind.
 Needs a display; skipped where there is none.
 """
 
+import gc
 import re
-import tkinter as tk
 from collections import Counter
 
 import pytest
 
-from snatch import platform_utils
+from snatch.layouts.registry import LAYOUTS
+
+
+@pytest.fixture(params=sorted(LAYOUTS))
+def app(request, make_app):
+    return make_app(layout=request.param)
 
 
 @pytest.fixture
-def app(tmp_path, monkeypatch):
-    from tkinter import messagebox
-
-    import snatch.app as app_module
-
-    for name in dir(messagebox):
-        if name.startswith(("ask", "show")):
-            monkeypatch.setattr(messagebox, name, lambda *a, **k: False)
-    monkeypatch.setattr(app_module, "app_data_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(platform_utils, "app_data_dir", lambda: str(tmp_path))
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    root.withdraw()
-    instance = app_module.SnatchApp(root)
-    root.update()
-    yield instance
-    instance._cleanup_toggles()
-    root.destroy()
+def donate_btn(app):
+    """The classic header has a Donate button; elsewhere it is in Settings."""
+    return getattr(app, "donate_btn", None) or app.download_btn
 
 
 def _named_commands(root):
     """Python-made Tcl commands by function name; widget paths are skipped."""
+    gc.collect()  # a picture's command goes when Python frees the picture
     names = (c for c in root.tk.call("info", "commands") if not c.startswith("."))
-    return Counter(re.sub(r"^\d+", "", c) for c in names)
+    return Counter(re.sub(r"^\d+|(?<=^pyimage)\d+$", "", c) for c in names)
 
 
 def _switch_theme(app):
@@ -60,23 +49,37 @@ def test_theme_switches_leave_no_commands_behind(app):
     assert _named_commands(app.root) == before
 
 
-def test_donate_clicks_leave_no_menu_behind(app):
-    app._show_donate_menu()
+def test_donate_clicks_leave_no_menu_behind(app, donate_btn):
+    app._show_donate_menu(donate_btn)
     before = _named_commands(app.root)
-    children = len(app.donate_btn.winfo_children())
+    children = len(donate_btn.winfo_children())
 
     for _ in range(5):
-        app._show_donate_menu()
+        app._show_donate_menu(donate_btn)
         app.root.update()
 
-    assert len(app.donate_btn.winfo_children()) == children
+    assert len(donate_btn.winfo_children()) == children
     assert _named_commands(app.root) == before
 
 
 def test_donate_after_a_theme_switch_still_works(app):
-    app._show_donate_menu()
+    def button():
+        return getattr(app, "donate_btn", None) or app.download_btn
+
+    app._show_donate_menu(button())
     _switch_theme(app)
 
-    app._show_donate_menu()
+    app._show_donate_menu(button())
 
-    assert len(app.donate_btn.winfo_children()) == 1
+    assert len(button().winfo_children()) == 1
+
+
+def test_theme_switches_with_settings_open_leave_nothing_behind(app):
+    app.open_settings()
+    _switch_theme(app)
+    before = _named_commands(app.root)
+
+    for _ in range(3):
+        _switch_theme(app)
+
+    assert _named_commands(app.root) == before

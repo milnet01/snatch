@@ -14,6 +14,8 @@ from .player import PlayerMixin
 from .version import VersionMixin
 from .downloader import DownloaderMixin
 from .layouts.registry import DEFAULT_LAYOUT, LAYOUTS
+from .quality import BEST, CHOICES
+from .settings_window import SettingsWindow
 from .tabs.download import DownloadTabMixin
 from .tabs.search import SearchTabMixin
 from .tabs.media_info import MediaInfoTabMixin
@@ -105,8 +107,13 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             value=saved_config.get("media_file", "")
         )
         self.cookies_path = os.path.join(self.data_dir, "cookies.txt")
+        # No key yet: the copy Snatch last made, if any. An empty one means the
+        # user turned the file off, which must outlast a restart.
+        cookies_file = saved_config.get("cookies_file")
+        if not isinstance(cookies_file, str):
+            cookies_file = self.cookies_path
         self.cookies_file_var = tk.StringVar(
-            value=self.cookies_path if os.path.isfile(self.cookies_path) else ""
+            value=cookies_file if os.path.isfile(cookies_file) else ""
         )
 
         # Restore dropdowns and toggles from config
@@ -125,6 +132,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.queue_at_once_var = tk.StringVar(value=saved_config.get("queue_at_once", "1"))
         self.preferred_resolution = saved_config.get("preferred_resolution", "")
         self.preferred_ext = saved_config.get("preferred_ext", "")
+        # The plain quality choice last picked (quality.CHOICES).
+        self.quality = saved_config.get("quality")
+        if self.quality not in CHOICES:
+            self.quality = BEST
         self.download_queue = []
         self.is_processing_queue = False
         self.history_file = os.path.join(self.data_dir, "history.json")
@@ -210,7 +221,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         elif self.download_queue:
             self._refresh_queue_tree()
             self.status_var.set(f"Restored {len(self.download_queue)} queued videos. "
-                                "Press Download Queue to start, or Clear Queue.")
+                                "They wait until you start the queue.")
         self.check_js_runtime()
 
         # Drag & drop support
@@ -288,7 +299,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             "window_geometry": self.root.geometry(),
             "preferred_resolution": self.preferred_resolution,
             "preferred_ext": self.preferred_ext,
+            "quality": self.quality,
             "browser": self.browser_var.get(),
+            "cookies_file": self.cookies_file_var.get().strip(),
             "merge_audio": self.merge_audio_var.get(),
             "subtitles": self.subtitle_var.get(),
             "sponsorblock": self.sponsorblock_var.get(),
@@ -345,20 +358,24 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             widget.cleanup()
         self._toggles = []
 
-    def _show_donate_menu(self):
-        """Offer the donation pages, just below the Donate button."""
+    # The menu the last Donate click made.
+    _donate_menu = None
+
+    def _show_donate_menu(self, button=None):
+        """Offer the donation pages, just below the Donate button pressed."""
         theme = get_theme()
+        button = button or self.donate_btn
         # A menu per click, never freed, grew the process (SNAT-0128).
         if self._donate_menu is not None:
             self._donate_menu.destroy()
-        menu = self._donate_menu = tk.Menu(self.donate_btn, tearoff=0,
+        menu = self._donate_menu = tk.Menu(button, tearoff=0,
                        bg=theme.BG_LIGHT, fg=theme.FG,
                        activebackground=theme.ACCENT,
                        activeforeground=theme.BUTTON_FG)
         for label, url in DONATE_LINKS:
             menu.add_command(label=label, command=lambda url=url: open_or_report(url, "the link"))
-        menu.tk_popup(self.donate_btn.winfo_rootx(),
-                      self.donate_btn.winfo_rooty() + self.donate_btn.winfo_height())
+        menu.tk_popup(button.winfo_rootx(),
+                      button.winfo_rooty() + button.winfo_height())
 
     def _show_log_location(self):
         """Tell the user where the diagnostic log is, and offer its folder."""
@@ -381,6 +398,28 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # Update root background
         self.root.configure(bg=theme.BG)
 
+        self._rebuild_window()
+        self._save_config()
+
+    def open_settings(self):
+        """Open the Settings window, or bring the open one forward."""
+        if self._settings_window is not None:
+            self._settings_window.lift()
+            self._settings_window.focus_set()
+            return
+        self._settings_window = SettingsWindow(self)
+
+    def _rebuild_window(self):
+        """Destroy every widget and build them again, for a change of theme.
+
+        Running downloads and the queue carry on. A video that was found, and
+        the search results, are dropped with the widgets that showed them.
+        """
+        # A lookup's answer would land in a window that no longer shows it is
+        # looking, for whatever link is in the box by then.
+        self.abandon_fetch()
+        if not self.is_downloading:
+            self.status_var.set("Ready")
         # Stop active player and animation before destroying widgets
         self._stop_player()
         self._stop_search_anim()
@@ -394,6 +433,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
         # Rebuild UI — destroy and recreate all widgets
         current_tab = self._current_tab_position()
+        self.layout.close()
         self.main_frame.destroy()
         self.create_widgets()
         self._select_tab_at(current_tab)
@@ -418,21 +458,14 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             # _prompt_update(), which opens a modal dialog. Calling it here
             # would pop an update prompt on every theme switch. Only the
             # button state needs restoring; the user has already been asked.
-            self.ytdlp_update_btn.config(text=f"Update to {self.ytdlp_latest_version}",
-                                   state=tk.NORMAL)
-
+            self._set_ytdlp_button(f"Update to {self.ytdlp_latest_version}",
+                                   tk.NORMAL)
         else:
             self._refresh_idle_button()
 
         self._restore_running_download_buttons()
-
-        # Update format tree tag colors
-        if hasattr(self, 'format_tree'):
-            self.format_tree.tag_configure("video_only", foreground=theme.VIDEO_ONLY)
-            self.format_tree.tag_configure("audio_only", foreground=theme.AUDIO_ONLY)
-            self.format_tree.tag_configure("muxed", foreground=theme.SUCCESS)
-
-        self._save_config()
+        if self._settings_window is not None:
+            self._settings_window.rebuild()
 
     def _restore_running_download_buttons(self):
         """create_widgets rebuilds Download and Cancel in their idle state; a
@@ -440,12 +473,13 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         if self.is_downloading:
             self.download_btn.config(state=tk.DISABLED)
             self.cancel_btn.config(state=tk.NORMAL)
+            self.layout.downloads_started()
 
     def _setup_keyboard_shortcuts(self):
         """Bind global keyboard shortcuts"""
-        self.root.bind("<Control-d>", lambda e: self.download_selected())
+        self.root.bind("<Control-d>", lambda e: self.layout.download())
         self.root.bind("<Control-Return>", lambda e: self.fetch_formats())
-        self.root.bind("<Control-q>", lambda e: self._add_to_queue())
+        self.root.bind("<Control-q>", lambda e: self.layout.add_to_queue())
         self.root.bind("<Control-o>", lambda e: self._open_download_folder())
         self.root.bind("<Control-l>", lambda e: self._focus_url_entry())
         self.root.bind("<Control-f>", lambda e: self._focus_search_entry())
@@ -502,6 +536,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             return
         self._shutdown_state()
 
+        self.layout.close()
         self._cleanup_toggles()
 
         # Release large data structures

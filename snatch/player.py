@@ -237,6 +237,7 @@ class PlayerMixin:
         """
         self._fullscreen = not getattr(self, "_fullscreen", False)
         self.root.attributes("-fullscreen", self._fullscreen)
+        self.layout.fullscreen_changed(self._fullscreen)
         if hasattr(self, "fullscreen_btn"):
             self.fullscreen_btn.config(
                 text="Exit Full" if self._fullscreen else "Fullscreen")
