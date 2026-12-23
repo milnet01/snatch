@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import configparser
 
-from .utils import atomic_private_write
+from .utils import atomic_private_write, run_captured
 from .logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -133,6 +133,55 @@ def extract_browser_cookies(browser, cookies_out):
         # Other browsers are not extracted here: yt-dlp's
         # --cookies-from-browser reads them.
         return None
+
+
+def copy_cookies(path):
+    """A private copy of a cookies file, which the caller deletes; or None.
+
+    yt-dlp writes its --cookies file again as it exits. A lookup or a preview
+    that ends during a download would put back the older cookies it read.
+    """
+    fd, copy = tempfile.mkstemp(prefix="snatch-cookies-")  # 0600
+    try:
+        with os.fdopen(fd, "wb") as out, open(path, "rb") as source:
+            shutil.copyfileobj(source, out)
+    except OSError:
+        log.warning("Could not copy the cookies file", exc_info=True)
+        os.unlink(copy)
+        return None
+    return copy
+
+
+@contextlib.contextmanager
+def lookup_cookies(args):
+    """`args` from get_cookie_args, naming a copy of a cookies file."""
+    if args[:1] != ["--cookies"]:
+        yield args
+        return
+    copy = copy_cookies(args[1])
+    try:
+        yield ["--cookies", copy] if copy else []
+    finally:
+        if copy:
+            with contextlib.suppress(OSError):
+                os.unlink(copy)
+
+
+def run_lookup(base_cmd, cookie_args, query, timeout):
+    """Run yt-dlp to ask something, not to download. For a worker thread."""
+    with lookup_cookies(cookie_args) as own_cookies:
+        return run_captured([*base_cmd, *own_cookies, *query], timeout)
+
+
+def cookie_source(args):
+    """What identifies the cookie source `args` names: for a file, its age
+    as well, so that a new file under an old name is a new source."""
+    if args[:1] != ["--cookies"]:
+        return list(args)
+    try:
+        return [*args, os.stat(args[1]).st_mtime_ns]
+    except OSError:
+        return list(args)
 
 
 def get_cookie_args(cookies_file, browser):

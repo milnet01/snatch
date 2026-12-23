@@ -811,6 +811,36 @@ def test_the_download_keys_leave_the_link_alone(make_app, name, monkeypatch):
     assert done == ["download", "look up"]
 
 
+def test_a_change_of_theme_frees_the_search(app):
+    app.is_searching = True
+    generation = getattr(app, "_search_generation", 0)
+    app.theme_var.set("Nord")
+    app._change_theme()
+    assert not app.is_searching
+    assert app._stale_search(generation)
+
+
+def test_classics_status_line_wraps(make_app):
+    app = ready(make_app(layout="classic"))
+    app.root.deiconify()
+    app.root.geometry("1200x900")
+    app.root.wait_visibility(app.status_label)
+    app.status_var.set("No video formats came back, so only audio is listed. " * 4)
+    app.root.update()
+    assert app.status_label.winfo_reqwidth() <= app.status_label.winfo_width()
+
+
+def test_enter_in_channel_uses_the_words_in_the_one_box(one_list, monkeypatch):
+    asked = []
+    monkeypatch.setattr(one_list, "_perform_search",
+                        lambda: asked.append(one_list.search_var.get()))
+    one_list.url_var.set("piano")
+    one_list.layout._search_channel(None)
+    one_list.url_var.set(URL)
+    one_list.layout._search_channel(None)
+    assert asked == ["piano", "piano"]
+
+
 # ── One box, one list ────────────────────────────────────────────────
 
 

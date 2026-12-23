@@ -15,6 +15,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Snatch gives the real reason when a lookup or search fails.** (SNAT-0150)
+  A video that needs a sign-in says so. One odd answer no longer turns your
+  sign-in off until a restart, and a new cookies file is used at once.
+
+- **Cancel and Stop also end the helper programs they started.** (SNAT-0151)
+
+- **Escape leaves full screen when the mouse is over the video.** (SNAT-0152)
+  The Pause button is right after a video ends. Without mpv, Snatch no
+  longer says it opened a browser before it did. Not on Windows, where the
+  player has its own controls.
+
+- **Cancel in the file picker no longer opens a second picker.** (SNAT-0153)
+  The window keeps working while the picker is open. In One box, one list,
+  Enter in Channel uses your words. Changing the theme during a search no
+  longer blocks the next one.
+
+- **Videos with very long titles can be saved.** (SNAT-0154)
+  A lookup during a download no longer puts old cookies back. The queue
+  holds 10,000 videos and says when it is full.
+
 - **A format picked from the full list stays with its video in the queue.** (SNAT-0145)
   A sound-only pick could download a video, and the last pick was used
   for every waiting video.

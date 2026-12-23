@@ -24,7 +24,7 @@ The queue can run up to three downloads at once, chosen by the user. Each queue 
 
 Running processes side by side also creates three hazards that do not exist today:
 
-7. **Same output file.** The template is `%(title)s.%(ext)s`, so two videos with one title write one file. yt-dlp's `sanitize_open` falls back to a plain `open` when the lock fails, and never locks on Windows (`yt_dlp/utils/_utils.py`, read on 2026.10.21). The downloads would corrupt each other with no error.
+7. **Same output file.** The template is `%(title).180B.%(ext)s`, so two videos with one title write one file. yt-dlp's `sanitize_open` falls back to a plain `open` when the lock fails, and never locks on Windows (`yt_dlp/utils/_utils.py`, read on 2026.10.21). The downloads would corrupt each other with no error.
 8. **Speed limit.** `FileDownloader.slow_down` counts per process, so N downloads under a limit could reach N times it.
 9. **Cookies file.** `YoutubeDL.close` calls `save_cookies`, which rewrites a `--cookies` file on exit. A process starting at that moment can read it part-written.
 
@@ -36,7 +36,7 @@ Made by the author and not yet put to the user. Each is cheap to change:
 
 - **Default 1, choices 1, 2, 3.** The throughput gain is unmeasured, and SNAT-0040's own measurement found a similar claim did not hold on a fast connection. The cap stays small because unbounded parallel downloads invite rate limiting.
 - **The one bar shows the whole queue.** Per-item percent goes in the queue row's Status column. No extra bars, because the Progress area has no room for them.
-- **Above 1, filenames gain the video id**: `%(title)s [%(id)s].%(ext)s`. This removes hazard 7. At 1 they stay as they are.
+- **Above 1, filenames gain the video id**: `%(title).180B [%(id)s].%(ext)s`. This removes hazard 7. At 1 they stay as they are.
 - **Cancel stops everything.** It ends every running download and the queue, as it does today. Per-item cancel is out of scope.
 
 ## 4. Design
@@ -83,7 +83,7 @@ It re-reads the limit on each call, so a menu change takes effect at the next st
 
 `_download_thread` builds the same command as today, with two differences when the limit in force is above 1:
 
-- `-o` uses `%(title)s [%(id)s].%(ext)s`.
+- `-o` uses `%(title).180B [%(id)s].%(ext)s`.
 - `_rate_args` is called with fragments `"1"`, because parallel parts in each of three downloads would open up to 24 connections to one site.
 
 The limit in force is stored in the job's `options` when it is created. The `--` separator and `_is_valid_url` gate stay on every job.
@@ -128,7 +128,7 @@ Each clause names the rule its fixture isolates. Every *Breaks when* was applied
   *Test:* `tests/test_download_queue.py::test_duplicate_url_is_held`, with two rows of one URL and two free slots.
   *Breaks when:* `next_queue_entries` checks `active_urls` but not the rows chosen in the same call.
 
-- **INV-4** — Above 1, the output template contains `%(id)s`; at 1 it is exactly `%(title)s.%(ext)s`.
+- **INV-4** — Above 1, the output template contains `%(id)s`; at 1 it is exactly `%(title).180B.%(ext)s`.
   *Test:* `tests/test_download_queue.py::test_output_template`, on the command builder.
   *Breaks when:* the template is chosen from the menu's value and not the limit in force, so a speed limit at "At once: 3" still changes filenames.
 

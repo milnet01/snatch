@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=160 -->
+<!-- ants-roadmap-id-high-water: SNAT=162 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4431,6 +4431,30 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: review-code-2026-12-23.
   Priority: 4 — Small, or rare.
   Lanes: layouts.
+
+- 📋 [SNAT-0161] **Run the window tests on GitHub, and fail if they skip.**
+  - CI starts no display and tests/conftest.py skips without one, so most of
+    tests/test_layouts.py never runs there. Start Xvfb in ci.yml, and make a
+    skip for want of a display fail when CI is set.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Most tests of the window are skipped on GitHub, so a broken window could be released.
+  Kind: test.
+  Source: review-tests-2026-12-23.
+  Priority: 1 — The window is checked only on this PC.
+  Lanes: ci.
+
+- 📋 [SNAT-0162] **Make the tests that cannot fail able to fail.**
+  - Proven by breaking the code: the player socket in a private folder,
+    stopping the player without freezing, a second copy leaving the queue
+    alone, the wait before fetching dates, version endings, and an update
+    that installs nothing.
+  - The other rows are in tests-return.md and tests-findings.md.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Some tests pass even when the thing they check is broken.
+  Kind: test.
+  Source: review-tests-2026-12-23.
+  Priority: 3 — Weak tests, not faults in the app.
+  Lanes: tests.
 
 ## Review fixes (2026-11-23)
 

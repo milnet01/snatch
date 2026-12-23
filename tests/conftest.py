@@ -93,3 +93,13 @@ def make_app(tmp_path, monkeypatch):
         app.layout.close()
         app._cleanup_toggles()
         app.root.destroy()
+
+
+@pytest.fixture(autouse=True)
+def no_real_dialogs(monkeypatch):
+    """A message box nobody clicks away would hang the run: fail instead."""
+    from tkinter import commondialog
+
+    def show(self, **options):
+        raise AssertionError(f"a real dialog was opened: {self.options}")
+    monkeypatch.setattr(commondialog.Dialog, "show", show)

@@ -344,7 +344,7 @@ class VersionMixin:
             if self._version_compare(self.ytdlp_latest_version, self.ytdlp_current_version) > 0:
                 self.root.after(0, self._show_update_available)
             else:
-                self.root.after(0, self._refresh_idle_button)
+                self.root.after(0, self._is_up_to_date)
         except urllib.error.HTTPError as exc:
             # 403 and 429 here are GitHub's unauthenticated rate limit, not a
             # broken app -- observed on this machine 2026-09-02. Saying so
@@ -426,18 +426,27 @@ class VersionMixin:
         if self._settings_window is not None:
             self._settings_window.refresh()
 
-    def _check_failed(self, label=None):
+    # What the button says while there is no update and nothing to revert.
+    ytdlp_idle_text = "Checking…"
+
+    def _check_failed(self, label="Check failed"):
         """A version probe or the GitHub check failed. Main thread.
 
         A fetched yt-dlp in use keeps its way back: the Revert button is
         shown whatever failed, because it needs neither a working probe nor a
         network, and a fetched copy that will not run is exactly when it is
-        wanted (SNAT-0109). Otherwise `label`, if given, is shown disabled.
+        wanted (SNAT-0109). Otherwise `label` is shown disabled.
         """
+        self.ytdlp_idle_text = label
         if updated_ytdlp_path():
             self._refresh_idle_button()
-        elif label:
+        else:
             self._set_ytdlp_button(label, tk.DISABLED)
+
+    def _is_up_to_date(self):
+        """The check found nothing newer. Main thread."""
+        self.ytdlp_idle_text = "Up to date"
+        self._refresh_idle_button()
 
     def _refresh_idle_button(self):
         """Set the button for the nothing-to-update case.
@@ -454,7 +463,7 @@ class VersionMixin:
             word, _ = _fallback_words()
             self._set_ytdlp_button(f"Revert to {word} yt-dlp", tk.NORMAL)
         else:
-            self._set_ytdlp_button("Up to date", tk.DISABLED)
+            self._set_ytdlp_button(self.ytdlp_idle_text, tk.DISABLED)
 
     def update_ytdlp(self):
         """Button action: fetch the newer nightly, or go back to the bundled copy.
@@ -643,7 +652,7 @@ class VersionMixin:
 
         # Check if we're now up to date
         if new_version and self.ytdlp_latest_version and self._version_compare(self.ytdlp_latest_version, new_version) <= 0:
-            self._refresh_idle_button()
+            self._is_up_to_date()
             self.status_var.set(f"Updated from {old_version} to {new_version}")
             messagebox.showinfo("Success", f"yt-dlp updated successfully!\n\n{old_version} -> {new_version}")
         elif new_version and new_version != old_version:

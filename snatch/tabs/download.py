@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from ..widgets import ToggleSwitch
-from ..utils import zenity_file_dialog
+from ..utils import choose_path
 from ..utils import open_or_report
 from ..logging_setup import get_logger
 
@@ -40,17 +40,24 @@ class DownloadTabMixin:
         except tk.TclError:
             pass
 
+    def _show_settings_change(self):
+        """The Settings window, if open, shows the same values."""
+        if self._settings_window is not None:
+            self._settings_window.refresh()
+
     def browse_folder(self):
-        """Browse for folder - uses zenity if available, falls back to tkinter"""
+        """Ask for the folder to save to."""
         initial_dir = self.save_path_var.get()
-        path = zenity_file_dialog(directory=True, initial_dir=initial_dir,
-                                  title="Select Save Location")
-        if path:
+
+        def use(path):
             self.save_path_var.set(path)
-            return
-        folder = filedialog.askdirectory(initialdir=initial_dir)
-        if folder:
-            self.save_path_var.set(folder)
+            self._show_settings_change()
+
+        choose_path(
+            self.root, use,
+            lambda: filedialog.askdirectory(initialdir=initial_dir),
+            directory=True, initial_dir=initial_dir,
+            title="Select Save Location")
 
     def _refresh_cookies(self):
         """Force re-extract cookies from the selected browser"""
@@ -101,21 +108,21 @@ class DownloadTabMixin:
                                    "Make sure you are logged into YouTube in your browser.")
 
     def browse_cookies_file(self):
-        """Browse for a cookies.txt file - uses zenity if available"""
+        """Ask for a cookies.txt file."""
         initial_dir = os.path.expanduser("~")
-        path = zenity_file_dialog(
-            initial_dir=initial_dir, title="Select cookies.txt file",
-            file_filter=["Text files (*.txt) | *.txt", "All files | *"])
-        if path:
+
+        def use(path):
             self.cookies_file_var.set(path)
             self.browser_var.set("none")
-            return
-        filepath = filedialog.askopenfilename(
-            initialdir=initial_dir, title="Select cookies.txt file",
-            filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
-        if filepath:
-            self.cookies_file_var.set(filepath)
-            self.browser_var.set("none")
+            self._show_settings_change()
+
+        choose_path(
+            self.root, use,
+            lambda: filedialog.askopenfilename(
+                initialdir=initial_dir, title="Select cookies.txt file",
+                filetypes=[("Text files", "*.txt"), ("All files", "*.*")]),
+            initial_dir=initial_dir, title="Select cookies.txt file",
+            file_filter=["Text files (*.txt) | *.txt", "All files | *"])
 
     def _open_download_folder(self):
         """Open the folder of the last download"""

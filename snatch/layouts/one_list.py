@@ -240,6 +240,14 @@ class OneListLayout(PlainLayout):
             app.search_var.set(text)
             app._perform_search()
 
+    def _search_channel(self, _event):
+        """Enter in Channel: search it for the words in the one box."""
+        app = self.app
+        text = app.url_var.get().strip()
+        if text and not (app._is_valid_url(text) or BARE_LINK_RE.fullmatch(text)):
+            app.search_var.set(text)
+        app._perform_search()
+
     # ── The list page ────────────────────────────────────────────────
 
     def build_download_page(self, parent):
@@ -544,6 +552,7 @@ class OneListLayout(PlainLayout):
         filters = ttk.Frame(page)
         filters.grid(row=0, column=0, sticky=tk.EW, pady=(0, 10))
         self._build_search_filters(filters)
+        self.app.search_channel_entry.bind("<Return>", self._search_channel)
 
         middle = ttk.Frame(page)
         middle.grid(row=1, column=0, sticky=tk.NSEW)

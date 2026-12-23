@@ -313,7 +313,7 @@ class SearchHost(SearchTabMixin):
         self._stop_search_anim = MagicMock()
         self._cookie_state = lambda: ("", "none")
         self._get_base_cmd = lambda: ["yt-dlp"]
-        self._get_cookie_args = lambda state: []
+        self._get_cookie_args = lambda state, url=None: []
 
 
 def test_arrowing_through_rows_starts_one_date_fetch(monkeypatch):
@@ -331,7 +331,8 @@ def test_arrowing_through_rows_starts_one_date_fetch(monkeypatch):
 def test_a_clicked_row_still_gets_its_date(monkeypatch):
     host = SearchHost()
     monkeypatch.setattr(search_tab.subprocess, "run", lambda cmd, **kw:
-                        SimpleNamespace(stdout="20240131\n", returncode=0))
+                        SimpleNamespace(stdout="20240131\n", stderr="",
+                                        returncode=0))
     monkeypatch.setattr(search_tab.threading, "Thread", lambda target, daemon:
                         SimpleNamespace(start=target))
     host.search_tree.selected = "2"

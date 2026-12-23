@@ -140,6 +140,7 @@ def test_get_cookie_args_uses_the_snapshot_it_is_given(monkeypatch):
     class Host:
         def __init__(self):
             self.failed_cookie_args = []
+            self._links_without_cookies = {}
 
     args = DownloaderMixin._get_cookie_args(Host(), ("/tmp/c.txt", "firefox"))
 
@@ -154,6 +155,7 @@ def test_a_source_already_known_to_fail_is_dropped(monkeypatch):
     class Host:
         def __init__(self):
             self.failed_cookie_args = ["--cookies-from-browser", "chrome"]
+            self._links_without_cookies = {}
 
     assert DownloaderMixin._get_cookie_args(Host(), ("", "chrome")) == []
 

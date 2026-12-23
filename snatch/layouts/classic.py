@@ -64,7 +64,7 @@ class ClassicLayout(Layout):
                                         style="Version.TLabel")
         app.version_label.pack(side=tk.LEFT, padx=(0, 10))
 
-        app.ytdlp_update_btn = ttk.Button(version_frame, text="Up to date",
+        app.ytdlp_update_btn = ttk.Button(version_frame, text=app.ytdlp_idle_text,
                                       command=app.update_ytdlp, style="Small.TButton",
                                       state=tk.DISABLED)
         app.ytdlp_update_btn.pack(side=tk.LEFT)
@@ -297,6 +297,8 @@ class ClassicLayout(Layout):
 
         app.status_label = ttk.Label(progress_frame, textvariable=app.status_var,
                                        style="Status.TLabel")
+        app.status_label.bind("<Configure>", lambda e: app.status_label.config(
+            wraplength=max(e.width - 4, 100)))
         app.status_label.pack(fill=tk.X)
 
         # ── Row 6: Buttons + Toggles (full width) ───────────────────

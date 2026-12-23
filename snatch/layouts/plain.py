@@ -160,7 +160,7 @@ class PlainLayout(Layout):
             app._show_app_update(app.available_app_version,
                                  app.app_update_offer)
         # Never shown: Settings has the button, and copies this one's state.
-        app.ytdlp_update_btn = ttk.Button(slot, text="Up to date",
+        app.ytdlp_update_btn = ttk.Button(slot, text=app.ytdlp_idle_text,
                                           state=tk.DISABLED)
 
     def _build_disclaimer(self, parent, wrap):

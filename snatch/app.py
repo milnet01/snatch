@@ -438,7 +438,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self.status_var.set("Ready")
         # Stop active player and animation before destroying widgets
         self._stop_player()
-        self._stop_search_anim()
+        self._abandon_search()
 
         # Clean up before destroying widgets
         self._cleanup_toggles()
@@ -463,8 +463,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._load_history_into_tree()
         self._refresh_queue_tree()
 
-        # Restore the update button. create_widgets rebuilds it as a disabled
-        # "Up to date", while version_var survives and keeps showing the old
+        # Restore the update button. create_widgets rebuilds it
+        # disabled, while version_var survives and keeps showing the old
         # text — so a user with a pending yt-dlp update who changed theme was
         # left with a disabled button contradicting the label and no route to
         # the update until restart.

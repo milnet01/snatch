@@ -57,7 +57,7 @@ class _SearchHost(SearchTabMixin):
     def _get_base_cmd(self):
         return ["yt-dlp"]
 
-    def _get_cookie_args(self, _state):
+    def _get_cookie_args(self, _state, _url=None):
         return []
 
     def _display_search_results(self, entries, generation=None):
@@ -90,7 +90,7 @@ class _FormatsHost(DownloaderMixin):
         self.format_list_updated = False
         self.errors = []
 
-    def _get_cookie_args(self, _state):
+    def _get_cookie_args(self, _state, _url=None):
         return []
 
     def _probe_formats(self, _url, _cookie_args):

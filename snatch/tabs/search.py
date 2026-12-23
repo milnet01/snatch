@@ -9,7 +9,7 @@ from tkinter import messagebox
 from urllib.parse import quote
 
 from ..utils import format_duration, format_view_count, clear_treeview
-from ..platform_utils import no_window_kwargs
+from ..cookies import run_lookup
 from ..logging_setup import get_logger
 from ..layouts.base import Layout
 from ..quality import best_spec
@@ -247,8 +247,6 @@ class SearchTabMixin:
             generation = getattr(self, "_search_generation", 0)
         try:
             log.info("Searching: %s", search_target)
-            cmd = self._get_base_cmd()
-            cmd.extend(self._get_cookie_args(cookie_state))
             # --flat-playlist lists the results without fully extracting every
             # video. Measured 2026-08-19 on a 20-result search: 3.3s / 23 KB
             # with it, ~40s / 11.5 MB without. The slow path made the UI look
@@ -261,12 +259,21 @@ class SearchTabMixin:
             # (/@handle/videos and /@handle/search?query=): each returns flat
             # `_type: url` video entries, not a nested tab playlist, so the
             # one-level walk below is right for every target it is given.
-            cmd.extend(["-J", "--flat-playlist", "--playlist-end", str(max_results),
-                        "--", search_target])
-
-            result = subprocess.run(cmd, capture_output=True, text=True,
-                                    timeout=SEARCH_TIMEOUT_SEC,
-                                    **no_window_kwargs())
+            query = ["-J", "--flat-playlist", "--playlist-end",
+                     str(max_results), "--", search_target]
+            cookie_args = self._get_cookie_args(cookie_state, search_target)
+            result = run_lookup(self._get_base_cmd(), cookie_args, query,
+                                SEARCH_TIMEOUT_SEC)
+            # Partly failed searches still list what they found.
+            if (result.returncode != 0 and cookie_args
+                    and result.stdout.strip() in ("", "null")):
+                log.info("Searching again without cookies: %s", result.stderr)
+                retry = run_lookup(self._get_base_cmd(), [], query,
+                                   SEARCH_TIMEOUT_SEC)
+                if retry.returncode == 0:
+                    self._skip_cookies(search_target, cookie_args,
+                                       result.stderr)
+                result = retry
 
             # Try parsing results even on non-zero exit (partial failures
             # like age-restricted videos still yield valid JSON output)
@@ -288,7 +295,8 @@ class SearchTabMixin:
             # private and region-blocked videos, and entry.get() then raises
             # AttributeError -- in _display_search_results that is an
             # unhandled Tk traceback with the tree half-populated (SNAT-0050).
-            entries = [e for e in (data.get("entries") or [])
+            # The whole reply is null when the search itself failed.
+            entries = [e for e in ((data or {}).get("entries") or [])
                        if isinstance(e, dict)]
             del data  # Free large JSON response
 
@@ -362,17 +370,20 @@ class SearchTabMixin:
         display = "\n".join(errors) if errors else raw
         messagebox.showerror("Search Error", display[:500])
 
+    def _abandon_search(self):
+        """Let a running search come to nothing."""
+        self._stop_search_anim()
+        self._search_generation = getattr(self, "_search_generation", 0) + 1
+        # It will never report back, so it must not keep Search blocked.
+        self.is_searching = False
+        self._cancel_date_fetches()
+
     def _clear_search(self):
         """Clear search field and results"""
-        self._stop_search_anim()
+        self._abandon_search()
         self.search_var.set("")
         self.search_channel_var.set("")
         clear_treeview(self.search_tree)
-        self._search_generation = getattr(self, "_search_generation", 0) + 1
-        # The search being abandoned will never report back, so it must not
-        # keep the Search button blocked.
-        self.is_searching = False
-        self._cancel_date_fetches()
         self.search_results = []
         self.search_status_var.set("")
 
@@ -441,13 +452,10 @@ class SearchTabMixin:
         def worker():
             date = ""
             try:
-                cmd = self._get_base_cmd()
-                cmd.extend(self._get_cookie_args(cookie_state))
-                cmd.extend(["--skip-download", "--print", "%(upload_date)s",
-                            "--", url])
-                done = subprocess.run(cmd, capture_output=True, text=True,
-                                      timeout=DATE_FETCH_TIMEOUT_SEC,
-                                      **no_window_kwargs())
+                done = run_lookup(
+                    self._get_base_cmd(), self._get_cookie_args(cookie_state, url),
+                    ["--skip-download", "--print", "%(upload_date)s",
+                     "--", url], DATE_FETCH_TIMEOUT_SEC)
                 lines = done.stdout.strip().splitlines()
                 date = lines[-1] if lines else ""
             except subprocess.TimeoutExpired:
@@ -486,12 +494,10 @@ class SearchTabMixin:
         url = _entry_url(entry)
         if not url.startswith(("http://", "https://")):
             return
-        cmd = self._get_base_cmd()
-        cmd.extend(self._get_cookie_args(cookie_state))
-        cmd.extend(["-J", "--flat-playlist", "--playlist-end", "1", "--", url])
-        done = subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=PLAYLIST_PICTURE_TIMEOUT_SEC,
-                              **no_window_kwargs())
+        done = run_lookup(
+            self._get_base_cmd(), self._get_cookie_args(cookie_state, url),
+            ["-J", "--flat-playlist", "--playlist-end", "1", "--", url],
+            PLAYLIST_PICTURE_TIMEOUT_SEC)
         entry["thumbnails"] = json.loads(done.stdout).get("thumbnails")
 
     def _get_selected_search_url(self):

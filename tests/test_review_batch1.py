@@ -105,7 +105,7 @@ class FetchHost(DownloaderMixin):
         self._show_error = MagicMock()
 
 
-def test_audio_only_cookie_fallback_marks_the_cookies_failed():
+def test_audio_only_cookie_fallback_skips_the_cookies_for_that_link():
     audio = {"formats": [{"format_id": "1", "vcodec": "none",
                           "acodec": "opus", "ext": "webm"}]}
     video = {"formats": [{"format_id": "2", "vcodec": "avc1",
@@ -116,9 +116,11 @@ def test_audio_only_cookie_fallback_marks_the_cookies_failed():
     host._probe_formats = lambda url, args: ok(audio if args else video)
     state = ("", "chrome")
     host._fetch_formats_thread("https://example.invalid/v", state)
-    assert host.failed_cookie_args == ["--cookies-from-browser", "chrome"]
     # so the download that follows does not rebuild the same cookies
-    assert host._get_cookie_args(state) == []
+    assert host._get_cookie_args(state, "https://example.invalid/v") == []
+    # and another video, which may need them, still gets them (SNAT-0150)
+    assert host._get_cookie_args(state, "https://example.invalid/w") == [
+        "--cookies-from-browser", "chrome"]
 
 
 # -- SNAT-0106: history records the file ---------------------------------

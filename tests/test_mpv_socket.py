@@ -210,7 +210,14 @@ def test_the_cookie_path_is_passed_as_a_single_pair(host, tmp_path):
     host._play_in_mpv("https://example.com/v.mp4")
 
     passed = [a for a in _FakePopen.last_cmd if "cookies=" in a]
-    assert passed == [f"--ytdl-raw-options-append=cookies={cookies}"]
+    option, _, copy = passed[0].partition("=cookies=")
+    assert option == "--ytdl-raw-options-append"
+    # A copy: mpv's yt-dlp writes the file again as it exits.
+    assert copy != str(cookies)
+    with open(copy, encoding="utf-8") as f:
+        assert f.read() == "# netscape"
+    host._stop_player()
+    assert not os.path.exists(copy) and cookies.exists()
 
 
 def test_a_selected_browser_wins_over_cookies_txt(host, tmp_path):

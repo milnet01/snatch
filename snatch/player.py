@@ -13,7 +13,7 @@ import threading
 
 from .theme import get_theme
 from .utils import format_duration
-from .cookies import get_cookie_args
+from .cookies import copy_cookies, get_cookie_args
 from .platform_utils import (open_path, no_window_kwargs, is_windows,
                              is_macos, find_mpv, find_ytdlp, install_hint)
 from .logging_setup import get_logger
@@ -21,7 +21,8 @@ from .logging_setup import get_logger
 log = get_logger(__name__)
 
 
-def _no_player_message():
+def _no_player_message(
+        outcome="Videos open in your browser instead."):
     """Explain how to get in-app playback, in terms of THIS platform.
 
     The embedded player shells out to mpv. Only the Windows build bundles it;
@@ -32,7 +33,7 @@ def _no_player_message():
     which two other messages share (SNAT-0053).
     """
     return ("No in-app player.\n\n"
-            "Snatch opened the video in your browser instead.\n\n"
+            f"{outcome}\n\n"
             "For playback inside Snatch:\n"
             f"{install_hint('mpv')}\n\n"
             "Then restart the app.")
@@ -88,6 +89,10 @@ class PlayerMixin:
     _mpv_ytdlp_conf = None
     # Its log, read when it fails; only the end, which holds the reason.
     _mpv_log = None
+    # The running player's own copy of the cookies file.
+    _mpv_cookies = None
+    # How often Pause was pressed, so a late answer cannot undo a press.
+    _pause_clicks = 0
     # Whether the running player has given a position yet, for the log.
     _play_began = False
     MPV_LOG_TAIL_BYTES = 65536
@@ -135,8 +140,8 @@ class PlayerMixin:
             shutil.rmtree(socket_dir, ignore_errors=True)
             self._mpv_socket_dir = None
         self.mpv_socket_path = ""
-        used = self._mpv_ytdlp_conf, self._mpv_log
-        self._mpv_ytdlp_conf = self._mpv_log = None
+        used = self._mpv_ytdlp_conf, self._mpv_log, self._mpv_cookies
+        self._mpv_ytdlp_conf = self._mpv_log = self._mpv_cookies = None
         for path in filter(None, used):
             try:
                 os.unlink(path)
@@ -173,6 +178,18 @@ class PlayerMixin:
             f.write("\n".join(lines) + "\n")
         return path
 
+    @staticmethod
+    def _open_in_browser(url):
+        """Hand `url` to the system. False if that failed."""
+        try:
+            open_path(url)
+        except OSError:
+            # open_path is os.startfile or a Popen of open/xdg-open, so a
+            # missing opener or a refused exec both arrive as OSError.
+            log.warning("Handing %s to the browser failed", url, exc_info=True)
+            return False
+        return True
+
     def _play_in_mpv(self, url, title=""):
         """Launch mpv embedded in the player frame"""
         from tkinter import messagebox
@@ -188,14 +205,9 @@ class PlayerMixin:
         # browser.
         mpv_bin = find_mpv()
         if not mpv_bin:
-            try:
-                open_path(url)
-            except OSError:
-                # open_path is os.startfile or a Popen of open/xdg-open, so a
-                # missing opener or a refused exec both arrive as OSError.
-                log.warning("Handing %s to the system player failed",
-                            url, exc_info=True)
-                messagebox.showerror("Error", _no_player_message())
+            if not self._open_in_browser(url):
+                messagebox.showerror("Error", _no_player_message(
+                    "The video could not be opened in your browser either."))
             return
 
         self._stop_player()
@@ -213,6 +225,11 @@ class PlayerMixin:
             "--no-terminal",
             f"--volume={self.volume_var.get()}",
         ]
+        # Left to mpv, a key pressed or a double-click made over the video
+        # never reaches Snatch, and Escape did not leave fullscreen. Without
+        # IPC Snatch's own controls are off, so mpv's have to stay.
+        if ipc_args:
+            cmd += ["--input-vo-keyboard=no", "--input-cursor=no"]
         # With Vulkan, mpv rebuilds its drawing surface over and over until
         # the first picture arrives. A slow video then runs it out of open
         # files, and it goes black or crashes (SNAT-0142).
@@ -237,6 +254,9 @@ class PlayerMixin:
                                       self.browser_var.get())
         if cookie_args:
             flag, value = cookie_args
+            if flag == "--cookies":
+                value = self._mpv_cookies = copy_cookies(value)
+        if cookie_args and value:
             # -append rather than plain --ytdl-raw-options: that option is
             # a comma-separated key/value LIST, so a comma anywhere in the
             # path silently corrupts the parse and the cookies are lost
@@ -266,7 +286,8 @@ class PlayerMixin:
         try:
             self.mpv_process = subprocess.Popen(
                 cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                env=_embedding_env(), **no_window_kwargs())
+                env=_embedding_env(), start_new_session=not is_windows(),
+                **no_window_kwargs())
         except OSError as exc:
             # mpv never started (missing, not executable, refused), so
             # nothing will use the socket directory, and the controls go
@@ -278,7 +299,10 @@ class PlayerMixin:
             if self._ipc_supported():
                 self.player_time_var.set("--:-- / --:--")
             if isinstance(exc, FileNotFoundError):
-                text = _no_player_message()
+                text = _no_player_message(
+                    "Snatch opened the video in your browser instead."
+                    if self._open_in_browser(url) else
+                    "The video could not be opened in your browser either.")
             else:
                 text = f"Could not start the player:\n{exc}"
             self.player_status_label.config(text=text)
@@ -421,17 +445,17 @@ class PlayerMixin:
         if not self.mpv_process or self.mpv_process.poll() is not None:
             self._play_search_result()
             return
+        self._pause_clicks += 1
         self.player_paused = not self.player_paused
         self._mpv_set_property("pause", self.player_paused)
         self.play_pause_btn.config(text="Play" if self.player_paused else "Pause")
 
     def _stop_player(self, blocking=False):
-        """Stop mpv and clean up.
+        """Stop mpv, and the yt-dlp it may have running, and clean up.
 
-        mpv is asked to exit here, but waiting for it, and killing it if it
-        will not, happens on a worker: that wait was up to 3 + 2 s on the Tk
-        thread. `blocking=True` waits here, for the app's own shutdown,
-        where a daemon thread would be cut off.
+        Asking, waiting and insisting happen on a worker: that is up to
+        3 + 2 s, and more on Windows. `blocking=True` waits here, for the
+        app's own shutdown, where a daemon thread would be cut off.
         """
         if self.player_update_id:
             self.root.after_cancel(self.player_update_id)
@@ -446,15 +470,13 @@ class PlayerMixin:
         proc = self.mpv_process
         self.mpv_process = None
         if proc:
-            try:
-                proc.terminate()
-            except OSError:
-                # A process that has already gone.
-                log.debug("Terminating mpv failed", exc_info=True)
+            # Here because downloader imports layouts.base, which imports this.
+            from .downloader import stop_processes
+            stop = ([proc], self.TERMINATE_GRACE_SEC, self.KILL_GRACE_SEC)
             if blocking:
-                self._reap_mpv(proc)
+                stop_processes(*stop)
             else:
-                threading.Thread(target=self._reap_mpv, args=(proc,),
+                threading.Thread(target=stop_processes, args=stop,
                                  daemon=True).start()
 
         self._remove_ipc_socket_dir()
@@ -467,23 +489,6 @@ class PlayerMixin:
         self.player_status_label.config(text="No video loaded",
                                         fg=get_theme().FG_DIM)
         self.player_status_label.place(relx=0.5, rely=0.5, anchor="center")
-
-    def _reap_mpv(self, proc):
-        """Wait for a terminated mpv, kill it if it stays, and reap it."""
-        try:
-            proc.wait(timeout=self.TERMINATE_GRACE_SEC)
-        except subprocess.TimeoutExpired:
-            try:
-                proc.kill()
-                # Reap it, as cancel_download does: a killed process nobody
-                # waits on lingers as a zombie (STANDARDS.md 6.3 item 3).
-                proc.wait(timeout=self.KILL_GRACE_SEC)
-            except subprocess.TimeoutExpired:
-                log.debug("mpv had not exited after kill()")
-            except OSError:
-                log.debug("Killing mpv failed", exc_info=True)
-        except OSError:
-            log.debug("Tearing down the mpv process failed", exc_info=True)
 
     def _on_volume_change(self, value):
         """Update mpv volume, coalescing a drag into a single send.
@@ -538,11 +543,14 @@ class PlayerMixin:
             return
 
         proc = self.mpv_process
+        clicks = self._pause_clicks
 
         def poll():
             pos = self._mpv_get_property("time-pos")
             dur = self._mpv_get_property("duration")
-            self.root.after(0, lambda: self._apply_player_state(pos, dur, proc))
+            paused = self._mpv_get_property("pause")
+            self.root.after(0, lambda: self._apply_player_state(
+                pos, dur, proc, paused, clicks))
 
         threading.Thread(target=poll, daemon=True).start()
 
@@ -562,7 +570,8 @@ class PlayerMixin:
             self.player_status_label.config(
                 text=f"This video could not be played here.\n{reason}")
 
-    def _apply_player_state(self, pos, dur, proc=None):
+    def _apply_player_state(self, pos, dur, proc=None, paused=None,
+                            clicks=None):
         """Update the seek bar and schedule the next poll. Main thread.
 
         The next poll is scheduled from here rather than from
@@ -580,6 +589,13 @@ class PlayerMixin:
         if self.mpv_process.poll() is not None:
             self._player_exited()
             return
+
+        # mpv pauses by itself at the end of a video. An answer asked for
+        # before the user's last click is out of date.
+        if (isinstance(paused, bool) and clicks == self._pause_clicks
+                and paused != self.player_paused):
+            self.player_paused = paused
+            self.play_pause_btn.config(text="Play" if paused else "Pause")
 
         if pos is not None and not self._play_began:
             self._play_began = True

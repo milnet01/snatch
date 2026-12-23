@@ -206,7 +206,6 @@ class SettingsWindow(tk.Toplevel):
 
     def _change_folder(self):
         self.app.browse_folder()
-        self.refresh()
 
     def _browser_changed(self):
         self.app._on_browser_changed()
@@ -214,7 +213,6 @@ class SettingsWindow(tk.Toplevel):
 
     def _choose_cookies(self):
         self.app.browse_cookies_file()
-        self.refresh()
 
     def _forget_cookies(self):
         self.app.cookies_file_var.set("")

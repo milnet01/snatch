@@ -168,7 +168,7 @@ def test_output_template(host, tmp_path):
     start_queue(host, URLS[0])
     job = host.started[0]
     job.host = host
-    assert _output_template(job).endswith("%(title)s [%(id)s].%(ext)s")
+    assert _output_template(job).endswith("%(title).180B [%(id)s].%(ext)s")
 
     host.cancel_download()
     host.queue_at_once_var.set("1")
@@ -176,7 +176,7 @@ def test_output_template(host, tmp_path):
     start_queue(host, URLS[1])
     job = host.started[0]
     job.host = host
-    assert _output_template(job) == "%(title)s.%(ext)s"
+    assert _output_template(job) == "%(title).180B.%(ext)s"
 
 
 def test_a_speed_limit_keeps_the_plain_template(tmp_path, monkeypatch):
@@ -185,7 +185,7 @@ def test_a_speed_limit_keeps_the_plain_template(tmp_path, monkeypatch):
     start_queue(host, URLS[0])
     job = host.started[0]
     job.host = host
-    assert _output_template(job) == "%(title)s.%(ext)s"
+    assert _output_template(job) == "%(title).180B.%(ext)s"
 
 
 # INV-5
@@ -335,7 +335,7 @@ def test_single_download_command(host, tmp_path):
     cmd = host._download_cmd(host.started[0])
     # The folder travels in -P, the template alone in -o (SNAT-0103).
     assert cmd[cmd.index("-P") + 1] == "home:" + str(tmp_path)
-    assert cmd[cmd.index("-o") + 1] == "%(title)s.%(ext)s"
+    assert cmd[cmd.index("-o") + 1] == "%(title).180B.%(ext)s"
 
 
 def test_second_single_download_is_busy(host):

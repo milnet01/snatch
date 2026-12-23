@@ -4,11 +4,14 @@ import contextlib
 import errno
 import os
 import json
+import shutil
 import stat
 import subprocess
+import threading
 
 from .logging_setup import get_logger
-from .platform_utils import create_private_file, is_windows
+from .platform_utils import (create_private_file, is_windows,
+                             no_window_kwargs)
 
 log = get_logger(__name__)
 
@@ -247,10 +250,52 @@ def format_view_count(views):
     return str(views)
 
 
-def zenity_file_dialog(*, directory=False, initial_dir="", title="", file_filter=None):
-    """Show a zenity file dialog, returns selected path or None.
-    Falls back to None if zenity is not available (caller should use tkinter fallback).
+def run_captured(cmd, timeout):
+    """Run a helper program and keep what it prints, as text.
+
+    yt-dlp and ffprobe print UTF-8, which is not what Windows assumes, and a
+    file's own tags may hold bytes that are not UTF-8 at all.
     """
+    return subprocess.run(cmd, capture_output=True, encoding="utf-8",
+                          errors="replace", timeout=timeout,
+                          **no_window_kwargs())
+
+
+def choose_path(root, on_path, fallback, **dialog):
+    """Ask for a file or folder; `on_path(path)` runs if one was chosen.
+
+    `dialog` is what zenity_file_dialog takes. zenity is waited for on a
+    worker, or the window would freeze for as long as it is open. `fallback`
+    asks with tkinter's own dialog, where zenity cannot.
+    """
+    def ask_here():
+        path = fallback()
+        if path:
+            on_path(path)
+
+    if not shutil.which("zenity"):
+        ask_here()
+        return
+    if getattr(root, "_choosing_path", False):
+        return  # one dialog at a time
+    root._choosing_path = True
+
+    def chosen(path):
+        root._choosing_path = False
+        if path is None:
+            ask_here()
+        elif path:
+            on_path(path)
+
+    threading.Thread(
+        target=lambda: root.after(
+            0, lambda path=zenity_file_dialog(**dialog): chosen(path)),
+        daemon=True).start()
+
+
+def zenity_file_dialog(*, directory=False, initial_dir="", title="", file_filter=None):
+    """Show a zenity file dialog. The path, "" if the user chose none, or
+    None if zenity could not ask."""
     cmd = ["zenity", "--file-selection", "--filename", initial_dir + "/", "--title", title]
     if directory:
         cmd.append("--directory")
@@ -258,13 +303,17 @@ def zenity_file_dialog(*, directory=False, initial_dir="", title="", file_filter
         for f in file_filter:
             cmd.extend(["--file-filter", f])
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True,
-                                timeout=ZENITY_DIALOG_TIMEOUT_SEC)
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip()
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        pass
-    return None
+        result = run_captured(cmd, ZENITY_DIALOG_TIMEOUT_SEC)
+    except subprocess.TimeoutExpired:
+        return ""
+    except OSError:
+        log.warning("Could not run zenity", exc_info=True)
+        return None
+    # 1 is Cancel. Anything else but 0 is zenity failing to open a window.
+    if result.returncode not in (0, 1):
+        log.warning("zenity failed: %s", result.stderr.strip())
+        return None
+    return result.stdout.strip() if result.returncode == 0 else ""
 
 
 def clear_treeview(tree):

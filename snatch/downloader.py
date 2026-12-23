@@ -1,5 +1,6 @@
 """Download engine, format fetching/filtering, and queue management"""
 
+import contextlib
 import os
 import re
 import collections
@@ -17,7 +18,8 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 from .utils import format_duration, format_filesize, clear_treeview
-from .cookies import extract_browser_cookies, get_cookie_args
+from .cookies import (cookie_source, extract_browser_cookies, get_cookie_args,
+                      run_lookup)
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
@@ -43,17 +45,18 @@ THUMBNAIL_TYPES = ("JPEG", "PNG", "WEBP", "GIF")
 QUEUE_AT_ONCE_CHOICES = ("1", "2", "3")
 # What the speed limit menu offers, as yt-dlp's --limit-rate takes it.
 SPEED_LIMITS = ("Unlimited", "1M", "2M", "5M", "10M", "20M")
-OUTPUT_TEMPLATE = "%(title)s.%(ext)s"
+# 180 bytes of title: a file name may hold 255, and yt-dlp adds to it.
+OUTPUT_TEMPLATE = "%(title).180B.%(ext)s"
 # Two videos with one title would write one file. yt-dlp's lock does not stop
 # that: sanitize_open falls back to a plain open, and never locks on Windows.
-PARALLEL_OUTPUT_TEMPLATE = "%(title)s [%(id)s].%(ext)s"
+PARALLEL_OUTPUT_TEMPLATE = "%(title).180B [%(id)s].%(ext)s"
 # yt-dlp output lines never shown in the status bar. [Cookies] lines can name
 # the browser's cookie-store path (STANDARDS.md 5.2).
 STATUS_HIDDEN_PREFIXES = ("[debug]", "[Cookies]")
 QUEUE_FINISHED_STATES = ("Done", "Failed", "Cancelled")
 QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
-MAX_SAVED_QUEUE_ROWS = 1000
+MAX_SAVED_QUEUE_ROWS = 10_000
 QUEUE_TITLE_CHARS = 60
 FAILURE_REASON_CHARS = 200
 # Parts of yt-dlp errors that are the same trouble on every site.
@@ -62,6 +65,10 @@ KNOWN_FAILURES = (
      "The disk is full. Free some space, then try again."),
     ("Failed to resolve",
      "The site could not be reached. Check your internet connection."))
+SIGN_IN_HINT = (
+    "\n\nIf this video is age-restricted or asks you to sign in, choose the "
+    "browser you are signed in with (in Settings, under Private videos) and "
+    "try again.")
 ALREADY_THERE_RE = re.compile(
     r"\[download\] (.+) has already been downloaded")
 ALREADY_THERE_TEXT = ("Nothing was downloaded: this folder already has a file "
@@ -173,6 +180,21 @@ def failure_reason(lines):
     if not reason or "cookie" in reason.lower():
         return "Download failed"
     return reason[:FAILURE_REASON_CHARS]
+
+
+def nothing_found_reason(stderr):
+    """Why a lookup that worked found nothing to download, or "".
+
+    The site's own reason comes as a warning then, before two that only say
+    there is nothing.
+    """
+    warnings = [line.replace("WARNING: ", "ERROR: ", 1)
+                for line in (stderr or "").splitlines()
+                if line.startswith("WARNING: ") and not line.endswith(
+                    ("No video formats found!",
+                     "Requested format is not available"))]
+    reason = failure_reason(warnings)
+    return "" if reason == "Download failed" else reason
 
 
 def stream_codecs(fmt):
@@ -293,14 +315,29 @@ def _signal_tree(proc, sig, fallback):
         pass  # already gone
 
 
+def _group_lives(group):
+    """True while any process of a group that was ours is left."""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        pass  # macOS says so for a group of zombies; the deadline bounds it
+    return True
+
+
 def stop_processes(procs, terminate_grace_sec, kill_grace_sec,
                    clock=time.monotonic):
     """Ask every process to stop, then insist. Called on the main thread.
 
     The deadlines are shared, so the window waits no longer for three
     processes than for one. On POSIX the signal goes to the process group,
-    so ffmpeg children of yt-dlp stop with it (SNAT-0105).
+    so ffmpeg children of yt-dlp stop with it (SNAT-0105). ffmpeg can take
+    long to stop, and yt-dlp may be gone before it: the group is watched, not
+    only its leader.
     """
+    groups = [group for group in map(_own_group, procs) if group is not None]
+    deadline = clock() + terminate_grace_sec
     for proc in procs:
         try:
             _signal_tree(proc, signal.SIGTERM, proc.terminate)
@@ -313,6 +350,12 @@ def stop_processes(procs, terminate_grace_sec, kill_grace_sec,
                          proc.kill)
         except OSError:
             log.debug("Killing yt-dlp failed", exc_info=True)
+    while (groups := [g for g in groups if _group_lives(g)]) \
+            and clock() < deadline:
+        time.sleep(0.05)
+    for group in groups:
+        with contextlib.suppress(OSError):
+            os.killpg(group, signal.SIGKILL)
     _wait_all(alive, kill_grace_sec, clock)
 
 
@@ -383,6 +426,8 @@ class DownloaderMixin:
     _held_rows = ()
     # The rows this run has finished with, kept if the queue is cleared.
     _ended_rows = ()
+    # Links that worked only without cookies, and the source each was for.
+    _links_without_cookies = {}
     # The link self.formats is for, and the one last_download_title is for.
     formats_url = titled_url = ""
 
@@ -462,7 +507,9 @@ class DownloaderMixin:
             )
             # QuickJS installs as qjs, upstream and on Tumbleweed alike;
             # yt-dlp's "quickjs" resolves to qjs on PATH (SNAT-0028).
-            if shutil.which("qjs"):
+            # Not beside a bundled copy: yt-dlp keeps the last of two, and one
+            # on PATH may be too old for it.
+            if shutil.which("qjs") and not (bundled and bundled[0] == "quickjs"):
                 runtimes.append("quickjs")
             cls._cached_runtimes = runtimes
 
@@ -552,7 +599,7 @@ class DownloaderMixin:
             return ["--concurrent-fragments", fragments]
         return []
 
-    def _get_cookie_args(self, cookie_state):
+    def _get_cookie_args(self, cookie_state, url=None):
         """Get the appropriate cookie arguments for yt-dlp.
 
         `cookie_state` is a (cookies_file, browser) pair from _cookie_state().
@@ -565,14 +612,30 @@ class DownloaderMixin:
         failing arguments and die -- which is worse than not offering the
         source at all, because the format list looks healthy first.
 
-        Keyed on the arguments themselves rather than on a flag, so
-        choosing a different browser is tried afresh with no reset step.
+        Keyed on the source itself rather than on a flag, so choosing a
+        different browser, or changing the file, is tried afresh with no
+        reset step. `url` is a video that may have done better without it.
         """
         cookies_file, browser = cookie_state
         args = get_cookie_args(cookies_file, browser)
-        if args and args == self.failed_cookie_args:
+        source = cookie_source(args)
+        if args and source in (self.failed_cookie_args,
+                               self._links_without_cookies.get(url)):
             return []
         return args
+
+    def _skip_cookies(self, url, args, stderr=""):
+        """`url` worked only without the cookies `args` names.
+
+        The source is given up for everything only when the trouble was with
+        reading it. Anything else, a passing network fault included, says
+        something about this one link.
+        """
+        source = cookie_source(args)
+        self._links_without_cookies = {**self._links_without_cookies,
+                                       url: source}
+        if "cookie" in stderr.lower():
+            self.failed_cookie_args = source
 
     def _extract_browser_cookies(self, browser):
         """Write `browser`'s cookies to cookies.txt; its path, or None.
@@ -671,8 +734,7 @@ class DownloaderMixin:
         returns a payload, just without the video formats -- so the warning
         is the only account of why they are missing.
         """
-        cmd = self._get_base_cmd()
-        cmd.extend(cookie_args)
+        cmd = []
         # --flat-playlist: the probe only needs the entry list, and fully
         # extracting every video measured about 40 s against 3.3 s. A link
         # that names one video while carrying a list id is that video alone
@@ -682,11 +744,8 @@ class DownloaderMixin:
         if is_single_video_link(url):
             cmd.append("--no-playlist")
         cmd.extend(["--", url])
-        # yt-dlp prints UTF-8, which is not what Windows assumes.
-        return subprocess.run(cmd, capture_output=True, encoding="utf-8",
-                              errors="replace",
-                              timeout=self.PROBE_TIMEOUT_SEC,
-                              **no_window_kwargs())
+        return run_lookup(self._get_base_cmd(), cookie_args, cmd,
+                          self.PROBE_TIMEOUT_SEC)
 
     @staticmethod
     def _has_video_format(data):
@@ -745,7 +804,7 @@ class DownloaderMixin:
 
         notes = []
         try:
-            cookie_args = self._get_cookie_args(cookie_state)
+            cookie_args = self._get_cookie_args(cookie_state, url)
             cookies_requested = bool(cookie_args)
 
             self.root.after(0, fresh(lambda: self.status_var.set("Fetching formats...")))
@@ -767,11 +826,12 @@ class DownloaderMixin:
                 try:
                     retry = self._probe_formats(url, [])
                     if retry.returncode == 0:
-                        self.failed_cookie_args = list(cookie_args)
-                        result = retry
+                        self._skip_cookies(url, cookie_args, result.stderr)
                         cookie_args = []
                         notes.append(
                             self._cookie_failure_note(cookie_state[1]))
+                    # Its own failure, too, says more than the cookies' does.
+                    result = retry
                 except subprocess.TimeoutExpired:
                     pass  # Report the original failure below.
 
@@ -794,12 +854,7 @@ class DownloaderMixin:
                     # -- the fetch failed and no cookie source was set --
                     # which covers age gates, sign-in walls and bot checks
                     # alike and cannot rot when yt-dlp rewords an error.
-                    hint = "" if cookies_requested else (
-                        "\n\nIf this video is age-restricted or asks you to "
-                        "sign in, choose the browser you are signed in "
-                        "with (in Settings, under Private videos) and try "
-                        "again."
-                    )
+                    hint = "" if cookies_requested else SIGN_IN_HINT
                     self.root.after(0, fresh(lambda e=error_msg, h=hint:
                                     self._fetch_error(f"Error fetching formats:\n{e}{h}")))
                 return
@@ -827,7 +882,7 @@ class DownloaderMixin:
                             probe_stderr = retry.stderr
                             # As the first fallback does: without this the
                             # download rebuilds the same cookie arguments.
-                            self.failed_cookie_args = list(cookie_args)
+                            self._skip_cookies(url, cookie_args)
                             cookie_args = []
                             notes.append(
                                 " Cookies returned audio only, so they were"
@@ -890,6 +945,12 @@ class DownloaderMixin:
             del data  # Free large JSON — extracted fields are kept above
             parsed = self._parse_format_rows(formats)
             log.info("Found %d formats", len(parsed))
+            reason = "" if parsed else nothing_found_reason(probe_stderr)
+            if reason:
+                hint = "" if cookies_requested else SIGN_IN_HINT
+                self.root.after(0, fresh(lambda reason=reason, hint=hint:
+                                self._fetch_error(f"{reason}{hint}")))
+                return
 
             self.root.after(0, fresh(lambda parsed=parsed, notes=notes:
                                     self._update_format_list(parsed, notes)))
@@ -1374,7 +1435,7 @@ class DownloaderMixin:
                     else OUTPUT_TEMPLATE)
 
         cmd = self._get_base_cmd()
-        cmd.extend(self._get_cookie_args(options["cookie_state"]))
+        cmd.extend(self._get_cookie_args(options["cookie_state"], job.url))
 
         # The folder goes through -P, not into -o: yt-dlp reads % in -o as
         # template syntax, so a folder named with one would change where the
@@ -1766,9 +1827,19 @@ class DownloaderMixin:
         self._queue_video(url, title or url, choice, picked)
         self.url_var.set("")
 
+    def _extend_queue(self, rows):
+        """Add rows, up to what a saved queue brings back; those added."""
+        room = max(0, MAX_SAVED_QUEUE_ROWS - len(self.download_queue))
+        if len(rows) > room:
+            messagebox.showwarning(
+                "Queue full", f"The queue holds {MAX_SAVED_QUEUE_ROWS} videos."
+                f"\n\n{len(rows) - room} could not be added.")
+        self.download_queue.extend(rows[:room])
+        return rows[:room]
+
     def _queue_video(self, url, title, choice, picked=None):
         """Add one video, already checked, to the end of the queue."""
-        self.download_queue.append(queue_row(url, title, choice, picked))
+        self._extend_queue([queue_row(url, title, choice, picked)])
         self._refresh_queue_tree()
         self._save_queue()
 
@@ -2026,7 +2097,7 @@ class DownloaderMixin:
                 # remote JSON and are handed to yt-dlp as-is.
                 if self._is_valid_url(url):
                     added.append(queue_row(url, title, choice))
-        self.download_queue.extend(added)
+        added = self._extend_queue(added)
 
         self._refresh_queue_tree()
         self._save_queue()

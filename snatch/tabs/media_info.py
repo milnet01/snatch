@@ -6,8 +6,8 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-from ..utils import zenity_file_dialog
-from ..platform_utils import find_ffprobe, install_hint, no_window_kwargs
+from ..utils import choose_path, run_captured
+from ..platform_utils import find_ffprobe, install_hint
 from ..logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -27,20 +27,20 @@ class MediaInfoTabMixin:
     def browse_media_file(self):
         """Browse for a media file to analyze"""
         initial_dir = os.path.dirname(self.media_file_var.get()) if self.media_file_var.get() else self.save_path_var.get()
-        path = zenity_file_dialog(initial_dir=initial_dir, title="Select Media File")
-        if path:
+
+        def use(path):
             self.media_file_var.set(path)
             self.analyze_media_file()
-            return
-        filepath = filedialog.askopenfilename(
-            initialdir=initial_dir, title="Select Media File",
-            filetypes=[
-                ("Video files", "*.mp4 *.mkv *.webm *.avi *.mov *.flv *.wmv *.m4v *.ts"),
-                ("Audio files", "*.mp3 *.m4a *.aac *.ogg *.opus *.flac *.wav *.wma"),
-                ("All files", "*.*")])
-        if filepath:
-            self.media_file_var.set(filepath)
-            self.analyze_media_file()
+
+        choose_path(
+            self.root, use,
+            lambda: filedialog.askopenfilename(
+                initialdir=initial_dir, title="Select Media File",
+                filetypes=[
+                    ("Video files", "*.mp4 *.mkv *.webm *.avi *.mov *.flv *.wmv *.m4v *.ts"),
+                    ("Audio files", "*.mp3 *.m4a *.aac *.ogg *.opus *.flac *.wav *.wma"),
+                    ("All files", "*.*")]),
+            initial_dir=initial_dir, title="Select Media File")
 
     def analyze_media_file(self):
         """Run ffprobe on the selected file and display results"""
@@ -86,9 +86,7 @@ class MediaInfoTabMixin:
                 "-pretty",
                 "--", filepath
             ]
-            result = subprocess.run(cmd, capture_output=True, text=True,
-                                    timeout=FFPROBE_TIMEOUT_SEC,
-                                    **no_window_kwargs())
+            result = run_captured(cmd, FFPROBE_TIMEOUT_SEC)
 
             if result.returncode != 0:
                 output = result.stderr.strip() or "ffprobe returned an error."
