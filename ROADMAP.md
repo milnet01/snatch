@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=143 -->
+<!-- ants-roadmap-id-high-water: SNAT=144 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -967,7 +967,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: test.
   Source: session-2026-11-03.
 
-- 🚧 [SNAT-0090] **Clear the real rpmlint findings in the Tumbleweed package.**
+- ✅ [SNAT-0090] **Clear the real rpmlint findings in the Tumbleweed package.**
   The first OBS build of 1.5.0 (home:milnet:snatch, openSUSE_Tumbleweed)
   succeeded and its %check self-test passed, but rpmlint reported:
   - no-changelogname-tag: no snatch.changes file (osc vc makes one).
@@ -990,6 +990,9 @@ and application work. IDs are allocated from `.roadmap-counter`.
   runs desktop-file-validate and reports the file when that fails to
   run. ants-terminal has the package and no such error; finbreak and
   snatch lack it and both have the error.
+  Proven by the 1.6.0 OBS build of 2026-12-23: no-changelogname-tag,
+  macro-in-comment and invalid-desktopfile are gone. Only the four findings
+  judged intended or false above remain.
   **Layman:** Tidy small warnings the openSUSE build service raised about the Snatch package; none stops it installing or working.
   Kind: package.
   Source: obs-build-log-2026-11-16.
@@ -4209,6 +4212,19 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: enhancement.
   Source: user-2026-12-23.
   Lanes: settings, logging.
+
+- 📋 [SNAT-0144] **Fix three small wording and layout faults seen in 1.6.0.**
+  Seen while taking pictures of the released 1.6.0:
+  - A finished queue row reads "Finished <date>, best": history stores the
+    choice's internal word, not "Best quality".
+  - One box, one list: Start now on one row ends with "All queued downloads
+    finished!" while other rows still wait.
+  - Side by side: the yt-dlp version in the left column wraps its last digit
+    onto a second line.
+  **Layman:** Three small things look wrong: a word, a message and a version number that breaks over two lines.
+  Kind: ux.
+  Source: screenshots-of-1.6.0-2026-12-23.
+  Lanes: layouts, queue.
 
 ## Review fixes (2026-11-23)
 
