@@ -106,6 +106,8 @@ class PlainLayout(Layout):
     # How the found video's part of the page is packed.
     FOUND_PACK = {"fill": tk.X}
     shows_ytdlp_lines = False
+    # The first step, while no link has been looked up.
+    PROMPT = "Paste a link to a video or a playlist, then press Find video."
 
     def __init__(self, app=None):
         super().__init__(app)
@@ -232,9 +234,15 @@ class PlainLayout(Layout):
             ttk.Button(line, text=text, command=command,
                        style="Quiet.TButton").pack(side=tk.LEFT, fill=tk.Y,
                                                    padx=(10, 0))
+        self._build_steps(parent)
+
+    def _build_steps(self, parent):
+        """The line that says what to do, and what a found video replaces it
+        with: only one of the two shows."""
         self._prompt = ttk.Label(parent, style="Dim.TLabel")
         self._found = ttk.Frame(parent)
-        self._url_trace = app.url_var.trace_add("write", self._link_edited)
+        self._url_trace = self.app.url_var.trace_add("write",
+                                                     self._link_edited)
 
     def _build_video(self, parent):
         app, theme = self.app, get_theme()
@@ -333,12 +341,11 @@ class PlainLayout(Layout):
 
     # ── Which step is showing ────────────────────────────────────────
 
-    def _show_prompt(self, text="Paste a link to a video or a playlist, then "
-                                "press Find video."):
+    def _show_prompt(self, text=None):
         """Back to the first step."""
         self._found_url = None
         self._found.pack_forget()
-        self._prompt.config(text=text)
+        self._prompt.config(text=text or self.PROMPT)
         self._prompt.pack(anchor=tk.W, pady=(24, 0))
 
     def _show_found(self):
@@ -382,6 +389,8 @@ class PlainLayout(Layout):
 
     def show_playlist(self):
         self._offer_playlist()
+        # A playlist has no picture, and its list needs the room.
+        self._picture.pack_forget()
         # Every video goes through the queue, so one button says it all.
         self.app.download_btn.config(text="Download selected")
         self._add_btn.pack_forget()
@@ -393,6 +402,7 @@ class PlainLayout(Layout):
 
     def hide_playlist(self):
         self.app.playlist_frame.pack_forget()
+        self._picture.pack(**PICTURE_PACK, before=self._words)
 
     # ── Choosing ─────────────────────────────────────────────────────
 
@@ -507,21 +517,24 @@ class PlainLayout(Layout):
             width=RESULT_PICTURE_PX[0] + PICTURE_GAP_PX,
             height=RESULT_PICTURE_PX[1])
 
-    def _build_search_actions(self, parent):
+    def _build_search_actions(self, parent, stacked=False):
+        """What can be done with the chosen result, in a row or a column."""
         app = self.app
         act = ttk.Frame(parent)
+        later = ({"fill": tk.X, "pady": (10, 0)} if stacked else
+                 {"side": tk.LEFT, "fill": tk.Y, "padx": (12, 0)})
         ttk.Button(act, text="Choose quality", style="Go.TButton",
-                   command=app._load_search_to_download).pack(side=tk.LEFT)
+                   command=app._load_search_to_download).pack(
+                       side=tk.TOP if stacked else tk.LEFT)
         ttk.Button(act, text="Add to queue", style="Quiet.TButton",
                    command=lambda: app._queue_search_result(
-                       self.search_choice())
-                   ).pack(side=tk.LEFT, fill=tk.Y, padx=(12, 0))
+                       self.search_choice())).pack(**later)
         # The player's own Play starts the chosen result, except where it is
         # out of use: with no mpv, or on Windows (see build_player).
         if not find_mpv() or not app._ipc_supported():
             ttk.Button(act, text="Play" if find_mpv() else "Open in browser",
                        style="Quiet.TButton", command=app._play_search_result
-                       ).pack(side=tk.LEFT, fill=tk.Y, padx=(12, 0))
+                       ).pack(**later)
         return act
 
     def _search_status(self, parent):

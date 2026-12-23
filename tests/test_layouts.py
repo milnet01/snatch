@@ -52,6 +52,11 @@ def side_by_side(make_app):
     return ready(make_app(layout="side_by_side"))
 
 
+@pytest.fixture
+def one_list(make_app):
+    return ready(make_app(layout="one_list"))
+
+
 def ready(app):
     """Record what would start a lookup or a download, and start neither."""
     app.fetches, app.started = [], []
@@ -234,7 +239,10 @@ def test_download_on_a_playlist_starts_the_marked_videos(app, tmp_path):
     assert [job.url for job in app.started] == [URL + "2"]
 
 
-def test_the_bar_and_cancel_show_only_while_downloading(app, tmp_path):
+@pytest.mark.parametrize("name", ["one_step", "side_by_side"])
+def test_the_bar_and_cancel_show_only_while_downloading(
+        make_app, name, tmp_path):
+    app = ready(make_app(layout=name))
     app.save_path_var.set(str(tmp_path))
     find(app)
     assert not showing(app.layout._running)
@@ -251,6 +259,7 @@ def test_the_bar_and_cancel_show_only_while_downloading(app, tmp_path):
 
 
 def test_looking_up_a_video_leaves_a_running_downloads_bar_alone(app, tmp_path):
+    app.PROGRESS_THROTTLE_SEC = 0
     app.save_path_var.set(str(tmp_path))
     find(app)
     app.layout.download()
@@ -269,6 +278,14 @@ def test_fullscreen_leaves_only_the_player_and_escape_brings_all_back(one_step):
     assert not any(showing(w) for w in others)
     app._toggle_fullscreen()
     assert all(showing(w) for w in others)
+
+
+def test_a_playlist_hides_the_picture_and_a_video_brings_it_back(app):
+    app.url_var.set(URL)
+    app._show_playlist([{"title": "one", "url": URL + "1"}], "Films")
+    assert not showing(app.layout._picture)
+    find(app, URL + "2")
+    assert showing(app.layout._picture)
 
 
 def test_a_search_result_shows_its_title_details_and_later_its_date(app):
@@ -654,3 +671,307 @@ def test_add_to_queue_with_no_format_picked_says_so(app):
     app.layout._set_choice("list")
     app.layout.add_to_queue()
     assert not app.download_queue
+
+
+# ── One box, one list ────────────────────────────────────────────────
+
+
+def listed(app):
+    """(title, detail, [buttons]) for each video in the list."""
+    app.layout._draw_list()
+    rows = []
+    for row in app.layout._list.winfo_children():
+        words = next(w for w in row.winfo_children()
+                     if w.winfo_class() == "TFrame")
+        texts = [label.cget("text") for label in words.winfo_children()]
+        buttons = [w.cget("text") for w in row.winfo_children()
+                   if w.winfo_class() == "TButton"]
+        rows.append((*texts, buttons[::-1]))
+    return rows
+
+
+def press(app, title, text):
+    at = [row[0] for row in listed(app)].index(title)
+    row = app.layout._list.winfo_children()[at]
+    next(w for w in row.winfo_children()
+         if w.winfo_class() == "TButton" and w.cget("text") == text).invoke()
+
+
+def test_the_one_box_takes_a_link_or_a_search(one_list):
+    app = one_list
+    asked = []
+    app.fetch_formats = lambda: asked.append("link")
+    app._perform_search = lambda: asked.append(app.search_var.get())
+    for text, page in ((URL, 0), ("spring blender", 1),
+                       ("AC/DC", 1), ("example.com/watch", 0)):
+        app.url_var.set(text)
+        app.layout._go()
+        assert app._current_tab_position() == page
+    assert asked == ["link", "spring blender", "AC/DC", "link"]
+    assert app.url_entry is app.search_entry
+
+
+def test_the_filters_give_way_to_a_button_back(one_list):
+    app = one_list
+    assert showing(app.layout._filters) and not showing(app.layout._back)
+    app._select_tab_at(1)
+    app.root.update()
+    assert showing(app.layout._back) and not showing(app.layout._filters)
+
+
+def test_the_list_follows_the_queue_and_history_by_itself(one_list, tmp_path):
+    app = one_list
+    app._queue_video(URL, "Sintel", "best")
+    app.root.update()
+    assert len(app.layout._rows) == 1 and showing(app.layout._start_all)
+    app._add_history_entry("Spring", URL, "mp4", str(tmp_path))
+    app.root.update()
+    assert len(app.layout._rows) == 2
+    app._select_tab_at(1)
+    app.root.update()
+    assert not showing(app.layout._start_all)
+
+
+def test_waiting_and_finished_videos_are_one_list(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    app.download_queue = [
+        queue_row(URL, "Sintel", "720p"),
+        dict(queue_row(URL + "2", "Spring"), status="Failed",
+             reason="ERROR: The disk is full"),
+        dict(queue_row(URL + "3", "Done already"), status="Done")]
+    app._add_history_entry("Big Buck Bunny", URL, "1080p mp4", str(tmp_path))
+    waiting = [("Sintel", "Waiting, 720p", ["Start now", "Remove"]),
+               ("Spring", "Stopped: The disk is full", ["Try again", "Remove"])]
+    rows = listed(app)
+    assert rows[:2] == waiting
+    assert rows[2][0] == "Big Buck Bunny" and len(rows) == 3
+    assert rows[2][1].endswith(", 1080p mp4")
+    app.layout._pick("Not finished")
+    assert listed(app) == waiting
+    app.layout._pick("Finished")
+    assert [row[0] for row in listed(app)] == ["Big Buck Bunny"]
+
+
+def test_one_video_starts_alone_and_can_be_removed(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    app.download_queue = [queue_row(URL, "one"), queue_row(URL + "2", "two")]
+    press(app, "two", "Start now")
+    job, = app.started
+    assert job.url == URL + "2"
+    app._job_progress(job, 40.0)
+    assert listed(app) == [("one", "Waiting", ["Remove"]),
+                           ("two", "Downloading, 40%", ["Cancel"])]
+    app._job_merging(job)
+    assert listed(app)[1][1] == "Joining picture and sound"
+    press(app, "one", "Remove")
+    assert [e["title"] for e in app.download_queue] == ["two"]
+    saved = json.loads((tmp_path / "queue.json").read_text())
+    assert "one" not in str(saved)
+
+
+def test_all_waiting_leaves_the_stopped_ones_alone(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    app.download_queue = [queue_row(URL, "one"),
+                          dict(queue_row(URL + "2", "two"), status="Failed")]
+    app.layout._draw_list()
+    assert app.layout._start_all.cget("text") == "Download the one waiting"
+    app.layout._forget_all.invoke()
+    assert [e["title"] for e in app.download_queue] == ["two"]
+    app.download_queue.append(queue_row(URL + "3", "three"))
+    app.layout._start_all.invoke()
+    assert [job.url for job in app.started] == [URL + "3"]
+
+
+def test_a_download_moves_from_the_box_into_the_list(one_list, tmp_path):
+    """Also when it stops, so that it can be tried again."""
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    app.quality = "1080p"
+    app.download_queue = [queue_row(URL + "old", "old")]
+    app.queue_at_once_var.set("3")
+    find(app, formats=HEIGHTS)
+    app.layout.download()
+    assert app.url_var.get() == "" and showing(app.layout._prompt)
+    job, = app.started  # and not the video already waiting
+    assert job.format_spec.startswith("299+140/")
+    assert job.history_format == "1080p"
+    job.eta = "00:40"
+    app._job_progress(job, 62.0)
+    assert listed(app)[1] == ("A film", "Downloading, 62%, about 40 s left",
+                              ["Cancel"])
+    press(app, "A film", "Cancel")
+    assert listed(app)[1:] == [("A film", "Stopped before it finished",
+                            ["Try again", "Remove"])]
+    assert "formats" not in (tmp_path / "queue.json").read_text()
+
+
+def test_a_format_from_the_full_list_is_listed_while_it_runs(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    find(app)
+    app.format_tree.selection_set(app.format_tree.get_children()[0])
+    app.root.update()
+    app.layout.download()
+    job, = app.started
+    app._job_progress(job, 62.0)
+    assert listed(app)[0][1] == "Downloading, 62%"
+    app._job_merging(job)
+    assert listed(app)[0][1] == "Joining picture and sound"
+
+
+def test_a_long_history_is_shown_in_parts(one_list):
+    app = one_list
+    app._history_cache = [{"title": f"film {i}"} for i in range(50)]
+    assert len(listed(app)) == 40 and showing(app.layout._older)
+    app.layout._show_older()
+    assert len(listed(app)) == 50 and not showing(app.layout._older)
+
+
+def test_progress_rewords_a_row_and_does_not_make_it_again(one_list, tmp_path):
+    """Remaking the list at every update would lose a click on it."""
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    find(app)
+    app.layout.download()
+    app.layout._draw_list()
+    before = list(app.layout._rows.values())
+    app._job_progress(app.started[0], 62.0)
+    app.layout._draw_list()
+    assert list(app.layout._rows.values()) == before
+
+
+def test_the_chips_offer_the_main_sizes(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    app.quality = "anywhere"
+    find(app, formats=HEIGHTS)
+    chips = app.layout._chips
+    assert list(chips) == ["2160p", "1080p", "720p", "sound", "more"]
+    assert app.layout._plain_choice() == "1080p" and app.quality == "anywhere"
+    app.layout._chip_clicked("720p")
+    assert app.quality == "720p"
+    app.layout._chip_clicked("more")
+    assert showing(app.layout._all_formats)
+    assert app.layout._plain_choice() == "720p"
+    app.layout.download()
+    assert app.started[0].format_spec.startswith("136+140/")
+
+
+def test_whats_inside_opens_that_file(one_list, monkeypatch):
+    app = one_list
+    seen = []
+    app.analyze_media_file = lambda: seen.append(app.media_file_var.get())
+    app._history_cache = [{"title": "film", "path": "/made/up.mp4"},
+                          {"title": "old", "path": "/made/folder"},
+                          {"title": "older"}]
+    assert [row[2] for row in listed(app)[1:]] == [
+        ["Open file", "Open folder"], []]
+    press(app, "film", "What's inside")
+    assert seen == ["/made/up.mp4"] and app._current_tab_position() == 2
+
+
+def test_fullscreen_from_one_list_and_back(one_list):
+    app = one_list
+    layout = app.layout
+    others = (*layout._around_player, layout._search_side)
+    app._toggle_fullscreen()
+    assert not any(showing(w) for w in others)
+    app._toggle_fullscreen()
+    assert all(showing(w) for w in others)
+    assert layout._search_side.pack_info()["side"] == "right"
+
+
+# ── Found by the cold review of SNAT-0135 ───────────────────────────
+
+
+def test_a_stopped_video_can_be_tried_again_once_the_queue_ends(
+        one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    app.QUEUE_NEXT_ITEM_DELAY_MS = 5
+    app.download_queue = [queue_row(URL, "one")]
+    app._process_queue()
+    app._download_failed(app.started[0], "The disk is full")
+    app.root.update()  # drawn once while the queue still counts as busy
+    app.root.after(60, app.root.quit)
+    app.root.mainloop()
+    app.root.update()
+    row, = app.layout._rows.values()
+    assert "Try again" in [w.cget("text") for w in row.winfo_children()
+                           if w.winfo_class() == "TButton"]
+
+
+@pytest.mark.parametrize("remembered,shown", [
+    ("2160p", "best"), ("1080p", "1080p"), ("480p", "720p")])
+def test_a_playlist_in_one_list_keeps_the_size(one_list, remembered, shown):
+    app = one_list
+    app.quality = remembered
+    app.url_var.set(URL)
+    app._show_playlist([{"title": "one", "url": URL + "1"}], "Films")
+    assert app.layout._plain_choice() == shown
+
+
+def test_the_remembered_size_has_a_chip_when_the_video_has_it(one_list):
+    app = one_list
+    app.quality = "480p"
+    small = dict(HEIGHTS[-2], format_id="135", width=854, height=480)
+    find(app, formats=HEIGHTS + [small])
+    assert "480p" in app.layout._chips
+    assert app.layout._plain_choice() == "480p"
+
+
+def test_a_hand_edited_history_still_lists_the_rest(one_list):
+    app = one_list
+    app._history_cache = [{"title": ["x"], "date": {}, "path": 5}, {},
+                          {"title": "film", "path": "/made/up.mp4"}]
+    assert [row[0] for row in listed(app)] == ["['x']", "Unknown", "film"]
+    press(app, "['x']", "Open file")
+
+
+def test_progress_shows_where_the_list_does_not(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    app.download_queue = [queue_row(URL, "one"), queue_row(URL + "2", "two")]
+    app._process_queue()
+    app.root.update()
+    assert not showing(app.layout._running)
+    assert listed(app)[0][2] == ["Cancel all"]  # it stops the other as well
+    app.layout._pick("Finished")
+    assert showing(app.layout._running)
+    app.layout._pick("Everything")
+    assert not showing(app.layout._running)
+    app._select_tab_at(1)
+    app.root.update()
+    assert showing(app.layout._running)
+
+
+def test_an_emptied_list_leaves_no_gap(one_list):
+    app = one_list
+    app._history_cache = [{"title": f"film {i}"} for i in range(20)]
+    app.layout._draw_list()
+    app.root.update()
+    app.layout._pick("Not finished")
+    app.root.update()
+    assert app.layout._list.winfo_reqheight() <= 1
+
+
+def test_a_missing_folder_is_the_reason_given(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path / "gone"))
+    app.download_queue = [queue_row(URL, "one")]
+    app._process_queue()
+    assert listed(app)[0][1] == "Stopped: The folder to save to is not there"
+
+
+def test_a_theme_change_keeps_a_running_download_in_the_list(one_list, tmp_path):
+    app = one_list
+    app.save_path_var.set(str(tmp_path))
+    find(app)
+    app.layout.download()
+    app._job_progress(app.started[0], 62.0)
+    app.theme_var.set("Nord")
+    app._change_theme()
+    assert listed(app) == [("A film", "Downloading, 62%", ["Cancel"])]

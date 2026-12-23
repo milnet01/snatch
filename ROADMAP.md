@@ -4084,7 +4084,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Rebuild the window on a layout change the way _change_theme does.
   Save the choice in config.json; an unknown value falls back to this one.
   Offer the Layout choice in Settings only once a second layout exists.
-  Built in 0d1653a and aa8d106. "One step at a time" is now the default window. The current window is hidden, not removed: "layout": "classic" in config.json brings it back.
+  Built in 0d1653a and aa8d106. "One step at a time" is now the default window. The old window is not removed: Settings offers it as Classic (SNAT-0134).
 
   Waiting-on: user (May the old window be deleted?, 2026-12-23). Recommendation: yes, once you have used the new one for a week or so. It is a second window to keep working with every change.
 
@@ -4103,7 +4103,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: user-2026-12-23.
   Lanes: ui.
 
-- 📋 [SNAT-0135] **New look, step 3: the "One box, one list" layout.**
+- ✅ [SNAT-0135] **New look, step 3: the "One box, one list" layout.**
   Follows step 2. One field takes a link or a YouTube search; the queue
   and the history show as one list whose rows fill as they download.
   Mockups: .hearth/mockups/main-window/c-one-list.html and

@@ -33,6 +33,7 @@ MODULES = (
     "snatch.instance_lock",
     "snatch.layouts.base",
     "snatch.layouts.classic",
+    "snatch.layouts.one_list",
     "snatch.layouts.one_step",
     "snatch.layouts.plain",
     "snatch.layouts.registry",

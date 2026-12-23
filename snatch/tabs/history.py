@@ -5,12 +5,15 @@ import tkinter as tk
 from tkinter import messagebox
 from datetime import datetime
 
+from ..layouts.base import Layout
 from ..utils import clear_treeview, read_json_file, write_private_json
 from ..utils import open_or_report
 
 
 class HistoryTabMixin:
     """Mixin providing the History tab UI and logic."""
+
+    layout = Layout()  # the app has its own
 
     MAX_HISTORY_ENTRIES = 200
     # In-memory cache to avoid repeated disk reads. Per instance: the methods
@@ -83,6 +86,7 @@ class HistoryTabMixin:
                 entry.get("format", ""),
                 entry.get("path", ""),
             ))
+        self.layout.history_changed()
 
     @staticmethod
     def _safe_resolve_path(path):
@@ -104,7 +108,9 @@ class HistoryTabMixin:
         if not sel:
             messagebox.showinfo("Info", "Select a history entry first")
             return
-        path = self.history_tree.set(sel[0], "path")
+        self._open_history_file(self.history_tree.set(sel[0], "path"))
+
+    def _open_history_file(self, path):
         resolved = self._safe_resolve_path(path)
         # A file for entries that recorded one; older entries hold only the
         # folder, which opens as well.
@@ -119,7 +125,9 @@ class HistoryTabMixin:
         if not sel:
             messagebox.showinfo("Info", "Select a history entry first")
             return
-        path = self.history_tree.set(sel[0], "path")
+        self._open_history_folder(self.history_tree.set(sel[0], "path"))
+
+    def _open_history_folder(self, path):
         resolved = self._safe_resolve_path(path)
         # path may be a file or directory — get the containing folder if it's a file
         if resolved and os.path.isfile(resolved):

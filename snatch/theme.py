@@ -356,6 +356,7 @@ def _setup_plain_styles(style, theme):
     body = ("Helvetica", 11)
     style.configure("Page.TLabel", font=body)
     style.configure("Dim.TLabel", foreground=theme.FG_DIM, font=body)
+    style.configure("Bad.TLabel", foreground=theme.ACCENT, font=body)
     style.configure("Heading.TLabel", font=("Helvetica", 12, "bold"))
     style.configure("VideoTitle.TLabel", font=("Helvetica", 15, "bold"))
 
@@ -422,6 +423,8 @@ def _setup_plain_styles(style, theme):
     style.configure("Footer.TFrame", background=theme.BG_LIGHT)
     style.configure("Footer.TLabel", background=theme.BG_LIGHT,
                     foreground=theme.FG, font=body)
+    style.configure("Footer.Dim.TLabel", background=theme.BG_LIGHT,
+                    foreground=theme.FG_DIM, font=body)
     style.configure("Footer.Horizontal.TProgressbar", background=theme.SUCCESS,
                     lightcolor=theme.SUCCESS, darkcolor=theme.SUCCESS,
                     troughcolor=theme.ENTRY_BG, bordercolor=theme.BORDER)

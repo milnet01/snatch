@@ -60,6 +60,9 @@ class Layout:
     def queue_changed(self):
         """Rows were added, removed, or changed state."""
 
+    def history_changed(self):
+        """A finished download was added, or the history was cleared."""
+
     def downloads_started(self):
         """At least one download is running."""
 

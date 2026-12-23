@@ -35,9 +35,10 @@ snatch/
 ├── layouts/                   # What the window looks like (§2.4)
 │   ├── __init__.py             # Docstring only: importing here makes a cycle
 │   ├── base.py                 # Layout — the hooks, and builders layouts share
-│   ├── plain.py                # PlainLayout — parts the two below share
+│   ├── plain.py                # PlainLayout — parts the three below share
 │   ├── one_step.py             # OneStepLayout — the default
 │   ├── side_by_side.py         # SideBySideLayout — downloads always in view
+│   ├── one_list.py             # OneListLayout — one box, every video in one list
 │   ├── classic.py              # ClassicLayout — everything on one page
 │   └── registry.py             # LAYOUTS by config name, DEFAULT_LAYOUT
 └── tabs/                      # What each page does

@@ -8,8 +8,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from .plain import (BODY, FROM_LIST, PICTURE_PACK, PlainLayout,
-                    fit_lines)
+from .plain import BODY, FROM_LIST, PlainLayout, fit_lines
 from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS
 from ..quality import (ANYWHERE, BEST, SOUND, choice_title, describe, heights,
                        nearest_choice, not_offered_text)
@@ -323,14 +322,8 @@ class SideBySideLayout(PlainLayout):
             self._group_buttons[group].state(["!disabled"])
         self._group_buttons[ALL].pack_forget()
         self._offer_lines()
-        # Its room is needed: a playlist has a list more than a video.
-        self._picture.pack_forget()
         self.app.playlist_frame.pack(fill=tk.X, pady=(0, 12),
                                      before=self._groups)
-
-    def hide_playlist(self):
-        super().hide_playlist()
-        self._picture.pack(**PICTURE_PACK, before=self._words)
 
     def _offer_lines(self):
         """Show the group the remembered quality is in, with it marked."""

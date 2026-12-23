@@ -222,12 +222,15 @@ def heights(formats):
 def nearest_choice(choice, offered):
     """Which of `offered`, best first, stands for a remembered `choice`.
 
-    Never a larger picture than the one remembered, unless all are larger.
+    Never a larger picture than the one remembered, unless all are larger or
+    it was 4K, which the best on offer stands for.
     """
     sizes = [each for each in offered if each not in CHOICES]
     if choice in offered or choice in (BEST, SOUND) or not sizes:
         return choice if choice in offered else offered[0]
     limit = 1080 if choice == ANYWHERE else _height(choice)
+    if BEST in offered and limit >= UHD_SHORT_SIDE:
+        return BEST
     return next((each for each in sizes if _height(each) <= limit), sizes[-1])
 
 

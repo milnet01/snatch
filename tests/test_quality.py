@@ -273,6 +273,8 @@ def test_history_does_not_promise_a_height_it_has_not_seen():
 @pytest.mark.parametrize("choice,offered,expected", [
     ("1440p", ["best", "anywhere", "1080p", "720p"], "1080p"),
     ("360p", ["best", "720p", "480p"], "480p"),
+    ("2160p", ["best", "1080p", "720p"], "best"),
+    ("2160p", ["1080p", "720p"], "1080p"),
     ("720p", ["best", "sound"], "best"),
     ("sound", ["1080p", "720p"], "1080p"),
     ("anywhere", ["2160p", "1080p"], "1080p")])

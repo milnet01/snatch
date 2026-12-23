@@ -1696,6 +1696,14 @@ class DownloaderMixin:
         self._refresh_queue_tree()
         self._save_queue()
 
+    def _remove_from_queue(self, entries):
+        """Take these rows out of the queue. None of them may be running."""
+        gone = {id(entry) for entry in entries}
+        self.download_queue = [e for e in self.download_queue
+                               if id(e) not in gone]
+        self._refresh_queue_tree()
+        self._save_queue()
+
     def _running_rows(self):
         """The queue's rows, less those the current run leaves alone."""
         held = {id(entry) for entry in self._held_rows}
@@ -1771,11 +1779,16 @@ class DownloaderMixin:
                 # Marked Failed, not left waiting: a row that cannot start
                 # would otherwise hold the queue open for ever.
                 if not save_path or not os.path.isdir(save_path):
+                    entry["reason"] = "The folder to save to is not there"
                     self._set_row_status(entry, "Failed")
                     continue
                 choice = entry.get("choice")
                 if is_choice(choice):
-                    how, label = job_args(choice), history_label(choice)
+                    # Known only for a video sent here straight from its
+                    # own quality choice.
+                    formats = entry.get("formats", ())
+                    how = job_args(choice, formats)
+                    label = history_label(choice, formats)
                 else:
                     how = {"format_spec": format_spec, "merge": merge}
                     label = format_label
@@ -1792,6 +1805,7 @@ class DownloaderMixin:
             self.is_processing_queue = False
             self.progress_var.set(100)
             self._update_title_progress()
+            self.layout.queue_changed()
             self._announce_queue_end()
 
     # ── Playlist ────────────────────────────────────────────────────

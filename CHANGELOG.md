@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Paste a link and click Find video, then choose Best quality, Plays anywhere or Sound only, each with its size. The full list of formats is still there, one click away. Search results now show pictures.
 - **A second layout: Side by side** (SNAT-0134)
   Your downloads stay in view down the right-hand side, and each video lists the sizes it comes in, from 4K down. Pick it in Settings, under Layout.
+- **A third layout: One box, one list** (SNAT-0135)
+  One box takes a link or words to search for. Every video is in one list, whether it is waiting, downloading, stopped or finished, with buttons beside it for what you can do next.
 - **A Settings window** (SNAT-0133)
   Layout, colours, download folder, speed limit, private videos, the log and the yt-dlp version are in one place, behind the Settings button.
 - **The queue remembers what you chose for each video** (SNAT-0133)
