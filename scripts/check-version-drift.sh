@@ -27,6 +27,11 @@ if [ -z "$version" ]; then
     exit 1
 fi
 echo "version_source: snatch/__init__.py -> $version"
+# An argument is a version it all has to be: ci.yml passes the release tag's.
+if [ -n "${1:-}" ] && [ "$1" != "$version" ]; then
+    echo "expected $1: the tag and the program disagree" >&2
+    exit 1
+fi
 # The same version with its dots escaped, for the grep -E patterns below:
 # an unescaped dot matches any character, so 1.5.0 would pass for 1x5y0.
 vre="${version//./\\.}"

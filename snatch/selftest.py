@@ -95,6 +95,23 @@ def _check_tcl():
     return "Tcl " + tkinter.Tcl().eval("info patchlevel")
 
 
+def _load_dnd_library():
+    """Load tkinterdnd2's native half, as opening the window would."""
+    import ctypes
+    import platform
+    from pathlib import Path
+    import tkinterdnd2
+    system = {"win32": "win", "darwin": "osx"}.get(sys.platform, "linux")
+    arch = ("arm64" if platform.machine().lower() in ("arm64", "aarch64")
+            else "x64")
+    folder = Path(tkinterdnd2.__file__).parent / "tkdnd" / f"{system}-{arch}"
+    suffix = {"win": ".dll", "osx": ".dylib"}.get(system, ".so")
+    libraries = sorted(folder.glob(f"*tkdnd*{suffix}"))
+    if not libraries:
+        raise RuntimeError(f"no drag-and-drop library in {folder}")
+    ctypes.CDLL(str(libraries[0]))
+
+
 def _check_optional_libs():
     found = []
     from .downloader import HAS_PIL
@@ -103,6 +120,9 @@ def _check_optional_libs():
         found.append("Pillow")
     if HAS_DND:
         found.append("tkinterdnd2")
+        _load_dnd_library()
+    if platform_utils.is_frozen() and len(found) < 2:
+        raise RuntimeError("the bundle has only: " + (", ".join(found) or "neither"))
     if not found:
         raise Skip("neither Pillow nor tkinterdnd2 is installed")
     return ", ".join(found)

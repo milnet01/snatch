@@ -175,10 +175,15 @@ class UpdateDialog(tk.Toplevel):
             install_and_relaunch(self.app, self.installer, path)
         except UpdateInstallError as exc:
             log.error("Could not install Snatch %s: %s", self.offer.version, exc)
+            kept = f"Snatch {__version__} is still installed and running."
+            if exc.stranded:
+                kept = (f"Snatch {__version__} is still running, but its file "
+                        f"has the wrong name now. Before you close it, go to\n"
+                        f"{exc.stranded.parent}\nand rename "
+                        f"{exc.stranded.name} to {self.installer.target.name}.")
             messagebox.showerror(
                 "Update Snatch",
-                f"Couldn't install the update:\n{exc}\n\n"
-                f"Snatch {__version__} is still installed and running.",
+                f"Couldn't install the update:\n{exc}\n\n{kept}",
                 parent=self)
         # Reached only when nothing was installed.
         self.close()

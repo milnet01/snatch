@@ -7,6 +7,8 @@ bundled binaries.
 
 import pathlib
 
+import pytest
+
 from snatch import platform_utils, selftest
 
 PACKAGE = pathlib.Path(selftest.__file__).resolve().parent
@@ -49,6 +51,21 @@ def test_a_frozen_build_missing_a_binary_fails(tmp_path, monkeypatch):
     assert selftest.run(str(report)) == 1
     assert "FAIL  bundled yt-dlp: RuntimeError: yt-dlp is not in the bundle" in (
         report.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("lost", ["Pillow", "tkinterdnd2", "its library"])
+def test_a_frozen_build_missing_an_optional_library_fails(
+        tmp_path, monkeypatch, lost):
+    pytest.importorskip("PIL")
+    dnd = pytest.importorskip("tkinterdnd2")
+    monkeypatch.setattr(platform_utils, "is_frozen", lambda: True)
+    monkeypatch.setattr("snatch.downloader.HAS_PIL", lost != "Pillow")
+    monkeypatch.setattr(selftest, "HAS_DND", lost != "tkinterdnd2")
+    if lost == "its library":
+        monkeypatch.setattr(dnd, "__file__", str(tmp_path / "__init__.py"))
+    report = tmp_path / "report.txt"
+    assert selftest.run(str(report)) == 1
+    assert "FAIL  optional libraries" in report.read_text(encoding="utf-8")
 
 
 class _Answer:

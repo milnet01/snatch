@@ -50,6 +50,13 @@ def _isolate_from_the_real_machine(request, tmp_path_factory, monkeypatch):
     logger.setLevel(level)
 
 
+def no_display():
+    """Skip a window test here; on CI, where that would hide it, fail."""
+    if os.environ.get("CI"):
+        pytest.fail("CI has no display, so no window was tested")
+    pytest.skip("no display")
+
+
 @pytest.fixture
 def make_app(tmp_path, monkeypatch):
     """Build the real window with a given config.json; skip with no display.
@@ -80,7 +87,7 @@ def make_app(tmp_path, monkeypatch):
         try:
             root = tk.Tk()
         except tk.TclError:
-            pytest.skip("no display")
+            no_display()
         root.withdraw()
         app = app_module.SnatchApp(root)
         app.said = said

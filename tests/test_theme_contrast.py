@@ -25,7 +25,7 @@ def test_words_can_be_read_in_every_state(name):
     try:
         root = tk.Tk()
     except tk.TclError:
-        pytest.skip("no display")
+        no_display()
     root.withdraw()
     try:
         themes.setup_styles(themes.THEMES[name])

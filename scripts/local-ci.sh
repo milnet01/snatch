@@ -138,10 +138,12 @@ setup_container_socket() {
 # Both links reach the same directory, so nothing else differs.
 # Drop this once the installed podman carries the fix (SNAT-0081).
 #
-# The base is pulled every run, as act's own force-pull did, and
-# the derived tag is keyed on the base's image ID, so a new base
-# builds a new image rather than reusing a stale one.
-RUNNER_BASE="docker.io/catthehacker/ubuntu:act-22.04"
+# The base is pinned, as ADR-0001 pins what the build fetches: it is another
+# party's image, run on the maintainer's own PC. To move it, pull the tag
+# act-22.04 and put the digest that `podman image inspect` gives here.
+# The derived tag is keyed on the base's image ID, so a new base builds a new
+# image rather than reusing a stale one.
+RUNNER_BASE="docker.io/catthehacker/ubuntu@sha256:25e5c0ad3e9e55e9e033dc2f6404cce867f52b1421bf7b8a23232607663608f8"
 RUNNER_IMAGE=""
 # shellcheck disable=SC2329  # called through step, below
 prepare_runner_image() {
@@ -171,11 +173,14 @@ prepare_runner_image() {
 # test is named. The output goes to a log and its tail is printed on
 # failure, so a green run stays short and a red one says why.
 ACT_LOG="build/local-ci-act.log"
+# No daemon socket: act would mount podman's, and with it any step could start
+# containers on this PC. No job here needs one.
 # shellcheck disable=SC2329  # called through step, below
 run_act() {
     mkdir -p build
     if ! act push --workflows "$WORKFLOW" --job build-linux \
             -P "ubuntu-22.04=$RUNNER_IMAGE" --pull=false \
+            --container-daemon-socket - \
             --container-architecture linux/amd64 >"$ACT_LOG" 2>&1; then
         echo "   last lines of $ACT_LOG:" >&2
         tail -n 80 "$ACT_LOG" >&2

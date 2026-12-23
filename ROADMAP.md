@@ -4300,7 +4300,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Priority: 1 — Data loss, a wrong download, a hang or a safety hole.
   Lanes: theme.
 
-- 📋 [SNAT-0150] **Say the real reason when a lookup or search fails.**
+- ✅ [SNAT-0150] **Say the real reason when a lookup or search fails.**
   - A sign-in or age-limited video says only that nothing was found.
   - One odd answer turns the chosen sign-in off until Snatch restarts, and a
     new cookies file is not tried.
@@ -4309,60 +4309,65 @@ and application work. IDs are allocated from `.roadmap-counter`.
   - ffprobe and yt-dlp text is read with the PC's own codec.
   - The yt-dlp button says Up to date when the check failed.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed in aa5713c.
   **Layman:** When a video cannot be found, Snatch often hides the reason, such as needing to sign in.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — A fault a user will meet.
   Lanes: downloader, search.
 
-- 📋 [SNAT-0151] **Stopping a download or a preview stops everything it started.**
+- ✅ [SNAT-0151] **Stopping a download or a preview stops everything it started.**
   - ffmpeg outlives Cancel by many seconds.
   - Stopping a preview while it loads leaves its yt-dlp running.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed in aa5713c.
   **Layman:** After you press Cancel or Stop, a helper program can keep working in the background.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — A fault a user will meet.
   Lanes: downloader, player.
 
-- 📋 [SNAT-0152] **Player: Escape, the end of a video, and what the notes say.**
+- ✅ [SNAT-0152] **Player: Escape, the end of a video, and what the notes say.**
   - Escape and double-click do nothing over the video.
   - After the end, the Pause button needs two clicks.
   - Snatch says it opened a browser when it did not.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed in aa5713c.
   **Layman:** Escape does not leave full screen when the mouse is over the video, and a few player messages are wrong.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — A fault a user will meet.
   Lanes: player.
 
-- 📋 [SNAT-0153] **File picker, search and status line faults in the window.**
+- ✅ [SNAT-0153] **File picker, search and status line faults in the window.**
   - Cancel in the Linux picker opens a second picker, and the window freezes
     while the first is open.
   - Enter in Channel ignores the words in the box (One box, one list).
   - A long note runs off Classic's status line.
   - A theme change during a search leaves search refusing to run.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed in aa5713c.
   **Layman:** Pressing Cancel in the file picker opens a second one, and a few other small window faults.
   Kind: ux.
   Source: review-code-2026-12-23.
   Priority: 2 — A fault a user will meet.
   Lanes: layouts, search.
 
-- 📋 [SNAT-0154] **Long titles, old QuickJS, shared cookies and the 1000-row queue.**
+- ✅ [SNAT-0154] **Long titles, old QuickJS, shared cookies and the 1000-row queue.**
   - A long title makes a file name the disk refuses.
   - An old QuickJS on the PC replaces the good one Snatch ships.
   - A lookup during a download can put old cookies back.
   - More than 1000 queued videos are lost at the next start. Raise the limit
     and say when it is reached.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed in aa5713c.
   **Layman:** Videos with very long titles, mostly in Japanese or Chinese, cannot be saved.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — A fault a user will meet.
   Lanes: downloader.
 
-- 📋 [SNAT-0155] **Updates and releases: check the tag, keep the newer yt-dlp, test the bundle fully.**
+- ✅ [SNAT-0155] **Updates and releases: check the tag, keep the newer yt-dlp, test the bundle fully.**
   - The release tag is never compared with the program's version.
   - A failed Windows update can leave no snatch.exe and say it is there.
   - A user's own .old copy is deleted.
@@ -4370,6 +4375,8 @@ and application work. IDs are allocated from `.roadmap-counter`.
   - The self-test passes without Pillow or drag and drop.
   - The local gate hands its container the podman socket.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed; tests in tests/test_release_gate.py,
+  test_update_installer.py and test_selftest.py.
   **Layman:** A few gaps in how new versions of Snatch are checked, installed and released.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -4432,11 +4439,13 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Priority: 4 — Small, or rare.
   Lanes: layouts.
 
-- 📋 [SNAT-0161] **Run the window tests on GitHub, and fail if they skip.**
+- ✅ [SNAT-0161] **Run the window tests on GitHub, and fail if they skip.**
   - CI starts no display and tests/conftest.py skips without one, so most of
     tests/test_layouts.py never runs there. Start Xvfb in ci.yml, and make a
     skip for want of a display fail when CI is set.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: ci.yml runs the tests under Xvfb, and conftest.py fails a
+  window test that finds no display on CI.
   **Layman:** Most tests of the window are skipped on GitHub, so a broken window could be released.
   Kind: test.
   Source: review-tests-2026-12-23.

@@ -279,6 +279,7 @@ def test_cleanup_removes_only_stale_update_files(tmp_path):
     exe = tmp_path / "snatch.exe"
     exe.write_bytes(b"running")
     names = ["snatch.exe.old", "snatch.exe.old-2", ".snatch-update-stale",
+             "snatch.exe.old-1.5-good",
              ".snatch-update-fresh", "config.json", "other.exe.old"]
     for name in names:
         (tmp_path / name).write_bytes(b"x")
@@ -287,4 +288,34 @@ def test_cleanup_removes_only_stale_update_files(tmp_path):
 
     cleanup_stale(WindowsInstaller(exe))
     assert sorted(p.name for p in tmp_path.iterdir()) == [
-        ".snatch-update-fresh", "config.json", "other.exe.old", "snatch.exe"]
+        ".snatch-update-fresh", "config.json", "other.exe.old", "snatch.exe",
+        "snatch.exe.old-1.5-good"]
+
+
+def test_cleanup_leaves_every_old_appimage(tmp_path):
+    # An AppImage update never makes one, so it is the user's own (SNAT-0155).
+    backup = tmp_path / "Snatch-x86_64.AppImage.old"
+    backup.write_bytes(b"x")
+    cleanup_stale(AppImageInstaller(tmp_path / "Snatch-x86_64.AppImage"))
+    assert backup.exists()
+
+
+def test_a_build_that_cannot_be_put_back_is_named(tmp_path, monkeypatch):
+    exe, new = tmp_path / "snatch.exe", tmp_path / "new"
+    exe.write_bytes(b"running")
+    new.write_bytes(b"new")
+    tries, real = [], os.rename
+
+    def rename(src, dst):
+        if str(dst) == str(exe):
+            tries.append(src)
+            raise OSError("locked")
+        real(src, dst)
+    monkeypatch.setattr(update_installer.os, "rename", rename)
+    monkeypatch.setattr(update_installer.os, "replace",
+                        MagicMock(side_effect=OSError("locked")))
+    monkeypatch.setattr(update_installer.time, "sleep", lambda s: None)
+    with pytest.raises(UpdateInstallError) as caught:
+        WindowsInstaller(exe).install(str(new))
+    assert len(tries) > 1
+    assert caught.value.stranded == tmp_path / "snatch.exe.old"

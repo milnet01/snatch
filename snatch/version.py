@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 from . import __version__
-from .platform_utils import (exe_name, find_ytdlp, no_window_kwargs, is_macos,
+from .platform_utils import (_find_bundled_binary, exe_name, find_ytdlp, no_window_kwargs, is_macos,
                              is_package_install, is_windows, open_path,
                              updated_ytdlp_path, user_bin_dir)
 from .logging_setup import get_logger
@@ -293,7 +293,26 @@ class VersionMixin:
         thread.daemon = True
         thread.start()
 
+    def _drop_outdated_ytdlp(self):
+        """Delete a fetched yt-dlp that is no newer than the bundled one.
+
+        A new release of Snatch can bundle a newer yt-dlp than the one fetched
+        months ago, which would go on being used.
+        """
+        fetched = updated_ytdlp_path()
+        bundled = _find_bundled_binary("yt-dlp")
+        if not fetched or not bundled:
+            return
+        ours, theirs = self._probe_version(fetched), self._probe_version(bundled)
+        if ours and theirs and self._version_compare(ours, theirs) <= 0:
+            log.info("Removing yt-dlp %s: the bundled one is %s", ours, theirs)
+            try:
+                os.unlink(fetched)
+            except OSError:
+                log.warning("Could not remove %s", fetched, exc_info=True)
+
     def _check_version_thread(self):
+        self._drop_outdated_ytdlp()
         # Get current installed version
         try:
             result = subprocess.run([find_ytdlp(), "--version"],

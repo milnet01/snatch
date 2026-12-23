@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A newer Snatch uses its own newer yt-dlp, not an older one fetched before.** (SNAT-0155)
+  The yt-dlp button no longer says Up to date when the check failed.
+
+- **Updating Snatch no longer deletes a backup copy you made.** (SNAT-0155)
+  If a Windows update fails and the old file cannot be put back, Snatch
+  says which file to rename.
+
 - **Snatch gives the real reason when a lookup or search fails.** (SNAT-0150)
   A video that needs a sign-in says so. One odd answer no longer turns your
   sign-in off until a restart, and a new cookies file is used at once.

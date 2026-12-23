@@ -42,7 +42,24 @@ BUNDLE_VARIABLES = ("APPIMAGE", "APPDIR", "ARGV0")
 
 
 class UpdateInstallError(Exception):
-    """The swap did not happen; the running file is still in place."""
+    """The swap did not happen; the running file is still in place.
+
+    Unless `stranded` is set: then it is there, not under its own name.
+    """
+
+    stranded = None
+
+
+def _retried(move):
+    """Run `move` until it works; the last OSError after a few tries."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            move()
+            return
+        except OSError:
+            if attempt + 1 == REPLACE_ATTEMPTS:
+                raise
+            time.sleep(REPLACE_RETRY_SEC)
 
 
 def discard(path):
@@ -81,6 +98,10 @@ class _Installer:
 
     def _spawn_options(self):
         raise NotImplementedError
+
+    def old_names(self):
+        """Where an update may have moved the build it replaced."""
+        return ()
 
     def relaunch(self):
         """Start the installed build and end this process. Never returns.
@@ -128,7 +149,7 @@ class WindowsInstaller(_Installer):
 
     asset_name = "snatch.exe"
 
-    def _old_names(self):
+    def old_names(self):
         old = self.target.with_name(self.target.name + ".old")
         yield old
         for n in range(1, OLD_NAME_ATTEMPTS):
@@ -136,7 +157,7 @@ class WindowsInstaller(_Installer):
 
     def _move_aside(self):
         """Rename the running target to a free .old name; return that name."""
-        for old in self._old_names():
+        for old in self.old_names():
             try:
                 old.unlink(missing_ok=True)
             except OSError:
@@ -151,22 +172,20 @@ class WindowsInstaller(_Installer):
         except (OSError, UpdateInstallError) as exc:
             discard(temp_path)
             raise UpdateInstallError(str(exc)) from exc
-        for attempt in range(REPLACE_ATTEMPTS):
-            try:
-                os.replace(temp_path, self.target)
-                return
-            except OSError as exc:
-                failure = exc
-                if attempt + 1 < REPLACE_ATTEMPTS:
-                    time.sleep(REPLACE_RETRY_SEC)
+        try:
+            _retried(lambda: os.replace(temp_path, self.target))
+            return
+        except OSError as exc:
+            failure = UpdateInstallError(str(exc))
         # INV-9: put the working copy back, so the user is never left with
         # no snatch.exe at all.
         try:
-            os.rename(moved, self.target)
+            _retried(lambda: os.rename(moved, self.target))
         except OSError:
             log.exception("Could not move %s back to %s", moved, self.target)
+            failure.stranded = moved
         discard(temp_path)
-        raise UpdateInstallError(str(failure)) from failure
+        raise failure
 
     def _spawn_options(self):
         # Never DETACHED_PROCESS (the spec's INV-11).
@@ -201,7 +220,9 @@ def detect_installer():
 
 def cleanup_stale(installer):
     """Delete leftovers of earlier updates from the target's own folder."""
-    folder, name = installer.target.parent, installer.target.name
+    folder = installer.target.parent
+    # Exactly these: a user's own backup may be called something like it.
+    leftovers = {old.name for old in installer.old_names()}
     now = time.time()
     try:
         entries = list(os.scandir(folder))
@@ -215,7 +236,7 @@ def cleanup_stale(installer):
                     continue
             except OSError:
                 continue
-        elif not entry.name.startswith(name + ".old"):
+        elif entry.name not in leftovers:
             continue
         if not entry.is_file(follow_symlinks=False):
             continue

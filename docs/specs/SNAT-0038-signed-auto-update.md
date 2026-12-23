@@ -214,8 +214,8 @@ committed. A failed spawn is logged; the user starts the new version
 themselves.
 
 **Cleanup at start:** `cleanup_stale(installer)` deletes, in the target's own
-folder only, `.snatch-update-*` files older than an hour and
-`<target>.old*` files. A file still locked stays for next time.
+folder only, `.snatch-update-*` files older than an hour and,
+on Windows, the names above, and no other `.old` file. A file still locked stays for next time.
 
 ### 4.7 The dialog
 
