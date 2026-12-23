@@ -35,7 +35,9 @@ bold()  { printf '\033[1m%s\033[0m\n'  "$*"; }
 
 # Tells `quiet-machine queue`, on the maintainer's PC, how far this run is.
 progress() {
-    command -v quiet-machine >/dev/null 2>&1 && quiet-machine tasks "$1" || true
+    if command -v quiet-machine >/dev/null 2>&1; then
+        quiet-machine tasks "$1" || true
+    fi
 }
 # One task per `step` below: six static checks, then two more unless --lint.
 if [ "$MODE" = "lint" ]; then progress 6; else progress 8; fi
