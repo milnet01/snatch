@@ -14,7 +14,7 @@ from . import __version__
 from .logging_setup import get_logger
 from .self_update import (UpdateCancelled, UpdateError,
                           UpdateVerificationError, download_verified)
-from .theme import get_theme
+from .theme import get_theme, words_on
 from .utils import open_or_report
 from .version import SNATCH_RELEASE_PAGE
 from .update_installer import (UpdateInstallError, discard,
@@ -55,7 +55,7 @@ class UpdateDialog(tk.Toplevel):
                         width=NOTES_WIDTH_CHARS, bg=theme.ENTRY_BG,
                         fg=theme.FG, insertbackground=theme.FG,
                         selectbackground=theme.ACCENT,
-                        selectforeground=theme.BUTTON_FG, borderwidth=1,
+                        selectforeground=words_on(theme.ACCENT, theme), borderwidth=1,
                         relief="solid", highlightbackground=theme.BORDER,
                         highlightcolor=theme.ACCENT,
                         yscrollcommand=scroll.set)

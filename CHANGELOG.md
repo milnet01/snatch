@@ -15,12 +15,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A format picked from the full list stays with its video in the queue.** (SNAT-0145)
+  A sound-only pick could download a video, and the last pick was used
+  for every waiting video.
+
+- **Snatch says when nothing was downloaded, or something was left out.** (SNAT-0145)
+  A file that was already there counted as a finished download. A failure
+  was hidden if the queue was cleared, and skipped subtitles in the queue
+  were never mentioned.
+
+- **Ctrl+D no longer empties the link box, and Ctrl+Q obeys the playlist ticks.** (SNAT-0145)
+
+- **Plays anywhere no longer takes a 4K or a silent file from some sites.** (SNAT-0145)
+
+- **Snatch opens with a full disk, an odd folder or a broken drag-and-drop library.** (SNAT-0146)
+  After a crash it no longer mistakes another program for a second Snatch
+  window. A crash at start-up, or in a button, is written to the log.
+
+- **A damaged history, settings or queue file is kept, not overwritten.** (SNAT-0147)
+  Snatch moves it to a file ending in .bad and says so. Two open windows no
+  longer erase each other's history.
+
+- **Selected rows and highlighted buttons can be read in every theme.** (SNAT-0149)
+
 - **History says "Best quality", not "best"** (SNAT-0144)
 
 - **Starting one waiting video no longer ends with "All queued downloads finished!"** (SNAT-0144)
   It now says how many videos are still in the queue.
 
 - **Side by side: the yt-dlp version stays on one line** (SNAT-0144)
+
+### Security
+
+- **Only JPEG, PNG, WebP and GIF pictures are opened as thumbnails.** (SNAT-0148)
+  A website could send an EPS file, which Pillow gives to Ghostscript.
+  A playlist lists at most 5000 videos.
 
 ## [1.6.0] - 2026-12-23
 

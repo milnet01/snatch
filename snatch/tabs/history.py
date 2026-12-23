@@ -6,9 +6,12 @@ from tkinter import messagebox
 from datetime import datetime
 
 from ..layouts.base import Layout
+from ..logging_setup import get_logger
 from ..quality import choice_title
 from ..utils import clear_treeview, read_json_file, write_private_json
 from ..utils import open_or_report
+
+log = get_logger(__name__)
 
 
 class HistoryTabMixin:
@@ -35,15 +38,12 @@ class HistoryTabMixin:
         # JSONDecodeError were caught; PermissionError, UnicodeDecodeError,
         # IsADirectoryError and valid-but-wrong-shaped JSON all escaped.
         self._history_cache = []
-        data = read_json_file(self.history_file)
-        # A bare 5 or {"a": 1} parses fine and then breaks the consumers, so
-        # the shape is checked rather than assumed.
-        if isinstance(data, list):
-            self._history_cache = [e for e in data if isinstance(e, dict)]
+        data = read_json_file(self.history_file, set_aside_as=list)
+        self._history_cache = [e for e in data or [] if isinstance(e, dict)]
         return self._history_cache
 
     def _save_history(self, history):
-        """Save history to disk, then update the cache. Reports a failure.
+        """Save history to disk, then update the cache. False if it failed.
 
         The order matters: the cache used to be assigned first, so a failed
         write left memory and disk disagreeing and the user looking at a
@@ -53,13 +53,18 @@ class HistoryTabMixin:
         try:
             write_private_json(self.history_file, history)
         except OSError as exc:
+            log.warning("Could not save %s", self.history_file, exc_info=True)
             if hasattr(self, "status_var"):
                 self.status_var.set(f"Could not save history: {exc.strerror or exc}")
-            return
+            return False
         self._history_cache = history
+        return True
 
     def _add_history_entry(self, title, url, fmt, path):
-        """Add a new download to history"""
+        """Add a new download to history. False if it could not be saved."""
+        # Read again: another Snatch window may have added its own since.
+        before = self._history_cache
+        self._history_cache = None
         history = self._load_history()
         entry = {
             "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -71,8 +76,11 @@ class HistoryTabMixin:
         # A new list, not insert() on the cached one: mutating the cache
         # before the write meant a failed save still showed the entry.
         history = [entry] + history[:self.MAX_HISTORY_ENTRIES - 1]
-        self._save_history(history)
+        saved = self._save_history(history)
+        if not saved and before is not None:
+            self._history_cache = before
         self._load_history_into_tree()
+        return saved
 
     def _load_history_into_tree(self):
         """Populate the history treeview from cached history"""
@@ -132,8 +140,8 @@ class HistoryTabMixin:
 
     def _open_history_folder(self, path):
         resolved = self._safe_resolve_path(path)
-        # path may be a file or directory — get the containing folder if it's a file
-        if resolved and os.path.isfile(resolved):
+        # path may name a file since moved: the folder it was in still helps.
+        if resolved and not os.path.isdir(resolved):
             resolved = os.path.dirname(resolved)
         if resolved and os.path.isdir(resolved):
             open_or_report(resolved, "the folder")

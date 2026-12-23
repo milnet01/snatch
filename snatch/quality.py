@@ -118,6 +118,10 @@ def pick(choice, formats):
             return []
         formats = [row for row in formats if not row["video_only"]]
     sounds = [row for row in formats if row["audio_only"]]
+    # With no separate sound to join, only a file holding both is heard.
+    with_sound = [row for row in formats if not row["video_only"]]
+    if not sounds and with_sound:
+        formats = with_sound
     plain_sound = _last(sounds,
                         lambda row: row["ext"] == "m4a" and _is_stereo(row),
                         lambda row: row["ext"] == "m4a")

@@ -122,7 +122,7 @@ the first time that widget is drawn in that state.
 | `TREEVIEW_BG` | Treeview background | `#0f0f1a` |
 | `TREEVIEW_SELECT` | Treeview selection highlight | `#e94560` |
 | `BUTTON_BG` | Button background | `#e94560` |
-| `BUTTON_FG` | Button foreground | `#ffffff` |
+| `BUTTON_FG` | Button foreground; on `ACCENT` ask `words_on()` | `#ffffff` |
 | `PLAYER_BG` | Video player background | `#000000` |
 | `VIDEO_ONLY` | Video-only format indicator | `#ffaa00` |
 | `AUDIO_ONLY` | Audio-only format indicator | `#66bbff` |
@@ -712,7 +712,7 @@ python snatch.py   # Launch the GUI
 | `config.json` | See below | `0o600` | JSON (2-space indent) |
 | `history.json` | See below | `0o600` | JSON array (2-space indent) |
 | `cookies.txt` | See below | `0o600` | Netscape cookie format |
-| `queue.json` | See below | `0o600` | JSON array of `url`, `title` and, when a plain choice was made, `choice`; restored as Pending, never auto-started |
+| `queue.json` | See below | `0o600` | JSON array of `url`, `title` and, when one was made, `choice` (a plain one) or `picked` (a row of the full list); restored as Pending, never auto-started |
 | `snatch.log` | See below | `0o600` | Rotating text log (§5.3) |
 
 **Location is decided by `platform_utils.app_data_dir()`, not by this table.**

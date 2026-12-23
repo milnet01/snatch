@@ -4,7 +4,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
-from .theme import get_theme
+from .theme import get_theme, words_on
 
 
 def attach_context_menu(widget, editable=True):
@@ -26,7 +26,7 @@ def attach_context_menu(widget, editable=True):
     menu = tk.Menu(widget, tearoff=0,
                    bg=theme.BG_LIGHT, fg=theme.FG,
                    activebackground=theme.ACCENT,
-                   activeforeground=theme.BUTTON_FG,
+                   activeforeground=words_on(theme.ACCENT, theme),
                    borderwidth=1, relief="solid")
 
     def _emit(virtual_event):

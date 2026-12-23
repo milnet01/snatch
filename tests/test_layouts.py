@@ -762,6 +762,55 @@ def test_add_to_queue_with_no_format_picked_says_so(app):
     assert not app.download_queue
 
 
+def test_add_to_queue_keeps_the_picked_sound_only_format(app):
+    find(app)
+    item = next(i for i in app.format_tree.get_children()
+                if app.format_tree.set(i, "format_id") == "140")
+    app.format_tree.selection_set(item)
+    app.layout._set_choice("list")
+    app.layout.add_to_queue()
+    row, = app.download_queue
+    assert row["picked"]["format_spec"] == "140"
+    assert "audio only m4a" in app.layout.queue_row_text(row)
+
+
+def test_add_to_queue_on_a_new_link_does_not_keep_the_last_choice(app):
+    find(app, formats=FORMATS[:1])  # sound only
+    app.url_var.set(URL + "2")
+    app.layout.add_to_queue()
+    assert app.download_queue[0]["choice"] == app.layout.search_choice()
+
+
+def test_add_to_queue_on_a_playlist_takes_only_the_marked(app):
+    app.url_var.set(URL)
+    app._show_playlist([{"title": "one", "url": URL + "1"},
+                        {"title": "two", "url": URL + "2"}], "Films")
+    app.playlist_tree.set("1", "select", "[ ]")
+    app.layout.add_to_queue()
+    assert [row["url"] for row in app.download_queue] == [URL + "2"]
+
+
+@pytest.mark.parametrize("name", sorted(LAYOUT_NAMES))
+def test_the_download_keys_leave_the_link_alone(make_app, name, monkeypatch):
+    done = []
+    monkeypatch.setattr(LAYOUTS[name], "download",
+                        lambda self: done.append("download"))
+    monkeypatch.setattr("snatch.app.SnatchApp.fetch_formats",
+                        lambda self: done.append("look up"))
+    app = ready(make_app(layout=name))
+    app.root.deiconify()  # keys reach only a window that is on screen
+    app.root.wait_visibility(app.url_entry)
+    app.url_var.set(URL)
+    app.url_entry.focus_force()
+    app.url_entry.selection_range(0, "end")
+    app.root.update()
+    app.url_entry.event_generate("<Control-d>")
+    app.url_entry.event_generate("<Control-Return>")
+    app.root.update()
+    assert app.url_var.get() == URL
+    assert done == ["download", "look up"]
+
+
 # ── One box, one list ────────────────────────────────────────────────
 
 

@@ -7,9 +7,10 @@ from tkinter import ttk, messagebox
 
 from . import HAS_DND, __version__
 from .platform_utils import app_data_dir, resource_path
-from .theme import THEMES, get_theme, set_theme, setup_styles
-from .utils import (open_or_report, read_json_file, tighten_user_data_permissions,
-                    toggle_value, write_private_json)
+from .theme import THEMES, get_theme, set_theme, setup_styles, words_on
+from .utils import (open_or_report, read_json_file, set_aside_files,
+                    tighten_user_data_permissions, toggle_value,
+                    write_private_json)
 from .player import PlayerMixin
 from .version import VersionMixin
 from .downloader import DownloaderMixin
@@ -213,6 +214,11 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._refresh_queue_tree()
             self.status_var.set(f"Restored {len(self.download_queue)} queued videos. "
                                 "They wait until you start the queue.")
+        if set_aside_files:
+            names = ", ".join(map(os.path.basename, set_aside_files))
+            self.status_var.set("A damaged data file was put aside, not "
+                                f"deleted: {names}")
+            set_aside_files.clear()
         self.check_js_runtime()
 
         # Drag & drop support
@@ -272,15 +278,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # FileNotFoundError and JSONDecodeError were caught; PermissionError,
         # IsADirectoryError, UnicodeDecodeError and valid-but-wrong-shaped
         # JSON all escaped. Same fix history.json took in _load_history.
-        data = read_json_file(self.config_file)
-        if data is None:
-            return {}
-        # A bare 5 or a list parses fine and then breaks saved_config.get().
-        if not isinstance(data, dict):
-            log.warning("Ignoring %s: expected an object, got %s",
-                        self.config_file, type(data).__name__)
-            return {}
-        return data
+        data = read_json_file(self.config_file, set_aside_as=dict)
+        return data or {}
 
     def _save_config(self):
         """Save current settings to config file"""
@@ -334,6 +333,12 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                                     padding=self.layout.FRAME_PADDING)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
         self.layout.build(self.main_frame)
+        # Bound to the box itself, ahead of what Tk's own entry does with
+        # them: Ctrl+D deletes text there, and Ctrl+Enter counts as Enter too.
+        for keys, action in (("<Control-d>", self.layout.download),
+                             ("<Control-Return>", self.fetch_formats)):
+            self.url_entry.bind(
+                keys, lambda e, action=action: (action(), "break")[1])
 
     def _current_tab_position(self):
         """Where the shown tab sits in the notebook (what config.json keeps)."""
@@ -363,7 +368,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         menu = self._donate_menu = tk.Menu(button, tearoff=0,
                        bg=theme.BG_LIGHT, fg=theme.FG,
                        activebackground=theme.ACCENT,
-                       activeforeground=theme.BUTTON_FG)
+                       activeforeground=words_on(theme.ACCENT, theme))
         for label, url in DONATE_LINKS:
             menu.add_command(label=label, command=lambda url=url: open_or_report(url, "the link"))
         menu.tk_popup(button.winfo_rootx(),

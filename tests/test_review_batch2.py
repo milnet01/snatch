@@ -276,17 +276,17 @@ def test_atomic_write_syncs_before_it_replaces(tmp_path, monkeypatch):
 
 def test_atomic_write_closes_its_file_when_fchmod_fails(tmp_path, monkeypatch):
     fds = []
-    real_mkstemp = tempfile.mkstemp
+    real = platform_utils.create_private_file
 
     def spy(*args, **kwargs):
-        fd, path = real_mkstemp(*args, **kwargs)
+        fd, path = real(*args, **kwargs)
         fds.append(fd)
         return fd, path
 
     def refuse(fd, mode):
         raise PermissionError("fchmod refused")
 
-    monkeypatch.setattr(utils.tempfile, "mkstemp", spy)
+    monkeypatch.setattr(utils, "create_private_file", spy)
     monkeypatch.setattr(utils.os, "fchmod", refuse, raising=False)
     with pytest.raises(OSError):
         utils.write_private_json(str(tmp_path / "config.json"), {})
@@ -367,6 +367,23 @@ def test_the_write_probe_does_not_follow_a_planted_link(tmp_path):
     os.symlink(outside, folder / ".snatch-write-probe")
     assert platform_utils._is_writable_dir(str(folder))
     assert not outside.exists()
+
+
+def test_a_folder_that_refuses_writes_is_tried_once(tmp_path, monkeypatch):
+    """On Windows, Python 3.12's mkstemp tries again almost for ever in a
+    folder that looks writable and is not, so Snatch never opened."""
+    tries = []
+
+    def refuse(path, *_args, **_kwargs):
+        tries.append(path)
+        raise PermissionError("refused")
+
+    monkeypatch.setattr(platform_utils.os, "open", refuse)
+    assert not platform_utils._is_writable_dir(str(tmp_path))
+    assert len(tries) == 1
+    with pytest.raises(PermissionError):
+        utils.write_private_json(str(tmp_path / "config.json"), {})
+    assert len(tries) == 2
 
 
 # -- SNAT-0103: paths and options cannot change what a command does --------

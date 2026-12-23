@@ -37,6 +37,7 @@ def test_download_on_the_search_page_gets_the_best(ffmpeg):
         _get_selected_search_url=lambda: ("https://example.com/v", "t"),
         url_var=SimpleNamespace(set=lambda v: None),
         notebook=SimpleNamespace(select=lambda t: None), download_tab=None,
+        _remember_title=lambda url, title: None,
         quick_download=lambda spec, **kw: asked.append(spec))
     SearchTabMixin._download_search_result(host)
     assert asked == ["bestvideo*+bestaudio/best"]
@@ -89,6 +90,13 @@ def ids(choice, formats):
 ])
 def test_each_choice_picks_its_formats(choice, expected):
     assert ids(choice, YOUTUBE) == expected
+
+
+@pytest.mark.parametrize("choice", ["best", "anywhere", "1080p"])
+def test_a_silent_picture_is_not_chosen_over_one_with_sound(choice):
+    formats = [fmt("both", "mp4", (640, 360), "avc1", "mp4a"),
+               fmt("silent", "mp4", (1920, 1080), "avc1")]
+    assert "silent" not in ids(choice, formats)
 
 
 def test_an_upright_full_hd_video_plays_anywhere():

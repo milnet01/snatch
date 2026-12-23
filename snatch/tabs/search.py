@@ -520,7 +520,7 @@ class SearchTabMixin:
             return
         self.url_var.set(url)
         self.notebook.select(self.download_tab)
-        self.last_download_title = title
+        self._remember_title(url, title)
         self.quick_download(best_spec(), label="best")
 
     def _queue_search_result(self, choice=None):

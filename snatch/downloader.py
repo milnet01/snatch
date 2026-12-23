@@ -22,7 +22,8 @@ from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
 from .layouts.base import Layout
-from .quality import best_spec, history_label, is_choice, job_args
+from .quality import (best_spec, choice_title, history_label, is_choice,
+                      job_args)
 from .version import _open_https
 from .utils import read_json_file, write_private_json
 
@@ -32,6 +33,10 @@ log = get_logger(__name__)
 # the app's import time, and only a thumbnail needs it, so it is imported
 # where a thumbnail is decoded (SNAT-0029).
 HAS_PIL = find_spec("PIL") is not None
+
+# A whole channel can hold more videos than a window can list.
+MAX_PLAYLIST_VIDEOS = 5000
+THUMBNAIL_TYPES = ("JPEG", "PNG", "WEBP", "GIF")
 
 # How many queued videos may download together (SNAT-0069). Small, because
 # unbounded parallel downloads invite rate limiting. "1" is the default.
@@ -57,6 +62,10 @@ KNOWN_FAILURES = (
      "The disk is full. Free some space, then try again."),
     ("Failed to resolve",
      "The site could not be reached. Check your internet connection."))
+ALREADY_THERE_RE = re.compile(
+    r"\[download\] (.+) has already been downloaded")
+ALREADY_THERE_TEXT = ("Nothing was downloaded: this folder already has a file "
+                      "named {}. Move or rename it to download it again.")
 # File endings that hold sound, for a site that does not name the codecs.
 SOUND_FILE_TYPES = ("mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav",
                     "wma")
@@ -105,8 +114,8 @@ def queue_percent(queue, running_percents):
 
 def rows_to_save(queue):
     """The rows worth keeping across a restart: everything not yet Done."""
-    return [{key: e.get(key) for key in ("url", "title", "choice")
-             if key != "choice" or key in e}
+    return [{key: e.get(key) for key in ("url", "title", "choice", "picked")
+             if key in ("url", "title") or key in e}
             for e in queue if e["status"] != "Done"]
 
 
@@ -115,15 +124,37 @@ def is_playlist_data(data):
     return data.get("_type") == "playlist" or "entries" in data
 
 
-def queue_row(url, title, choice=None):
+# What a picked format may ask yt-dlp for: one id, with or without sound.
+_PICKED_SPEC_RE = re.compile(r"[^\s/\[\]()+,]+(\+bestaudio)?")
+
+
+def is_picked(value):
+    """True for what DownloaderMixin.picked_format makes, or a saved copy."""
+    return (isinstance(value, dict)
+            and isinstance(value.get("format_spec"), str)
+            and bool(_PICKED_SPEC_RE.fullmatch(value["format_spec"]))
+            and isinstance(value.get("merge"), bool)
+            and isinstance(value.get("label"), str))
+
+
+def quality_words(entry):
+    """What a queue row will be downloaded as, or "" if that is not set."""
+    if entry.get("choice"):
+        return choice_title(entry["choice"])
+    return entry["picked"]["label"] if entry.get("picked") else ""
+
+
+def queue_row(url, title, choice=None, picked=None):
     """A new, Pending queue row; the title is cut to what the tree shows.
 
-    `choice` is one quality.is_choice accepts. Without one the row downloads in the
-    format last picked from the full list.
+    `choice` is one quality.is_choice accepts, and `picked` a row of the full
+    format list. With neither, the row downloads in the format last picked.
     """
     row = {"url": url, "status": "Pending", "title": title[:QUEUE_TITLE_CHARS]}
     if is_choice(choice):
         row["choice"] = choice
+    elif is_picked(picked):
+        row["picked"] = picked
     return row
 
 
@@ -194,7 +225,8 @@ def parse_saved_queue(data, is_valid_url):
         title = item.get("title")
         if not isinstance(title, str) or not title:
             title = url
-        rows.append(queue_row(url, title, item.get("choice")))
+        rows.append(queue_row(url, title, item.get("choice"),
+                              item.get("picked")))
     return rows
 
 
@@ -324,6 +356,8 @@ class DownloadJob:
         self.final_path = None
         # Set when yt-dlp said it could not fetch the subtitles (SNAT-0131).
         self.subtitles_skipped = False
+        # Names of files yt-dlp left alone because they were there already.
+        self.already_there = set()
 
 
 class DownloaderMixin:
@@ -344,8 +378,13 @@ class DownloaderMixin:
     # once --ignore-errors is on, and the note the user is given for it.
     SUBTITLE_WARNING = "Unable to download video subtitles"
     SUBTITLES_SKIPPED_NOTE = "The subtitles were skipped (they could not be downloaded)."
+    HISTORY_NOT_SAVED_NOTE = "It could not be added to the history file."
     # Queue rows the current run leaves waiting (see _process_queue).
     _held_rows = ()
+    # The rows this run has finished with, kept if the queue is cleared.
+    _ended_rows = ()
+    # The link self.formats is for, and the one last_download_title is for.
+    formats_url = titled_url = ""
 
     THUMBNAIL_SIZE = (240, 135)
     # The thumbnail URL comes out of remote JSON, so its size is not ours to
@@ -576,6 +615,7 @@ class DownloaderMixin:
 
         clear_treeview(self.format_tree)
         self.formats = []
+        self.formats_url = url
         self._hide_playlist()
 
         self.preview_title_var.set("")
@@ -637,11 +677,14 @@ class DownloaderMixin:
         # extracting every video measured about 40 s against 3.3 s. A link
         # that names one video while carrying a list id is that video alone
         # (SNAT-0093).
-        cmd.extend(["-J", "--flat-playlist", "--ignore-no-formats-error"])
+        cmd.extend(["-J", "--flat-playlist", "--ignore-no-formats-error",
+                    "--playlist-end", str(MAX_PLAYLIST_VIDEOS)])
         if is_single_video_link(url):
             cmd.append("--no-playlist")
         cmd.extend(["--", url])
-        return subprocess.run(cmd, capture_output=True, text=True,
+        # yt-dlp prints UTF-8, which is not what Windows assumes.
+        return subprocess.run(cmd, capture_output=True, encoding="utf-8",
+                              errors="replace",
                               timeout=self.PROBE_TIMEOUT_SEC,
                               **no_window_kwargs())
 
@@ -833,8 +876,12 @@ class DownloaderMixin:
                     self.root.after(0, fresh(lambda entries=entries, pl_title=pl_title:
                                     self._show_playlist(entries, pl_title)))
                     self.root.after(0, fresh(self._end_fetch_progress))
-                    self.root.after(0, fresh(lambda entries=entries: self.status_var.set(
-                        f"Playlist: {len(entries)} videos found")))
+                    count = f"{len(entries)} videos found"
+                    if len(entries) >= MAX_PLAYLIST_VIDEOS:
+                        count = (f"only the first {len(entries)} videos "
+                                 "are listed")
+                    self.root.after(0, fresh(lambda count=count:
+                                    self.status_var.set(f"Playlist: {count}")))
                     self._load_preview_thumbnail(thumbnail_url, fresh)
                     return
 
@@ -951,14 +998,10 @@ class DownloaderMixin:
                 continue
             is_video_only = vcodec != "none" and acodec == "none"
             is_audio_only = vcodec == "none" and acodec != "none"
-            parsed_height = None
-            if resolution and resolution != "audio only":
-                parts = resolution.split("x")
-                if len(parts) == 2:
-                    try:
-                        parsed_height = int(parts[1])
-                    except ValueError:
-                        pass
+            # The site's own words, "1920x1080" or "2160p", stand in for a
+            # height it does not give as a number.
+            named = re.fullmatch(r"(?:\d+x)?(\d+)p?", resolution)
+            parsed_height = height or (int(named[1]) if named else None)
 
             parsed.append({
                 "format_id": format_id,
@@ -982,7 +1025,9 @@ class DownloaderMixin:
     def _decode_thumbnail(cls, img_data):
         """Decode and shrink thumbnail bytes to a PIL image. Worker thread."""
         from PIL import Image
-        img = Image.open(BytesIO(img_data))  # Reads the header only
+        # Named types only: Pillow would hand an EPS file to Ghostscript, and
+        # the site chooses what it sends. This reads the header only.
+        img = Image.open(BytesIO(img_data), formats=THUMBNAIL_TYPES)
         width, height = img.size
         if width * height > cls.MAX_THUMBNAIL_PIXELS:
             raise ValueError(f"thumbnail is {width}x{height}, over "
@@ -1011,7 +1056,13 @@ class DownloaderMixin:
     def _set_fetched_title(self, title):
         """Main thread: the title of the video the current fetch found."""
         self.video_title = title
+        self._remember_title(self.formats_url, title)
+
+    def _remember_title(self, url, title):
+        """Keep a title with its link: the box may hold another link by the
+        time a download starts."""
         self.last_download_title = title
+        self.titled_url = url
 
     def _update_format_list(self, formats, notes):
         """Main thread: show what the current fetch found."""
@@ -1180,6 +1231,21 @@ class DownloaderMixin:
             return True
         return False
 
+    def picked_format(self):
+        """The marked row of the full list, for a queue row; None without one."""
+        selection = self.format_tree.selection()
+        if not selection:
+            return None
+        format_id = str(self.format_tree.set(selection[0], "format_id"))
+        fmt = next((f for f in self.formats
+                    if str(f["format_id"]) == format_id), None)
+        if fmt is None:
+            return None
+        merge = fmt["video_only"] and self.merge_audio_var.get() == 1
+        return {"format_spec": f"{format_id}+bestaudio" if merge else format_id,
+                "merge": merge,
+                "label": f"{fmt['resolution']} {fmt['ext']}"}
+
     def remember_selected_format(self):
         """Make the selected row the format a queue item without a choice of
         its own downloads in."""
@@ -1274,7 +1340,8 @@ class DownloaderMixin:
         self._launch_job(DownloadJob(
             url, save_path, format_spec, self._download_options(),
             audio_only=audio_only, merge=merge,
-            history_title=self.last_download_title or self.video_title,
+            history_title=(self.last_download_title
+                           if url == self.titled_url else "") or url,
             history_format=self.last_download_format))
 
     def _launch_job(self, job):
@@ -1401,6 +1468,9 @@ class DownloaderMixin:
                         tail.append(line)
                         if self.SUBTITLE_WARNING in line:
                             job.subtitles_skipped = True
+                        there = ALREADY_THERE_RE.fullmatch(line)
+                        if there:
+                            job.already_there.add(os.path.basename(there[1]))
 
                     progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
                     if progress_match:
@@ -1450,7 +1520,16 @@ class DownloaderMixin:
                 log.info("Cancelled %s", job.url)
                 return
             job.final_path = self._read_final_path(job.path_file)
-            if proc.returncode == 0:
+            # yt-dlp says the same of a part it had fetched before, so only the
+            # finished file's own name means nothing was downloaded.
+            name = os.path.basename(job.final_path or "")
+            if proc.returncode == 0 and name in job.already_there:
+                log.info("Not downloaded, the file is there: %s",
+                         job.final_path)
+                self.root.after(0, lambda job=job, name=name:
+                                self._download_failed(
+                                    job, ALREADY_THERE_TEXT.format(name)))
+            elif proc.returncode == 0:
                 log.info("Finished %s: %s", job.url, job.final_path)
                 self.root.after(0, lambda job=job: self._download_complete(job))
             else:
@@ -1592,7 +1671,7 @@ class DownloaderMixin:
         # What this download was started with, not the session-global
         # attributes or the URL box: those describe whatever was fetched or
         # typed last, and a queue never touches them.
-        self._add_history_entry(
+        saved = self._add_history_entry(
             job.history_title or "",
             job.url,
             job.history_format or "",
@@ -1600,6 +1679,9 @@ class DownloaderMixin:
             # is also what entries from older versions hold.
             job.final_path or job.save_path
         )
+        note = " ".join(text for text, applies in (
+            (self.SUBTITLES_SKIPPED_NOTE, job.subtitles_skipped),
+            (self.HISTORY_NOT_SAVED_NOTE, saved is False)) if applies)
 
         self.open_folder_btn.pack(side=tk.LEFT, padx=(10, 0))
 
@@ -1607,20 +1689,14 @@ class DownloaderMixin:
             self._stop_indeterminate()
             self.progress_var.set(100)
             self._update_title_progress()
-            if job.subtitles_skipped:
-                self.status_var.set("Download complete! "
-                                    + self.SUBTITLES_SKIPPED_NOTE)
-                messagebox.showinfo(
-                    "Success", "Download completed successfully!\n\n"
-                    + self.SUBTITLES_SKIPPED_NOTE)
-            else:
-                self.status_var.set("Download complete!")
-                messagebox.showinfo("Success",
-                                    "Download completed successfully!")
+            self.status_var.set(f"Download complete! {note}".rstrip())
+            messagebox.showinfo(
+                "Success",
+                f"Download completed successfully!\n\n{note}".rstrip())
             self._finish_job(job)
         else:
-            if job.subtitles_skipped:
-                job.entry["reason"] = self.SUBTITLES_SKIPPED_NOTE
+            if note:
+                job.entry["reason"] = note
             self._queue_job_ended(job, "Done")
 
     def _download_failed(self, job, message):
@@ -1638,8 +1714,14 @@ class DownloaderMixin:
         job.entry["reason"] = message
         self._queue_job_ended(job, "Failed")
 
+    def _row_ended(self, entry, status):
+        """This run is done with the row, which "Clear" may take away."""
+        self._set_row_status(entry, status)
+        if not any(e is entry for e in self._ended_rows):
+            self._ended_rows = [*self._ended_rows, entry]
+
     def _queue_job_ended(self, job, status):
-        self._set_row_status(job.entry, status)
+        self._row_ended(job.entry, status)
         self._save_queue()
         self._finish_job(job)
         self._show_queue_progress(force=True)
@@ -1671,7 +1753,7 @@ class DownloaderMixin:
 
     # ── Queue ───────────────────────────────────────────────────────
 
-    def _add_to_queue(self, choice=None, title=None):
+    def _add_to_queue(self, choice=None, title=None, picked=None):
         """Add the link in the box to the download queue.
 
         `title` is the video's, when it has been looked up.
@@ -1679,12 +1761,14 @@ class DownloaderMixin:
         url = self.url_var.get().strip()
         if not self._url_is_usable(url, "Please enter a URL to add to queue"):
             return
-        self._queue_video(url, title or url, choice)
+        if choice is None and picked is None and url == self.formats_url:
+            picked = self.picked_format()
+        self._queue_video(url, title or url, choice, picked)
         self.url_var.set("")
 
-    def _queue_video(self, url, title, choice):
+    def _queue_video(self, url, title, choice, picked=None):
         """Add one video, already checked, to the end of the queue."""
-        self.download_queue.append(queue_row(url, title, choice))
+        self.download_queue.append(queue_row(url, title, choice, picked))
         self._refresh_queue_tree()
         self._save_queue()
 
@@ -1692,8 +1776,7 @@ class DownloaderMixin:
         """Restore the saved queue. Nothing here may raise, or start a download."""
         if self.queue_locked_out:
             return
-        # A damaged file is kept aside: the next save would overwrite it.
-        data = read_json_file(self.queue_file, set_aside_if_damaged=True)
+        data = read_json_file(self.queue_file, set_aside_as=list)
         if data is None:
             return
         self.download_queue = parse_saved_queue(data, self._is_valid_url)
@@ -1765,18 +1848,22 @@ class DownloaderMixin:
         for entry in self._running_rows():
             if entry["status"] != "Done":
                 entry["status"] = "Pending"
+                entry.pop("reason", None)
         self._refresh_queue_tree()
 
         self.is_processing_queue = True
+        self._ended_rows = []
         self.progress_var.set(0)
         self._fill_queue_slots()
 
     def _announce_queue_end(self):
         """Say how the queue ended, by outcome: a queue that failed
         throughout is not "complete" (SNAT-0105)."""
-        rows = self._running_rows()
-        done = sum(e["status"] == "Done" for e in rows)
-        failed = [e for e in rows if e["status"] == "Failed"]
+        done = [e for e in self._ended_rows if e["status"] == "Done"]
+        failed = [e for e in self._ended_rows if e["status"] == "Failed"]
+        # A Done row has a reason when something about it was left out.
+        notes = "".join(f"\n\n{note}" for note in dict.fromkeys(
+            e["reason"] for e in done if e.get("reason")))
         left_alone = sum(e["status"] != "Done" for e in self.download_queue)
         if not failed and left_alone:
             # Only some rows were started. The others wait, or failed before.
@@ -1784,19 +1871,21 @@ class DownloaderMixin:
                     else f"{left_alone} videos are") + " still in the queue."
             self.status_var.set(f"Download complete! {left}")
             messagebox.showinfo("Download Complete",
-                                f"Download completed successfully!\n\n{left}")
+                                f"Download completed successfully!\n\n{left}"
+                                + notes)
             return
         if not failed:
             self.status_var.set("Queue complete!")
             messagebox.showinfo("Queue Complete",
-                                "All queued downloads finished!")
+                                "All queued downloads finished!" + notes)
             return
-        self.status_var.set(f"Queue finished: {done} done, {len(failed)} failed")
+        self.status_var.set(f"Queue finished: {len(done)} done, "
+                            f"{len(failed)} failed")
         reason = failed[0].get("reason") or "Download failed"
         messagebox.showwarning(
             "Queue Finished",
-            f"{done} downloaded, {len(failed)} failed.\n\n"
-            f"First failure: {failed[0]['url'][:70]}\n{reason}")
+            f"{len(done)} downloaded, {len(failed)} failed.\n\n"
+            f"First failure: {failed[0]['url'][:70]}\n{reason}{notes}")
 
     def _fill_queue_slots(self):
         """Start queue items up to the limit; end the queue once none remain.
@@ -1829,7 +1918,7 @@ class DownloaderMixin:
                     entry["reason"] = "The folder to save to is not there"
                     log.warning("Did not start %s: no folder %s",
                                 entry["url"], save_path)
-                    self._set_row_status(entry, "Failed")
+                    self._row_ended(entry, "Failed")
                     continue
                 choice = entry.get("choice")
                 if is_choice(choice):
@@ -1838,6 +1927,10 @@ class DownloaderMixin:
                     formats = entry.get("formats", ())
                     how = job_args(choice, formats)
                     label = history_label(choice, formats)
+                elif entry.get("picked"):
+                    how = {key: entry["picked"][key]
+                           for key in ("format_spec", "merge")}
+                    label = entry["picked"]["label"]
                 else:
                     how = {"format_spec": format_spec, "merge": merge}
                     label = format_label

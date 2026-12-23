@@ -10,7 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
+import uuid
 
 
 def is_windows():
@@ -199,17 +199,30 @@ def _ensure_dir(path):
 _USER_BIN_DIR = None
 
 
+def create_private_file(directory, prefix):
+    """Make a new owner-only file in `directory`. Returns (fd, path).
+
+    One attempt, and OSError if it fails. tempfile.mkstemp tries again when a
+    Windows folder that looks writable refuses the file, on Python 3.12 almost
+    without end, and Snatch then hung before its window opened. O_EXCL means
+    an existing file or a planted link is never opened.
+    """
+    path = os.path.join(directory, prefix + uuid.uuid4().hex)
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    return os.open(path, flags, 0o600), path
+
+
 def _is_writable_dir(path):
     """True when a file can actually be created in `path`.
 
     os.access(W_OK) is not enough: it answers from the permission bits, and
     on Windows a directory can report writable and still refuse the write.
     Probing costs one create+unlink, which is why user_bin_dir() caches.
-    mkstemp makes a new, uniquely named file (O_EXCL), so the probe never
-    follows a link planted at a fixed name or collides with a second copy.
+    The name is new each time, so the probe never follows a link planted at a
+    fixed name or collides with a second copy.
     """
     try:
-        fd, probe = tempfile.mkstemp(prefix=".snatch-write-probe-", dir=path)
+        fd, probe = create_private_file(path, ".snatch-write-probe-")
         os.close(fd)
         os.unlink(probe)
         return True

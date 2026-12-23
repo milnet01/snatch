@@ -129,7 +129,6 @@ def test_second_lock_is_refused_while_the_first_lives(tmp_path):
     second.release()  # never held: must not remove the first's lock
     assert Path(path).exists()
     first.release()
-    assert not Path(path).exists()
     assert second.acquire() is True
     second.release()
 

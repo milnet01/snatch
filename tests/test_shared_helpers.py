@@ -24,7 +24,7 @@ def test_damaged_file_is_set_aside_only_when_asked(tmp_path):
     bad.write_text("{nope")
     assert read_json_file(str(bad)) is None
     assert bad.exists()
-    assert read_json_file(str(bad), set_aside_if_damaged=True) is None
+    assert read_json_file(str(bad), set_aside_as=list) is None
     assert not bad.exists() and (tmp_path / "q.json.bad").exists()
 
 

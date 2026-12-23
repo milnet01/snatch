@@ -85,7 +85,8 @@ def test_an_unreadable_file_gives_an_empty_config(tmp_path):
     try:
         assert load(_Host(str(path))) == {}
     finally:
-        path.chmod(0o600)
+        # Moved aside whole, so the next save cannot replace it (SNAT-0147).
+        (tmp_path / "config.json.bad").chmod(0o600)
 
 
 # ── Saved window geometry ────────────────────────────────────────────

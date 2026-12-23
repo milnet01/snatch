@@ -213,6 +213,33 @@ def set_theme(name):
     return active_theme
 
 
+# The least contrast, to 1, at which a theme's own choice of words is kept.
+LEAST_CONTRAST = 3.0
+
+
+def contrast(one, other):
+    """How far apart two "#rrggbb" colours are to the eye, from 1 to 21, by
+    the web accessibility guidelines' formula."""
+    def light(colour):
+        parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        red, green, blue = (
+            p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4
+            for p in parts)
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    low, high = sorted((light(one), light(other)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def words_on(ground, theme, wanted=None):
+    """The colour for words on `ground`: `wanted`, or the button's own, if
+    it can be read there, else whichever of the theme's colours reads best."""
+    wanted = wanted or theme.BUTTON_FG
+    if contrast(wanted, ground) >= LEAST_CONTRAST:
+        return wanted
+    return max((wanted, theme.FG, theme.BUTTON_FG, theme.BG),
+               key=lambda colour: contrast(colour, ground))
+
+
 def setup_styles(theme=None):
     """Configure ttk styles for the given theme (or active theme)"""
     if theme is None:
@@ -255,14 +282,18 @@ def setup_styles(theme=None):
                    font=("Helvetica", 9, "bold"), padding=(12, 6))
     style.map("TButton",
               background=[("active", theme.ACCENT_HOVER), ("disabled", theme.BG_LIGHTER)],
-              foreground=[("disabled", theme.FG_DIM)])
+              foreground=[("active", words_on(theme.ACCENT_HOVER, theme)),
+                          ("disabled", theme.FG_DIM)])
 
     # Accent button (for primary actions)
-    style.configure("Accent.TButton", background=theme.SUCCESS, foreground=theme.ACCENT_BUTTON_FG,
+    style.configure("Accent.TButton", background=theme.SUCCESS,
+                   foreground=words_on(theme.SUCCESS, theme, theme.ACCENT_BUTTON_FG),
                    font=("Helvetica", 10, "bold"), padding=(15, 8))
     style.map("Accent.TButton",
               background=[("active", theme.ACCENT_BUTTON_HOVER), ("disabled", theme.BG_LIGHTER)],
-              foreground=[("disabled", theme.FG_DIM)])
+              foreground=[("active", words_on(theme.ACCENT_BUTTON_HOVER, theme,
+                                              theme.ACCENT_BUTTON_FG)),
+                          ("disabled", theme.FG_DIM)])
 
     # Small button style
     style.configure("Small.TButton", padding=(8, 4), font=("Helvetica", 8))
@@ -281,7 +312,7 @@ def setup_styles(theme=None):
                    font=("Helvetica", 9, "bold"))
     style.map("Treeview",
               background=[("selected", theme.TREEVIEW_SELECT)],
-              foreground=[("selected", theme.BUTTON_FG)])
+              foreground=[("selected", words_on(theme.TREEVIEW_SELECT, theme))])
     style.map("Treeview.Heading",
               background=[("active", theme.BG_LIGHT)])
 
@@ -371,7 +402,8 @@ def _setup_plain_styles(style, theme):
         style.map(name,
                   background=[("disabled", background), ("active", hover)],
                   lightcolor=[("active", hover)], darkcolor=[("active", hover)],
-                  foreground=[("disabled", theme.FG_DIM)])
+                  foreground=[("disabled", theme.FG_DIM),
+                              ("active", words_on(hover, theme, foreground))])
 
     button("Quiet.TButton", theme.BG_LIGHT, theme.FG, theme.BG_LIGHTER,
            border=theme.BORDER)

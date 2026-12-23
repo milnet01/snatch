@@ -11,10 +11,10 @@ from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
 from .base import Layout
-from ..downloader import HAS_PIL, DownloaderMixin
+from ..downloader import HAS_PIL, DownloaderMixin, quality_words
 from ..logging_setup import get_logger
 from ..platform_utils import find_mpv
-from ..quality import choice_title, held_back_text, is_choice
+from ..quality import held_back_text, is_choice
 from ..tabs.search import (DURATION_CHOICES, RESULT_COUNTS, SEARCH_CATEGORIES,
                            SORT_CHOICES, UPLOADED_BUCKETS, is_playlist_row)
 from ..theme import get_theme
@@ -215,8 +215,10 @@ class PlainLayout(Layout):
 
     def queue_row_text(self, entry):
         name = entry.get("title") or entry["url"]
-        choice = entry.get("choice")
-        return f"{name}, {choice_title(choice).lower()}" if choice else name
+        words = quality_words(entry).lower()
+        if entry.get("reason"):
+            name = f"{name} ({entry['reason']})"
+        return f"{name}, {words}" if words else name
 
     # ── Looking a video up ───────────────────────────────────────────
 
@@ -438,15 +440,24 @@ class PlainLayout(Layout):
 
     def add_to_queue(self):
         app = self.app
-        found = self._found_url is not None and app.formats
+        if app.playlist_entries:
+            app._download_playlist_selected(self._plain_choice())
+            return
+        if self._found_url is None or not app.formats:
+            # A link not looked up yet: the choice on screen, if there is one,
+            # was made for another video.
+            app._add_to_queue(self.search_choice())
+            return
         choice = self._plain_choice()
+        picked = None
         if choice is None:
-            if found and not app.format_tree.selection():
+            picked = app.picked_format()
+            if picked is None:
                 messagebox.showwarning("Add to queue",
                                        "Please select a format first")
                 return
             app.remember_selected_format()
-        app._add_to_queue(choice, app.video_title if found else None)
+        app._add_to_queue(choice, app.video_title, picked)
 
     def search_choice(self):
         """The quality a search result is queued in."""

@@ -1,14 +1,14 @@
 """Shared utility functions"""
 
 import contextlib
+import errno
 import os
 import json
 import stat
 import subprocess
-import tempfile
 
 from .logging_setup import get_logger
-from .platform_utils import is_windows
+from .platform_utils import create_private_file, is_windows
 
 log = get_logger(__name__)
 
@@ -38,8 +38,8 @@ def atomic_private_write(path):
     can leave the new name pointing at an empty file.
     """
     directory = os.path.dirname(os.path.abspath(path)) or "."
-    fd, tmp = tempfile.mkstemp(
-        prefix="." + os.path.basename(path) + "-", dir=directory)
+    fd, tmp = create_private_file(
+        directory, "." + os.path.basename(path) + "-")
     try:
         # Wrapped first, so the descriptor is closed on every path below.
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -63,28 +63,51 @@ def atomic_private_write(path):
                 pass
 
 
-def read_json_file(path, set_aside_if_damaged=False):
+# Files that could be neither read nor moved out of the way. Saving would
+# destroy what they hold, so write_private_json refuses them.
+_kept_unread = set()
+# Where damaged files were moved, for the window to tell the user.
+set_aside_files = []
+
+
+def _set_aside(path):
+    """Move a file Snatch cannot use to a free `<name>.bad` name."""
+    spare, number = path + ".bad", 2
+    while os.path.exists(spare):
+        spare, number = f"{path}.bad{number}", number + 1
+    try:
+        os.replace(path, spare)
+    except OSError:
+        log.warning("Could not move %s out of the way", path, exc_info=True)
+        _kept_unread.add(path)
+    else:
+        _kept_unread.discard(path)
+        set_aside_files.append(spare)
+
+
+def read_json_file(path, set_aside_as=None):
     """The parsed contents of a user data file, or None.
 
     Never raises: the callers run during start-up, where a file that cannot
     be read must not stop the app. A missing file is normal and silent; any
-    other failure is logged. `set_aside_if_damaged` renames a file that is not
-    valid JSON to `<name>.bad`, so the next save cannot overwrite it.
+    other failure is logged. `set_aside_as` is the type the file must hold,
+    list or dict: one that cannot be read, or holds something else, is renamed
+    to `<name>.bad`, so the next save cannot overwrite it.
     """
     try:
         with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+            data = json.load(handle)
+        if set_aside_as and not isinstance(data, set_aside_as):
+            raise ValueError(f"expected a {set_aside_as.__name__}, "
+                             f"got a {type(data).__name__}")
+        return data
     except FileNotFoundError:
         return None
-    except (OSError, ValueError) as exc:
-        # ValueError covers JSONDecodeError and UnicodeDecodeError.
+    except (OSError, ValueError, RecursionError) as exc:
+        # RecursionError is absurdly deep nesting. ValueError covers JSONDecodeError and UnicodeDecodeError.
         log.warning("Could not read %s: %s", path, exc)
-        if set_aside_if_damaged and isinstance(exc, ValueError):
-            try:
-                os.replace(path, path + ".bad")
-            except OSError:
-                log.debug("Could not set aside the damaged file",
-                          exc_info=True)
+        if set_aside_as:
+            _set_aside(path)
         return None
 
 
@@ -124,6 +147,9 @@ def fsync_directory(directory):
 
 def write_private_json(path, data):
     """Serialise `data` to `path` via atomic_private_write. Raises on failure."""
+    if path in _kept_unread:
+        raise PermissionError(errno.EACCES, "it could not be read, so it was "
+                              "left as it is", path)
     with atomic_private_write(path) as handle:
         json.dump(data, handle, indent=2)
 

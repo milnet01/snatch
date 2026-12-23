@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=144 -->
+<!-- ants-roadmap-id-high-water: SNAT=160 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4225,6 +4225,212 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: ux.
   Source: screenshots-of-1.6.0-2026-12-23.
   Lanes: layouts, queue.
+
+## Review fixes (2026-12-23)
+
+- ✅ [SNAT-0145] **Download what was chosen, and say so when nothing was.**
+  - A format picked from the full list is not kept on its queue row.
+  - A format with only a height loses it, so Plays anywhere can take 4K.
+  - A file already there under that name is reported as a finished download.
+  - A silent file is chosen when only a joined one has sound.
+  - Ctrl+D in the link box deletes the link; Ctrl+Q ignores playlist ticks
+    and can queue an MP3 nobody asked for.
+  - Clearing the queue mid-run hides a failure; skipped subtitles on a queued
+    video are never mentioned.
+  - Classic can file a download under another video's name.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed; tests in tests/test_review_2026_12.py,
+  test_layouts.py, test_quality.py and test_theme_contrast.py.
+  **Layman:** Sometimes you get a different video file than the one you picked, or are told it finished when nothing was saved.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1 — Data loss, a wrong download, a hang or a safety hole.
+  Lanes: downloader, layouts.
+
+- ✅ [SNAT-0146] **Snatch must open: no hang, crash or false "another window" at start-up.**
+  - Windows, folder not writable: mkstemp retries almost for ever.
+  - A full disk or a broken drag-and-drop library stops the start.
+  - A crash leaves a lock that a different program can seem to hold.
+  - A crash at start-up, or in a button, is not written to the log.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed; tests in tests/test_review_2026_12.py,
+  test_layouts.py, test_quality.py and test_theme_contrast.py.
+  **Layman:** On some computers Snatch may not open at all, or may wrongly say it is already open.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1 — Data loss, a wrong download, a hang or a safety hole.
+  Lanes: app, platform.
+
+- ✅ [SNAT-0147] **Keep download history and settings when a file is damaged or two windows are open.**
+  - A damaged or unreadable file is overwritten by the next save.
+  - A second window erases the first one's history entries.
+  - A history that cannot be saved is not mentioned.
+  - Open folder fails once the video has been moved.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed; tests in tests/test_review_2026_12.py,
+  test_layouts.py, test_quality.py and test_theme_contrast.py.
+  **Layman:** Your list of past downloads could be wiped by a damaged file or a second open window.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1 — Data loss, a wrong download, a hang or a safety hole.
+  Lanes: history.
+
+- ✅ [SNAT-0148] **Open only ordinary picture types as thumbnails.**
+  - Pillow hands an EPS file to Ghostscript, with no time limit.
+  - A huge playlist page is read whole into memory.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed; tests in tests/test_review_2026_12.py,
+  test_layouts.py, test_quality.py and test_theme_contrast.py.
+  **Layman:** A website could send a picture that gets handed to another program on your computer. Only normal pictures should be opened.
+  Kind: security.
+  Source: review-code-2026-12-23.
+  Priority: 1 — Data loss, a wrong download, a hang or a safety hole.
+  Lanes: downloader.
+
+- ✅ [SNAT-0149] **Make selected rows and buttons readable in every theme.**
+  - Selected rows: 1.56 to 1 in Dracula and 1.86 to 1 in Gruvbox.
+  - Button words under the mouse in Nord, Monokai, Dark and Solarized, and
+    YouTube's main button.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: fixed; tests in tests/test_review_2026_12.py,
+  test_layouts.py, test_quality.py and test_theme_contrast.py.
+  **Layman:** In some colour themes the selected row and some buttons are very hard to read.
+  Kind: accessibility.
+  Source: review-code-2026-12-23.
+  Priority: 1 — Data loss, a wrong download, a hang or a safety hole.
+  Lanes: theme.
+
+- 📋 [SNAT-0150] **Say the real reason when a lookup or search fails.**
+  - A sign-in or age-limited video says only that nothing was found.
+  - One odd answer turns the chosen sign-in off until Snatch restarts, and a
+    new cookies file is not tried.
+  - A failed search shows a Python error, and does not retry without cookies.
+  - When both tries fail, the wrong error is shown.
+  - ffprobe and yt-dlp text is read with the PC's own codec.
+  - The yt-dlp button says Up to date when the check failed.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** When a video cannot be found, Snatch often hides the reason, such as needing to sign in.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — A fault a user will meet.
+  Lanes: downloader, search.
+
+- 📋 [SNAT-0151] **Stopping a download or a preview stops everything it started.**
+  - ffmpeg outlives Cancel by many seconds.
+  - Stopping a preview while it loads leaves its yt-dlp running.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** After you press Cancel or Stop, a helper program can keep working in the background.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — A fault a user will meet.
+  Lanes: downloader, player.
+
+- 📋 [SNAT-0152] **Player: Escape, the end of a video, and what the notes say.**
+  - Escape and double-click do nothing over the video.
+  - After the end, the Pause button needs two clicks.
+  - Snatch says it opened a browser when it did not.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Escape does not leave full screen when the mouse is over the video, and a few player messages are wrong.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — A fault a user will meet.
+  Lanes: player.
+
+- 📋 [SNAT-0153] **File picker, search and status line faults in the window.**
+  - Cancel in the Linux picker opens a second picker, and the window freezes
+    while the first is open.
+  - Enter in Channel ignores the words in the box (One box, one list).
+  - A long note runs off Classic's status line.
+  - A theme change during a search leaves search refusing to run.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Pressing Cancel in the file picker opens a second one, and a few other small window faults.
+  Kind: ux.
+  Source: review-code-2026-12-23.
+  Priority: 2 — A fault a user will meet.
+  Lanes: layouts, search.
+
+- 📋 [SNAT-0154] **Long titles, old QuickJS, shared cookies and the 1000-row queue.**
+  - A long title makes a file name the disk refuses.
+  - An old QuickJS on the PC replaces the good one Snatch ships.
+  - A lookup during a download can put old cookies back.
+  - More than 1000 queued videos are lost at the next start. Raise the limit
+    and say when it is reached.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Videos with very long titles, mostly in Japanese or Chinese, cannot be saved.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — A fault a user will meet.
+  Lanes: downloader.
+
+- 📋 [SNAT-0155] **Updates and releases: check the tag, keep the newer yt-dlp, test the bundle fully.**
+  - The release tag is never compared with the program's version.
+  - A failed Windows update can leave no snatch.exe and say it is there.
+  - A user's own .old copy is deleted.
+  - An older fetched yt-dlp hides a newer bundled one.
+  - The self-test passes without Pillow or drag and drop.
+  - The local gate hands its container the podman socket.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** A few gaps in how new versions of Snatch are checked, installed and released.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — A fault a user will meet.
+  Lanes: updates, ci.
+
+- 📋 [SNAT-0156] **Smaller faults from the 2026-12-23 code review.**
+  - About a hundred confirmed small faults, in the low rows of checked-A,
+    checked-B and checked-C.
+  - Those marked unsettled there need a Windows or a Mac run.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** A long list of small faults, each rare or minor.
+  Kind: review-fix.
+  Source: review-code-2026-12-23.
+  Priority: 4 — Small, or rare.
+  Lanes: app.
+
+- 💭 [SNAT-0157] **Decide: release signing against a stolen GitHub account.**
+  - sign-release.py checks builds only against a list from the same draft.
+    Recommended: compare them with the CI log, ask before signing, and soften
+    the promise in the SNAT-0038 spec. It narrows the hole and cannot close it.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  Waiting-on: user (how strongly should signing check a release, 2026-12-23)
+  **Layman:** Decide how strongly releases should be checked before they are signed.
+  Kind: security.
+  Source: review-code-2026-12-23.
+  Priority: 3 — Small, or rare.
+  Lanes: release.
+
+- 💭 [SNAT-0158] **Decide: the Linux download needs Python 3, and README says it does not.**
+  - Recommended: say so in README. yt-dlp's standalone build is larger and
+    unpacks itself on every run.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  Waiting-on: user (bundle Python or say it is needed, 2026-12-23)
+  **Layman:** Decide whether the Linux download brings its own Python or the instructions say it is needed.
+  Kind: doc-fix.
+  Source: review-code-2026-12-23.
+  Priority: 3 — Small, or rare.
+  Lanes: packaging.
+
+- 💭 [SNAT-0159] **Decide: what to do when a file with that name is already there.**
+  - Recommended: save it with the quality in its name. Until then Snatch says
+    the file is already there and downloads nothing.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  Waiting-on: user (save a second quality beside the first, 2026-12-23)
+  **Layman:** Decide whether a second quality of the same video is saved beside the first.
+  Kind: ux.
+  Source: review-code-2026-12-23.
+  Priority: 3 — Small, or rare.
+  Lanes: downloader.
+
+- 💭 [SNAT-0160] **Decide: remove Refresh Cookies from Classic.**
+  - It has no effect while Firefox stays chosen, since Snatch then reads
+    Firefox directly. Recommended: remove it.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  Waiting-on: user (remove Refresh Cookies, 2026-12-23)
+  **Layman:** Decide whether to drop a button that has no effect.
+  Kind: ux.
+  Source: review-code-2026-12-23.
+  Priority: 4 — Small, or rare.
+  Lanes: layouts.
 
 ## Review fixes (2026-11-23)
 

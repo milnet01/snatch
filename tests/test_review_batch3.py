@@ -90,7 +90,7 @@ def _record_history(host):
 
 def test_history_keeps_the_title_and_format_the_download_started_with(host):
     _record_history(host)
-    host.last_download_title = "first"
+    host._remember_title(host.url_var.get(), "first")
     host.last_download_format = "640x360 mp4"
     host._start_download("18")
     job = host.started[0]
