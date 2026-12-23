@@ -58,6 +58,8 @@ QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
 MAX_SAVED_QUEUE_ROWS = 10_000
 QUEUE_TITLE_CHARS = 300
+# The most of yt-dlp's own words an error message repeats.
+ERROR_CHARS = 500
 FAILURE_REASON_CHARS = 200
 # Parts of yt-dlp errors that are the same trouble on every site.
 KNOWN_FAILURES = (
@@ -180,6 +182,23 @@ def failure_reason(lines):
     if not reason or "cookie" in reason.lower():
         return "Download failed"
     return reason[:FAILURE_REASON_CHARS]
+
+
+def shown_error(stderr):
+    """yt-dlp's errors, fit for a message box or the log.
+
+    Only its ERROR lines, bounded, and without the folder a browser keeps its
+    cookies in (STANDARDS.md 5.2).
+    """
+    lines = [line for line in (stderr or "").splitlines() if line.strip()]
+    lines = [line for line in lines if line.startswith("ERROR:")] or lines[-1:]
+    return "\n".join(hide_cookie_path(line) for line in lines)[:ERROR_CHARS]
+
+
+def hide_cookie_path(line):
+    if "cookie" not in line.lower():
+        return line
+    return re.sub(r"""(['"])(?:/|[A-Za-z]:\\).*?\1""", "its folder", line)
 
 
 def nothing_found_reason(stderr):
@@ -390,6 +409,7 @@ class DownloadJob:
         self.history_format = history_format
         self.entry = entry
         self.proc = None
+        self.merging = False
         self.cancelled = False
         self.percent = 0.0
         self.eta = None
@@ -821,7 +841,7 @@ class DownloaderMixin:
             # errors can stop it firing.
             if result.returncode != 0 and cookie_args:
                 log.info("Finding %s again without cookies: %s", url,
-                         result.stderr)
+                         shown_error(result.stderr))
                 self.root.after(0, fresh(lambda: self.status_var.set(
                     "Cookies failed - retrying without them...")))
                 try:
@@ -858,7 +878,7 @@ class DownloaderMixin:
                     # which covers age gates, sign-in walls and bot checks
                     # alike and cannot rot when yt-dlp rewords an error.
                     hint = "" if cookies_requested else SIGN_IN_HINT
-                    self.root.after(0, fresh(lambda e=error_msg, h=hint:
+                    self.root.after(0, fresh(lambda e=shown_error(error_msg), h=hint:
                                     self._fetch_error(f"Error fetching formats:\n{e}{h}")))
                 return
 
@@ -1554,7 +1574,7 @@ class DownloaderMixin:
                         continue
 
                     if line and not line.startswith(STATUS_HIDDEN_PREFIXES):
-                        pending_status = line[:80]
+                        pending_status = hide_cookie_path(line)[:80]
 
                     # Flush pending updates at most every PROGRESS_THROTTLE_SEC
                     now = time.monotonic()
@@ -1672,6 +1692,7 @@ class DownloaderMixin:
         if job.cancelled:
             return
         job.percent = percent
+        job.merging = False
         if job.entry is None:
             # A link to a whole playlist downloads again after it has merged.
             if str(self.progress_bar.cget("mode")) == "indeterminate":
@@ -1694,6 +1715,7 @@ class DownloaderMixin:
     def _job_merging(self, job):
         if job.cancelled:
             return
+        job.merging = True
         if job.entry is None:
             self._show_merge_progress()
             self._update_title_progress(text="Merging...")

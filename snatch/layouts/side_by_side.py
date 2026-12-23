@@ -43,6 +43,7 @@ STATUS_WORDS = {"Pending": "waiting", "Done": "finished"}
 class SideBySideLayout(PlainLayout):
     NAV, NAV_ON = "SideNav.TButton", "SideNavOn.TButton"
     FOUND_PACK = {"fill": tk.BOTH, "expand": True}
+    UPDATE_TEXT = "Update Snatch"  # the sidebar has no room for the version
 
     def __init__(self, app=None):
         super().__init__(app)
@@ -99,6 +100,7 @@ class SideBySideLayout(PlainLayout):
         slot = ttk.Frame(end, style="Side.TFrame")
         slot.pack(fill=tk.X)
         self._build_update_buttons(slot)
+        app.app_update_btn.config(style="Side.Go.TButton")
         ttk.Label(end, text="Theme", style="Side.TLabel").pack(anchor=tk.W)
         theme = ttk.Combobox(end, textvariable=app.theme_var,
                              values=list(THEMES), state="readonly", font=BODY)

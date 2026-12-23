@@ -178,6 +178,7 @@ class OneListLayout(PlainLayout):
                                       style="Link.TButton",
                                       command=lambda: app._remove_from_queue(
                                           self._waiting()))
+        self._offered = []  # which of these three are packed
         self._clear_done = ttk.Button(parent, text="Clear history",
                                       style="Link.TButton",
                                       command=app._clear_history)
@@ -207,10 +208,16 @@ class OneListLayout(PlainLayout):
                 side=tk.RIGHT, padx=(20, 0))
         ttk.Label(line, text="Save to", style="Footer.Dim.TLabel").pack(
             side=tk.LEFT, padx=(0, 8))
-        ttk.Label(line, textvariable=app.save_path_var,
-                  style="Footer.TLabel").pack(side=tk.LEFT)
-        ttk.Button(line, text="Change", style="Footer.Link.TButton",
-                   command=app.browse_folder).pack(side=tk.LEFT, padx=(8, 0))
+        # A grid, so that a long path is what gives way, not the button.
+        place = ttk.Frame(line, style="Footer.TFrame")
+        place.pack(side=tk.LEFT)
+        place.columnconfigure(0, weight=1)
+        ttk.Label(place, textvariable=app.save_path_var,
+                  style="Footer.TLabel").grid(row=0, column=0, sticky=tk.EW)
+        self._change_folder = ttk.Button(
+            place, text="Change", style="Footer.Link.TButton",
+            command=app.browse_folder)
+        self._change_folder.grid(row=0, column=1, padx=(8, 0))
 
         self._build_running(parent)
         # Never shown: the list holds these videos.
@@ -424,13 +431,18 @@ class OneListLayout(PlainLayout):
         waiting = len(self._waiting())
         self._start_all.config(text=f"Download all {waiting} waiting"
                                if waiting > 1 else "Download the one waiting")
-        for button, shown in (
-                (self._start_all, waiting and not app.is_downloading),
-                (self._forget_all, waiting),
-                (self._clear_done, self._filter == FINISHED)):
-            button.pack_forget()
-            if on_list and shown:
+        busy = app.is_downloading or app.is_processing_queue
+        wanted = [button for button, shown in (
+            (self._start_all, waiting and not busy),
+            (self._forget_all, waiting),
+            (self._clear_done, self._filter == FINISHED)) if on_list and shown]
+        # Only on a change: packing them again at every step made them blink.
+        if wanted != self._offered:
+            for button in self._offered:
+                button.pack_forget()
+            for button in wanted:
                 button.pack(side=tk.RIGHT, padx=(0, 8))
+            self._offered = wanted
 
     def _draw_list(self):
         """Bring the rows in line with the queue, the downloads and history."""

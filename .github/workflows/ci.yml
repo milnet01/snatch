@@ -333,6 +333,18 @@ jobs:
           fi
           cat SHA256SUMS
 
+      # Running this job again after publishing would replace the public files,
+      # which would then no longer match the signed manifest.
+      - name: The release is not public yet
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+                  --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "::error::$GITHUB_REF_NAME is already published; its files must not change"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       # A draft, never a published release (SNAT-0038). A draft is invisible
       # to users and to /releases/latest, so no copy of Snatch is offered it
       # until scripts/sign-release.py, on the maintainer's PC, has signed it

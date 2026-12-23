@@ -653,7 +653,8 @@ def test_a_log_asked_for_by_the_environment_is_not_saved(
     ("short", ["short"]),
     ("one two three", ["one two", "three"]),
     ("one two three four", ["one two", "three…"]),
-    ("extraordinarily", ["extraor…"]),
+    ("extraordinarily", ["extraord", "inarily"]),
+    ("extraordinarilyextra", ["extraord", "inarily…"]),
     ("", []),
 ])
 def test_fit_lines(text, lines):

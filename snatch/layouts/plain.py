@@ -45,7 +45,17 @@ def fit_lines(text, width, measure, max_lines):
 
     `measure` gives the width of a string, as a tkinter Font's does.
     """
-    lines, words = [], text.split()
+    lines, words = [], []
+    for word in text.split():
+        # A title may be one long word, as in Japanese.
+        while measure(word) > width and len(word) > 1:
+            size = len(word)
+            while size > 1 and measure(word[:size]) > width:
+                size -= 1
+            words.append(word[:size])
+            word = word[size:]
+        if word:
+            words.append(word)
     while words and len(lines) < max_lines:
         count = 1
         while (count < len(words)

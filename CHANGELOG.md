@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Changing layout or theme during a download keeps showing how far it is.** (SNAT-0156)
+
+- **One box, one list: buttons no longer blink, and Change stays in view beside a long folder name.** (SNAT-0156)
+
 - **Snatch remembers more, and starts with a damaged setting.** (SNAT-0156)
   A window partly off the screen keeps its place, closing in fullscreen
   keeps the normal size, and a cookies file on an unplugged drive is not
@@ -84,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Side by side: the yt-dlp version stays on one line** (SNAT-0144)
 
 ### Security
+
+- **An error message no longer names the folder your browser keeps its cookies in.** (SNAT-0156)
 
 - **Only JPEG, PNG, WebP and GIF pictures are opened as thumbnails.** (SNAT-0148)
   A website could send an EPS file, which Pillow gives to Ghostscript.

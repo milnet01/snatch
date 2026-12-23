@@ -130,17 +130,20 @@ def _check_optional_libs():
 
 def _probe(path):
     """Run a binary's version query; return its first output line."""
+    why = ""
     for flag in ("--version", "-version"):
         try:
             done = subprocess.run([path, flag], capture_output=True, text=True,
                                   timeout=PROBE_TIMEOUT_SEC,
                                   **platform_utils.no_window_kwargs())
         except subprocess.TimeoutExpired:
+            why = f"no answer in {PROBE_TIMEOUT_SEC} s"
             continue
+        why = f"exit {done.returncode}: {(done.stderr or '').strip()[-200:]}"
         if done.returncode == 0:
             out = (done.stdout or done.stderr).strip().splitlines()
             return out[0] if out else "ran"
-    raise RuntimeError(f"{path} did not run")
+    raise RuntimeError(f"{path} did not run ({why})")
 
 
 def _check_binary(name):
@@ -156,6 +159,12 @@ def _check_binary(name):
             raise Skip("not bundled in a source run")
         return _probe(path)
     return check
+
+
+def _check_icon():
+    if not os.path.isfile(platform_utils.resource_path("icon.png")):
+        raise RuntimeError("icon.png is not in the bundle")
+    return "icon.png"
 
 
 def _check_private_write():
@@ -220,6 +229,7 @@ def _checks():
               ("optional libraries", _check_optional_libs)]
     names = BUNDLED + (("mpv",) if platform_utils.is_windows() else ())
     checks += [(f"bundled {n}", _check_binary(n)) for n in names]
+    checks.append(("window icon", _check_icon))
     checks.append(("private settings write", _check_private_write))
     checks.append(("package data folder", _check_package_data))
     checks.append(("update signature", _check_update_signature))

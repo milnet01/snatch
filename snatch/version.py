@@ -255,7 +255,8 @@ class VersionMixin:
             return
         self.available_app_version = latest
         self.app_update_offer = offer
-        self.app_update_btn.config(text=f"Snatch {latest} available")
+        self.app_update_btn.config(
+            text=self.layout.UPDATE_TEXT.format(latest))
         self.app_update_btn.pack(side=tk.LEFT, padx=(0, 12))
 
     def _on_app_update_click(self):

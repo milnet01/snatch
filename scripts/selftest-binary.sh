@@ -19,6 +19,7 @@ binary="$2"
 
 echo "=== smoke-test $label ==="
 report="dist/selftest.txt"
+rm -f "$report"  # an older run's report must not stand in for this one
 if ! "$binary" --selftest "$report" >/dev/null; then
     cat "$report" 2>/dev/null || echo "(no report written)"
     echo "$label failed its self-test" >&2

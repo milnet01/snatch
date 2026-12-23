@@ -415,6 +415,8 @@ def _setup_plain_styles(style, theme):
            border=theme.BORDER)
     button("Go.TButton", theme.BUTTON_BG, theme.BUTTON_FG, theme.ACCENT_HOVER,
            font=("Helvetica", 13, "bold"), padding=(28, 9))
+    button("Side.Go.TButton", theme.BUTTON_BG, theme.BUTTON_FG,
+           theme.ACCENT_HOVER, font=("Helvetica", 11, "bold"), padding=(6, 7))
     button("Link.TButton", theme.BG, theme.FG, theme.BG_LIGHTER,
            font=("Helvetica", 11, "underline"), padding=(4, 3))
     button("Nav.TButton", theme.BG, theme.FG_DIM, theme.BG_LIGHTER)

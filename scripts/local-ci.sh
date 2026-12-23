@@ -101,7 +101,7 @@ fi
 #   tar -xzf act_Linux_x86_64.tar.gz act && install -m0755 act ~/.local/bin/act
 check_act_version() {
     local act_ver act_min="0.2.86"
-    act_ver="$(act --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+    act_ver="$(act --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
     if [ -n "$act_ver" ] && \
        [ "$(printf '%s\n%s\n' "$act_min" "$act_ver" | sort -V | head -1)" != "$act_min" ]; then
         red "act $act_ver is below $act_min (CVE-2026-34041, CVE-2026-34042)"

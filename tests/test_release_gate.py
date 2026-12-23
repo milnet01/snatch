@@ -23,6 +23,10 @@ def test_a_tag_that_is_not_the_programs_version_is_refused():
                      r"\s+run: scripts/check-version-drift\.sh ", CI)
 
 
+def test_a_published_releases_files_are_not_replaced():
+    assert CI.index("isDraft") < CI.index("uses: softprops/action-gh-release")
+
+
 def test_the_window_tests_have_a_display_on_ci():
     assert re.search(r"xvfb-run .*python -m pytest", CI)
 

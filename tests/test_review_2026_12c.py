@@ -7,8 +7,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from snatch import downloader, quality, self_update, theme, utils, version
+from snatch import (downloader, player, quality, self_update, theme, utils,
+                    version)
 from snatch.downloader import DownloadJob, queue_row
+from snatch.instance_lock import InstanceLock
+from snatch.layouts.plain import fit_lines
 from snatch.tabs import download as download_tab
 from snatch.tabs.search import build_search_target
 
@@ -175,6 +178,117 @@ def test_a_long_title_is_kept_whole_and_listed_short(make_app):
     row = queue_row(URL, "t" * 80)
     assert row["title"] == "t" * 80
     assert app.layout.queue_row_text(row).startswith("t" * 60 + "…")
+
+
+# ── A change of layout during a download ────────────────────────────
+
+def _running(app, **state):
+    job = DownloadJob(URL, "/tmp", "best", app._download_options())
+    vars(job).update(state)
+    app.active_jobs, app.is_downloading = [job], True
+    return job
+
+
+def test_a_new_layout_shows_how_far_the_download_is(make_app):
+    app = make_app(layout="classic")
+    _running(app, percent=45.0)
+    app.change_layout("one_list")
+    assert app.layout._progress.startswith("45%")
+
+
+def test_a_new_layout_still_shows_the_joining(make_app):
+    app = make_app(layout="classic")
+    app._job_merging(_running(app))
+    app.change_layout("one_step")
+    assert str(app.progress_bar.cget("mode")) == "indeterminate"
+
+
+def test_a_new_layout_keeps_open_folder(make_app):
+    app = make_app(layout="classic")
+    app.last_download_path = "/tmp"
+    app.change_layout("one_step")
+    assert app.open_folder_btn.winfo_manager()
+
+
+# ── What fits, and what blinks ──────────────────────────────────────
+
+def test_one_long_word_is_broken_over_the_lines():
+    lines = fit_lines("あ" * 12 + " abc", 5, len, 3)
+    assert lines == ["あ" * 5, "あ" * 5, "ああ…"]
+
+
+def test_a_long_save_path_leaves_the_change_button(make_app):
+    app = make_app(layout="one_list")
+    app.root.deiconify()
+    app.root.geometry("1000x750")
+    app.save_path_var.set("/home/someone/" + "a long folder/" * 12)
+    app.root.update()
+    button = app.layout._change_folder
+    assert button.winfo_ismapped() and button.winfo_width() > 20
+    right = button.winfo_rootx() + button.winfo_width()
+    assert right <= app.root.winfo_rootx() + app.root.winfo_width()
+
+
+def test_the_update_button_fits_the_sidebar(make_app):
+    app = make_app(layout="side_by_side")
+    app.root.deiconify()
+    app._show_app_update("10.20.30", None)
+    app.root.update()
+    assert app.app_update_btn.winfo_reqwidth() <= app.app_update_btn.winfo_width()
+
+
+def test_the_lists_buttons_stay_put_while_it_downloads(make_app, monkeypatch):
+    app = make_app(layout="one_list")
+    app.download_queue = [queue_row(URL, "x"), queue_row(URL + "2", "y")]
+    app.layout._draw_tools()
+    button = app.layout._forget_all
+    assert button.winfo_manager()
+    monkeypatch.setattr(button, "pack_forget", MagicMock())
+    app.layout._draw_tools()
+    button.pack_forget.assert_not_called()
+
+
+# ── The player ──────────────────────────────────────────────────────
+
+def test_a_player_that_cannot_be_prepared_says_so(make_app, monkeypatch):
+    def full(*a, **k):
+        raise OSError("No space left on device")
+    app = make_app()
+    monkeypatch.setattr(player, "find_mpv", lambda: "/usr/bin/mpv")
+    monkeypatch.setattr(player.tempfile, "mkstemp", full)
+    app._play_in_mpv(URL)
+    assert "No space left" in app.player_status_label.cget("text")
+    assert app._mpv_socket_dir is None
+
+
+def test_stopping_keeps_the_note_on_missing_controls(make_app, monkeypatch):
+    app = make_app()
+    monkeypatch.setattr(app, "_ipc_supported", lambda: False)
+    app.player_time_var.set("transport controls unavailable")
+    app._stop_player()
+    assert app.player_time_var.get() == "transport controls unavailable"
+
+
+# ── What is said about a fault ──────────────────────────────────────
+
+def test_an_error_names_no_cookie_folder_and_is_bounded():
+    said = downloader.shown_error(
+        "WARNING: noise\nERROR: could not find firefox cookies database in "
+        "'/home/someone/.mozilla/firefox'\n")
+    assert said.startswith("ERROR: could not find firefox cookies")
+    assert "someone" not in said and "noise" not in said
+    assert len(downloader.shown_error("ERROR: " + "x" * 9000)) == 500
+    kept = "ERROR: unable to open '/home/someone/film.mp4'"
+    assert downloader.shown_error(kept) == kept
+
+
+def test_an_unusable_folder_is_not_another_window(tmp_path):
+    lock = InstanceLock(str(tmp_path / "gone" / "snatch.lock"))
+    assert not lock.acquire() and lock.unusable
+    first = InstanceLock(str(tmp_path / "snatch.lock"))
+    second = InstanceLock(first.path)
+    assert first.acquire() and not second.acquire() and not second.unusable
+    first.release()
 
 
 # ── The plain quality choices ───────────────────────────────────────

@@ -216,8 +216,11 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.queue_locked_out = not self.queue_lock.acquire()
         self._load_queue()
         if self.queue_locked_out:
-            self.status_var.set("Another Snatch window is open. This one "
-                                "will not load or save the download queue.")
+            why = ("Snatch cannot write to its own folder, so it"
+                   if self.queue_lock.unusable
+                   else "Another Snatch window is open. This one")
+            self.status_var.set(
+                f"{why} will not load or save the download queue.")
         elif self.download_queue:
             self._refresh_queue_tree()
             self.status_var.set(f"Restored {len(self.download_queue)} queued videos. "
@@ -516,12 +519,22 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._settings_window.rebuild()
 
     def _restore_running_download_buttons(self):
-        """create_widgets rebuilds Download and Cancel in their idle state; a
-        download still running needs them the other way round (SNAT-0110)."""
+        """create_widgets rebuilds everything in its idle state; a download
+        still running needs it the other way round (SNAT-0110), and one that
+        ended needs its Open folder button."""
         if self.is_downloading:
             self.download_btn.config(state=tk.DISABLED)
             self.cancel_btn.config(state=tk.NORMAL)
             self.layout.downloads_started()
+        elif self.last_download_path:
+            self.open_folder_btn.pack(side=tk.LEFT, padx=(10, 0))
+        for job in self.active_jobs:
+            if job.entry is not None:
+                self._show_queue_progress(force=True)
+            elif job.merging:
+                self._show_merge_progress()
+            elif job.percent:
+                self._job_progress(job, job.percent)
 
     def _setup_keyboard_shortcuts(self):
         """Bind global keyboard shortcuts"""

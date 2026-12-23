@@ -23,6 +23,8 @@ class Layout:
     # The buttons on the pages every layout shares, and in the player.
     BUTTON = "TButton"
     SMALL_BUTTON = "Small.TButton"
+    # What the button for a newer Snatch says.
+    UPDATE_TEXT = "Snatch {} available"
 
     def __init__(self, app=None):
         self.app = app
@@ -360,6 +362,8 @@ class Layout:
                                             bg=theme.PLAYER_BG, fg=theme.FG_DIM,
                                             font=("Helvetica", 11))
         app.player_status_label.place(relx=0.5, rely=0.5, anchor="center")
+        app.player_frame.bind("<Configure>", lambda e: (
+            app.player_status_label.config(wraplength=max(e.width - 20, 100))))
 
         # Player controls
         controls_frame = ttk.Frame(parent)

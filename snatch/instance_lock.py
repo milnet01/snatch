@@ -33,6 +33,8 @@ class InstanceLock:
     def __init__(self, path):
         self.path = path
         self._fd = None
+        # Whether acquire() failed though no other copy holds the lock.
+        self.unusable = False
 
     @property
     def held(self):
@@ -54,6 +56,7 @@ class InstanceLock:
                 os.close(fd)
             if not isinstance(exc, BlockingIOError):
                 log.warning("Could not lock %s", self.path, exc_info=True)
+                self.unusable = True
             return False
         self._fd = fd
         return True

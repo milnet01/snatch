@@ -193,6 +193,11 @@ class PlayerMixin:
             return False
         return True
 
+    def _show_player_message(self, text):
+        """Say something in the middle of the empty player."""
+        self.player_status_label.config(text=text)
+        self.player_status_label.place(relx=0.5, rely=0.5, anchor="center")
+
     def _play_in_mpv(self, url, title=""):
         """Launch mpv embedded in the player frame"""
         from tkinter import messagebox
@@ -215,7 +220,17 @@ class PlayerMixin:
 
         self._stop_player()
 
-        ipc_args = self._make_ipc_socket_dir()
+        try:
+            ipc_args = self._make_ipc_socket_dir()
+            self._mpv_ytdlp_conf = self._write_ytdlp_conf()
+            fd, self._mpv_log = tempfile.mkstemp(prefix="snatch-mpv-",
+                                                 suffix=".log")
+            os.close(fd)
+        except OSError as exc:  # a full or read-only temporary folder
+            log.warning("Could not prepare the player", exc_info=True)
+            self._remove_ipc_socket_dir()
+            self._show_player_message(f"Could not start the player:\n{exc}")
+            return
 
         wid = str(self.player_frame.winfo_id())
 
@@ -266,11 +281,10 @@ class PlayerMixin:
             # with no error. The append form takes one pair (SNAT-0052).
             cmd.append(f"--ytdl-raw-options-append={flag.lstrip('-')}={value}")
 
-        self._mpv_ytdlp_conf = self._write_ytdlp_conf()
+        # The user's own yt-dlp settings stay out, as they do for a download.
+        cmd.append("--ytdl-raw-options-append=ignore-config=")
         cmd.append("--ytdl-raw-options-append=config-locations="
                    + self._mpv_ytdlp_conf)
-        fd, self._mpv_log = tempfile.mkstemp(prefix="snatch-mpv-", suffix=".log")
-        os.close(fd)
         cmd.append(f"--log-file={self._mpv_log}")
 
         cmd.extend(["--", url])
@@ -308,8 +322,7 @@ class PlayerMixin:
                     "The video could not be opened in your browser either.")
             else:
                 text = f"Could not start the player:\n{exc}"
-            self.player_status_label.config(text=text)
-            self.player_status_label.place(relx=0.5, rely=0.5, anchor="center")
+            self._show_player_message(text)
             return
 
         # Stored so _stop_player can cancel it. Unstored, playing a second
@@ -489,7 +502,8 @@ class PlayerMixin:
         self.player_paused = False
         self.play_pause_btn.config(text="Play")
         self.now_playing_var.set("")
-        self.player_time_var.set("--:-- / --:--")
+        if self._ipc_supported():  # else it says why the controls are off
+            self.player_time_var.set("--:-- / --:--")
         self.seek_var.set(0)
         self.player_status_label.config(text="No video loaded",
                                         fg=get_theme().FG_DIM)

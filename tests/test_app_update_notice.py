@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from snatch import version
+from snatch.layouts.base import Layout
 from snatch.version import VersionMixin, newer_app_version
 
 
@@ -33,6 +34,7 @@ def test_newer_app_version(tag, current, expected):
 class Host(VersionMixin):
     def __init__(self):
         self.root = MagicMock()
+        self.layout = Layout()
         self.root.after = lambda _ms, fn: fn()
         self.app_update_btn = MagicMock()
         self.available_app_version = None
