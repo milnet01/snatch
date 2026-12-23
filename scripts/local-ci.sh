@@ -33,6 +33,13 @@ red()   { printf '\033[31m%s\033[0m\n' "$*"; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
 bold()  { printf '\033[1m%s\033[0m\n'  "$*"; }
 
+# Tells `quiet-machine queue`, on the maintainer's PC, how far this run is.
+progress() {
+    command -v quiet-machine >/dev/null 2>&1 && quiet-machine tasks "$1" || true
+}
+# One task per `step` below: six static checks, then two more unless --lint.
+if [ "$MODE" = "lint" ]; then progress 6; else progress 8; fi
+
 FAILED=0
 step() {
     local label="$1"; shift
@@ -43,6 +50,7 @@ step() {
         red "   FAILED: $label"
         FAILED=1
     fi
+    progress +1
 }
 
 need() {
