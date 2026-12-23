@@ -4458,13 +4458,15 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Priority: 1 — The window is checked only on this PC.
   Lanes: ci.
 
-- 📋 [SNAT-0162] **Make the tests that cannot fail able to fail.**
+- ✅ [SNAT-0162] **Make the tests that cannot fail able to fail.**
   - Proven by breaking the code: the player socket in a private folder,
     stopping the player without freezing, a second copy leaving the queue
     alone, the wait before fetching dates, version endings, and an update
     that installs nothing.
   - The other rows are in tests-return.md and tests-findings.md.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: 820a690. 48 of 52 rows seen to fail on the named break;
+  the other four guard timing or Windows.
   **Layman:** Some tests pass even when the thing they check is broken.
   Kind: test.
   Source: review-tests-2026-12-23.

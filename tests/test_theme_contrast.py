@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import pytest
+from conftest import no_display
 
 from snatch import theme as themes
 
