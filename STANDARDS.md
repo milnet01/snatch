@@ -35,7 +35,9 @@ snatch/
 ├── layouts/                   # What the window looks like (§2.4)
 │   ├── __init__.py             # Docstring only: importing here makes a cycle
 │   ├── base.py                 # Layout — the hooks, and builders layouts share
+│   ├── plain.py                # PlainLayout — parts the two below share
 │   ├── one_step.py             # OneStepLayout — the default
+│   ├── side_by_side.py         # SideBySideLayout — downloads always in view
 │   ├── classic.py              # ClassicLayout — everything on one page
 │   └── registry.py             # LAYOUTS by config name, DEFAULT_LAYOUT
 └── tabs/                      # What each page does
@@ -84,7 +86,8 @@ builds again.
 - **Where layouts differ in what should happen, the logic calls a hook** on
   `self.layout`. The hooks are listed in `Layout` (`layouts/base.py`) and do
   nothing by default. The logic never asks which layout is running.
-- **A new layout** is a `Layout` subclass and a line in `LAYOUTS`. An unknown
+- **A new layout** is a `Layout` subclass and a line in `LAYOUTS` and
+  `LAYOUT_NAMES`, which Settings offers. An unknown
   name in `config.json` becomes `DEFAULT_LAYOUT`.
 
 ---
@@ -437,7 +440,7 @@ MANIFEST_MAX_BYTES = 64 * 1024         # self_update: cap on SNATCH-UPDATE
 | `queue_at_once` | string | `"1"` | Queue items run together; see `docs/specs/SNAT-0069-parallel-queue.md` |
 | `theme` | string | `"Dark"` | Active theme name |
 | `layout` | string | `"one_step"` | Window layout, a name in `layouts/registry.py` |
-| `quality` | string | `"best"` | Last plain choice: `best`, `anywhere` or `sound` |
+| `quality` | string | `"best"` | Last plain choice: `best`, `anywhere`, `sound`, or a height such as `720p` (`quality.is_choice`) |
 | `last_tab` | int | `0` | Position of the notebook tab to reopen on launch (the file can only hold a number; the code selects tabs by frame) |
 
 ### 7.2 History File

@@ -11,15 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **A new, simpler window: one step at a time** (SNAT-0133)
   Paste a link and click Find video, then choose Best quality, Plays anywhere or Sound only, each with its size. The full list of formats is still there, one click away. Search results now show pictures.
+- **A second layout: Side by side** (SNAT-0134)
+  Your downloads stay in view down the right-hand side, and each video lists the sizes it comes in, from 4K down. Pick it in Settings, under Layout.
 - **A Settings window** (SNAT-0133)
-  Colours, download folder, speed limit, private videos, the log and the yt-dlp version are in one place, behind the Settings button.
+  Layout, colours, download folder, speed limit, private videos, the log and the yt-dlp version are in one place, behind the Settings button.
 - **The queue remembers what you chose for each video** (SNAT-0133)
   It shows each video's title and quality, and keeps both when you close Snatch.
 
 ### Changed
 
 - **The old window is still available** (SNAT-0133)
-  Close Snatch, then set `"layout": "classic"` in `config.json`.
+  Choose Classic in Settings, under Layout.
 - **A download shows its title, percent and time left** (SNAT-0133)
   The new window says this in plain words instead of repeating yt-dlp's own lines.
 
@@ -27,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **"Best" now means the best the site has** (SNAT-0136)
   "Best Video+Audio", Download on the Search tab, and a queue started before you ever picked a format all fetched the best file that already had sound in it. On YouTube that is a small 640x360 copy. Snatch now fetches the best picture and the best sound and joins them.
+- **Formats are no longer hidden on some sites** (SNAT-0137)
+  Some sites, such as the Internet Archive, do not say how a video is encoded. Snatch dropped those formats, sometimes leaving nothing to choose.
 
 ## [1.5.1] - 2026-12-22
 

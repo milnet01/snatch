@@ -14,7 +14,7 @@ from .player import PlayerMixin
 from .version import VersionMixin
 from .downloader import DownloaderMixin
 from .layouts.registry import DEFAULT_LAYOUT, LAYOUTS
-from .quality import BEST, CHOICES
+from .quality import BEST, is_choice
 from .settings_window import SettingsWindow
 from .tabs.download import DownloadTabMixin
 from .tabs.search import SearchTabMixin
@@ -132,9 +132,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.queue_at_once_var = tk.StringVar(value=saved_config.get("queue_at_once", "1"))
         self.preferred_resolution = saved_config.get("preferred_resolution", "")
         self.preferred_ext = saved_config.get("preferred_ext", "")
-        # The plain quality choice last picked (quality.CHOICES).
+        # The plain quality choice last picked (quality.is_choice).
         self.quality = saved_config.get("quality")
-        if self.quality not in CHOICES:
+        if not is_choice(self.quality):
             self.quality = BEST
         self.download_queue = []
         self.is_processing_queue = False
@@ -398,6 +398,12 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # Update root background
         self.root.configure(bg=theme.BG)
 
+        self._rebuild_window()
+        self._save_config()
+
+    def change_layout(self, name):
+        """Switch to another layout from the registry and rebuild the UI."""
+        self.layout_name = name
         self._rebuild_window()
         self._save_config()
 

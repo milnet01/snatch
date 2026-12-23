@@ -11,7 +11,10 @@ from tkinter import ttk
 from . import __version__
 from .cookies import BROWSERS
 from .downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS
+from .layouts.registry import LAYOUT_NAMES
 from .theme import THEMES, get_theme
+from .utils import speed_label
+from .widgets import labelled_menu
 
 NO_BROWSER = "No browser"
 LABEL_COLUMN_PX = 210
@@ -21,10 +24,6 @@ MAX_PATH_CHARS = 52
 
 def browser_label(value):
     return NO_BROWSER if value == "none" else value.capitalize()
-
-
-def speed_label(value):
-    return "None" if value == "Unlimited" else value.replace("M", " MB/s")
 
 
 def shorten_path(path, limit=MAX_PATH_CHARS):
@@ -45,6 +44,7 @@ class SettingsWindow(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", lambda e: self.close())
         self._body = None
+        self._layout_changed = False
         self.rebuild()
         self.done_btn.focus_set()
 
@@ -54,7 +54,7 @@ class SettingsWindow(tk.Toplevel):
         self.destroy()
 
     def rebuild(self):
-        """Build the contents, again after a change of theme."""
+        """Build the contents, again after a change of theme or layout."""
         again = self._body is not None
         if again:
             self._body.destroy()
@@ -64,7 +64,7 @@ class SettingsWindow(tk.Toplevel):
         ttk.Label(self._body, text="Settings",
                   style="Title.TLabel").pack(anchor=tk.W)
 
-        self._build_colours()
+        self._build_look()
         self._build_downloads()
         self._build_private_videos()
         self._build_help()
@@ -74,8 +74,10 @@ class SettingsWindow(tk.Toplevel):
         self.done_btn.pack(anchor=tk.E, pady=(18, 0))
         self.refresh()
         if again:
-            # Rebuilt from the theme menu: keep the keyboard where it was.
-            self.theme_combo.focus_set()
+            # Rebuilt from one of the top menus: keep the keyboard there.
+            (self.layout_combo if self._layout_changed
+             else self.theme_combo).focus_set()
+            self._layout_changed = False
 
     # ── The groups ───────────────────────────────────────────────────
 
@@ -104,21 +106,9 @@ class SettingsWindow(tk.Toplevel):
             side=tk.LEFT, padx=(12, 0))
 
     @staticmethod
-    def _menu(cell, variable, values, width, label=str, on_change=None):
-        """A menu over `values`, shown through `label`, setting `variable`."""
-        combo = ttk.Combobox(cell, values=[label(v) for v in values],
-                             state="readonly", width=width,
-                             font=("Helvetica", 11))
-        combo.set(label(variable.get()))
+    def _menu(cell, *args, **options):
+        combo = labelled_menu(cell, *args, **options)
         combo.pack(side=tk.LEFT)
-
-        def chosen(_event):
-            variable.set(values[combo.current()])
-            combo.selection_clear()
-            if on_change:
-                on_change()
-
-        combo.bind("<<ComboboxSelected>>", chosen)
         return combo
 
     def _button(self, cell, text, command, style="Quiet.TButton"):
@@ -126,8 +116,14 @@ class SettingsWindow(tk.Toplevel):
         button.pack(side=tk.LEFT, padx=(12, 0))
         return button
 
-    def _build_colours(self):
-        grid = self._group("Colours")
+    def _build_look(self):
+        app = self.app
+        grid = self._group("Look")
+        self._layout_name = tk.StringVar(value=app.layout_name)
+        self.layout_combo = self._menu(
+            self._row(grid, "Layout"), self._layout_name, list(LAYOUT_NAMES),
+            20, LAYOUT_NAMES.get,
+            on_change=self._change_layout)
         self.theme_combo = self._menu(self._row(grid, "Theme"),
                                       self.app.theme_var, list(THEMES), 14,
                                       on_change=self.app._change_theme)
@@ -150,14 +146,15 @@ class SettingsWindow(tk.Toplevel):
 
         cell = self._row(grid, "Pieces of a video at once")
         self._menu(cell, app.fragments_var, app.FRAGMENT_CHOICES, 4)
-        self._hint(cell, "More can help on a slow connection. A speed limit "
-                         "or several videos at once keep it at 1.")
+        self._hint(cell, "More can help on a slow connection. 1 with a speed "
+                         "limit or several videos.")
 
     def _build_private_videos(self):
         grid = self._group("Private videos")
         cell = self._row(grid, "Use the sign-in from")
         self._browser = self._menu(cell, self.app.browser_var, BROWSERS, 12,
-                                   browser_label, self._browser_changed)
+                                   browser_label,
+                                   on_change=self._browser_changed)
         self._hint(cell, "For age-restricted or members-only videos.")
 
         cell = self._row(grid, "Or a cookies file")
@@ -192,9 +189,12 @@ class SettingsWindow(tk.Toplevel):
         self._cookies_file.config(text=os.path.basename(cookies)
                                   or "None chosen")
         self._forget_btn.state(["!disabled" if cookies else "disabled"])
-        self._browser.set(browser_label(app.browser_var.get()))
         self._ytdlp_btn.config(text=app.ytdlp_update_btn.cget("text"),
                                state=str(app.ytdlp_update_btn.cget("state")))
+
+    def _change_layout(self):
+        self._layout_changed = True
+        self.app.change_layout(self._layout_name.get())
 
     def _change_folder(self):
         self.app.browse_folder()

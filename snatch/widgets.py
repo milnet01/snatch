@@ -69,6 +69,30 @@ def attach_context_menu(widget, editable=True):
     return menu
 
 
+def labelled_menu(parent, variable, values, width, label=str, on_change=None):
+    """A Combobox over `values` that shows each through `label`.
+
+    It follows `variable`, which another menu may also change.
+    """
+    combo = ttk.Combobox(parent, values=[label(v) for v in values],
+                         state="readonly", width=width, font=("Helvetica", 11))
+
+    def show(*_args):
+        combo.set(label(variable.get()))
+
+    def chosen(_event):
+        variable.set(values[combo.current()])
+        combo.selection_clear()
+        if on_change:
+            on_change()
+
+    show()
+    trace = variable.trace_add("write", show)
+    combo.bind("<Destroy>", lambda e: variable.trace_remove("write", trace))
+    combo.bind("<<ComboboxSelected>>", chosen)
+    return combo
+
+
 class ScrollableFrame(ttk.Frame):
     """A frame whose `content` scrolls once the window is too short for it.
 

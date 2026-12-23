@@ -22,7 +22,7 @@ from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
 from .layouts.base import Layout
-from .quality import CHOICES, best_spec, history_label, job_args
+from .quality import best_spec, history_label, is_choice, job_args
 from .version import _open_https
 from .utils import read_json_file, write_private_json
 
@@ -50,6 +50,9 @@ QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
 MAX_SAVED_QUEUE_ROWS = 1000
 QUEUE_TITLE_CHARS = 60
+# File endings that hold sound, for a site that does not name the codecs.
+SOUND_FILE_TYPES = ("mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav",
+                    "wma")
 # The first column of the playlist tree: whether a video will be downloaded.
 PLAYLIST_CHECKED = "[x]"
 PLAYLIST_UNCHECKED = "[ ]"
@@ -108,13 +111,28 @@ def is_playlist_data(data):
 def queue_row(url, title, choice=None):
     """A new, Pending queue row; the title is cut to what the tree shows.
 
-    `choice` is one of quality.CHOICES. Without one the row downloads in the
+    `choice` is one quality.is_choice accepts. Without one the row downloads in the
     format last picked from the full list.
     """
     row = {"url": url, "status": "Pending", "title": title[:QUEUE_TITLE_CHARS]}
-    if choice in CHOICES:
+    if is_choice(choice):
         row["choice"] = choice
     return row
+
+
+def stream_codecs(fmt):
+    """(vcodec, acodec) of a yt-dlp format; "none" where there is no stream.
+
+    A codec yt-dlp does not know is null or left out, and that stream may
+    well exist: the Internet Archive names hardly any. With no picture size
+    either, a sound codec or a sound file's ending says there is no picture.
+    """
+    vcodec, acodec = fmt.get("vcodec"), fmt.get("acodec")
+    sized = fmt.get("width") or fmt.get("height")
+    if not vcodec and not sized and acodec != "none" and (
+            acodec or fmt.get("ext") in SOUND_FILE_TYPES):
+        vcodec = "none"
+    return vcodec, acodec
 
 
 def progress_text(percent, eta):
@@ -605,7 +623,7 @@ class DownloaderMixin:
     @staticmethod
     def _has_video_format(data):
         """True if a -J payload offers at least one format carrying video."""
-        return any(fmt.get("vcodec", "none") != "none"
+        return any(stream_codecs(fmt)[0] != "none"
                    for fmt in (data.get("formats") or [])
                    if isinstance(fmt, dict))
 
@@ -860,12 +878,14 @@ class DownloaderMixin:
             format_id = fmt.get("format_id", "N/A")
             ext = fmt.get("ext", "N/A")
 
+            vcodec, acodec = stream_codecs(fmt)
             width = fmt.get("width")
             height = fmt.get("height")
             if width and height:
                 resolution = f"{width}x{height}"
             else:
-                resolution = fmt.get("resolution", "audio only")
+                resolution = fmt.get("resolution") or (
+                    "audio only" if vcodec == "none" else "Unknown")
 
             # `or`, not a .get() default: yt-dlp sends "fps": null for an
             # audio stream, and the table printed it as "None" (SNAT-0076).
@@ -876,14 +896,12 @@ class DownloaderMixin:
             filesize = fmt.get("filesize") or fmt.get("filesize_approx")
             size_str = format_filesize(filesize)
 
-            vcodec = fmt.get("vcodec", "none")
-            acodec = fmt.get("acodec", "none")
             if vcodec == "none":
-                note = f"Audio: {acodec}"
+                note = f"Audio: {acodec or 'unknown'}"
             elif acodec == "none":
-                note = f"Video: {vcodec}"
+                note = f"Video: {vcodec or 'unknown'}"
             else:
-                note = f"V: {vcodec}, A: {acodec}"
+                note = f"V: {vcodec or 'unknown'}, A: {acodec or 'unknown'}"
 
             # Pre-compute type flags and parsed height for filtering.
             #
@@ -1188,7 +1206,7 @@ class DownloaderMixin:
         self._start_download(format_spec, audio_only=audio_only, merge=merge)
 
     def download_choice(self, choice):
-        """Download the video on screen as one of quality.CHOICES."""
+        """Download the video on screen in a plain quality (see quality.py)."""
         if self._refuse_if_busy():
             return
         self.last_download_format = history_label(choice, self.formats)
@@ -1756,7 +1774,7 @@ class DownloaderMixin:
                     self._set_row_status(entry, "Failed")
                     continue
                 choice = entry.get("choice")
-                if choice in CHOICES:
+                if is_choice(choice):
                     how, label = job_args(choice), history_label(choice)
                 else:
                     how = {"format_spec": format_spec, "merge": merge}

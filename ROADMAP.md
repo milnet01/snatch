@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=136 -->
+<!-- ants-roadmap-id-high-water: SNAT=137 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4094,7 +4094,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: user-2026-12-23.
   Lanes: ui.
 
-- 📋 [SNAT-0134] **New look, step 2: the "Side by side" layout.**
+- ✅ [SNAT-0134] **New look, step 2: the "Side by side" layout.**
   Follows step 1. Adds the Layout choice to Settings.
   Mockups: .hearth/mockups/main-window/b-side-by-side.html and
   .hearth/mockups/settings-and-search/3-search-side-by-side.html.
@@ -4122,6 +4122,17 @@ and application work. IDs are allocated from `.roadmap-counter`.
   was ever chosen (_preferred_format_spec).
   Fixed in 8c9b6db.
   **Layman:** The "Best" button, Download on the Search tab and a new queue all fetched a small 360p copy on YouTube; they should fetch the best the site has.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: downloads.
+
+- ✅ [SNAT-0137] **Formats whose codecs a site does not name are thrown away.**
+  yt-dlp says "none" for a stream that is not there and leaves the codec
+  out when it does not know it. _parse_format_rows read both as "none" and
+  dropped the row as a storyboard. Seen 2026-12-23 on
+  archive.org/details/BigBuckBunny_124: three formats, none shown. A direct
+  .mp4 link was filed as "video only". In 1.5.1 too.
+  **Layman:** On some sites, such as the Internet Archive, Snatch said it found no formats although the video was there.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: downloads.

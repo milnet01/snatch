@@ -382,6 +382,24 @@ def _setup_plain_styles(style, theme):
     button("NavOn.TButton", theme.BG, theme.FG, theme.BG_LIGHTER,
            font=("Helvetica", 11, "bold"))
 
+    button("PickedOn.TButton", theme.BG_LIGHTER, theme.FG, theme.BG_LIGHTER,
+           font=("Helvetica", 11, "bold"), border=theme.BORDER)
+    button("Footer.Link.TButton", theme.BG_LIGHT, theme.FG, theme.BG_LIGHTER,
+           font=("Helvetica", 11, "underline"), padding=(4, 3))
+    # A column of page names, darker than the page.
+    button("SideNav.TButton", theme.ENTRY_BG, theme.FG_DIM, theme.BG_LIGHT,
+           padding=(10, 9))
+    button("SideNavOn.TButton", theme.BG_LIGHTER, theme.FG, theme.BG_LIGHTER,
+           font=("Helvetica", 11, "bold"), padding=(10, 9))
+    for name in ("SideNav.TButton", "SideNavOn.TButton"):
+        style.configure(name, anchor="w", width=0)
+    style.configure("Footer.Link.TButton", width=0)
+    style.configure("Side.TFrame", background=theme.ENTRY_BG)
+    style.configure("Side.TLabel", background=theme.ENTRY_BG,
+                    foreground=theme.FG_DIM, font=body)
+    style.configure("Side.Title.TLabel", background=theme.ENTRY_BG,
+                    foreground=theme.ACCENT, font=("Helvetica", 18, "bold"))
+
     # These hug their words; a button is otherwise at least eleven wide.
     for name in ("Link.TButton", "Nav.TButton", "NavOn.TButton"):
         style.configure(name, width=0)
@@ -408,8 +426,16 @@ def _setup_plain_styles(style, theme):
                     lightcolor=theme.SUCCESS, darkcolor=theme.SUCCESS,
                     troughcolor=theme.ENTRY_BG, bordercolor=theme.BORDER)
 
+    style.configure("Footer.Heading.TLabel", background=theme.BG_LIGHT,
+                    foreground=theme.FG, font=("Helvetica", 12, "bold"))
     style.configure("Results.Treeview", rowheight=78, font=body,
                     borderwidth=0)
+    style.configure("Choice.Treeview", rowheight=34, font=body)
+    style.configure("Queue.Treeview", rowheight=46, font=body, borderwidth=0,
+                    background=theme.BG_LIGHT, fieldbackground=theme.BG_LIGHT)
+    for name in ("Results.Treeview", "Choice.Treeview", "Queue.Treeview"):
+        style.configure(name, bordercolor=theme.BORDER,
+                        lightcolor=theme.BORDER, darkcolor=theme.BORDER)
     # A notebook whose pages are switched by buttons, so it draws no tabs.
     style.configure("Pages.TNotebook", borderwidth=0, bordercolor=theme.BG,
                     lightcolor=theme.BG, darkcolor=theme.BG, tabmargins=0)

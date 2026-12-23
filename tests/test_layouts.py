@@ -13,8 +13,8 @@ import pytest
 import snatch
 from snatch import quality
 from snatch.downloader import DownloadJob, queue_row
-from snatch.layouts.one_step import fit_lines, picture_link
-from snatch.layouts.registry import DEFAULT_LAYOUT, LAYOUTS
+from snatch.layouts.plain import PlainLayout, fit_lines, picture_link
+from snatch.layouts.registry import DEFAULT_LAYOUT, LAYOUT_NAMES, LAYOUTS
 
 URL = "https://example.invalid/watch"
 FORMATS = [
@@ -32,9 +32,28 @@ def ffmpeg(monkeypatch):
     monkeypatch.setattr(quality, "find_ffmpeg", lambda: "ffmpeg")
 
 
+# The layouts built on PlainLayout, which answer alike to what these ask.
+PLAIN = sorted(name for name, layout in LAYOUTS.items()
+               if issubclass(layout, PlainLayout))
+
+
+@pytest.fixture(params=PLAIN)
+def app(request, make_app):
+    return ready(make_app(layout=request.param))
+
+
 @pytest.fixture
-def app(make_app):
-    app = make_app()
+def one_step(make_app):
+    return ready(make_app(layout="one_step"))
+
+
+@pytest.fixture
+def side_by_side(make_app):
+    return ready(make_app(layout="side_by_side"))
+
+
+def ready(app):
+    """Record what would start a lookup or a download, and start neither."""
     app.fetches, app.started = [], []
     app._fetch_formats_thread = lambda *args: None
     app._spawn_worker = app.started.append
@@ -112,7 +131,7 @@ def test_a_playlist_shows_its_list_and_the_next_video_hides_it(make_app, name):
     assert not showing(app.playlist_frame)
 
 
-# ── One step at a time ──────────────────────────────────────────────
+# ── The plain layouts ──────────────────────────────────────────────
 
 
 def test_the_choices_appear_only_once_a_video_is_found(app):
@@ -177,7 +196,8 @@ def test_a_saved_format_does_not_override_the_saved_quality(make_app):
     assert app.layout._plain_choice() == "anywhere"
 
 
-def test_a_choice_not_on_offer_cannot_be_picked_but_is_remembered(app):
+def test_a_choice_not_on_offer_cannot_be_picked_but_is_remembered(one_step):
+    app = one_step
     app.quality = "anywhere"
     find(app, formats=FORMATS[:1])
     rows = app.layout._rows
@@ -188,7 +208,8 @@ def test_a_choice_not_on_offer_cannot_be_picked_but_is_remembered(app):
     assert app.quality == "anywhere"
 
 
-def test_the_queue_keeps_each_videos_title_and_quality(app, tmp_path):
+def test_the_queue_keeps_each_videos_title_and_quality(one_step, tmp_path):
+    app = one_step
     app.save_path_var.set(str(tmp_path))
     find(app)
     app.layout._chosen("sound")
@@ -239,10 +260,11 @@ def test_looking_up_a_video_leaves_a_running_downloads_bar_alone(app, tmp_path):
     assert str(app.progress_bar.cget("mode")) == "determinate"
 
 
-def test_fullscreen_leaves_only_the_player_and_escape_brings_all_back(app):
+def test_fullscreen_leaves_only_the_player_and_escape_brings_all_back(one_step):
+    app = one_step
     layout = app.layout
     others = (layout._header, layout._footer, layout._disclaimer,
-              *layout._not_player[:3])
+              *layout._beside_player)
     app._toggle_fullscreen()
     assert not any(showing(w) for w in others)
     app._toggle_fullscreen()
@@ -340,7 +362,8 @@ def test_a_second_search_does_not_point_at_the_first_ones_pictures(app):
         str(app.layout._no_picture),)
 
 
-def test_without_ffmpeg_sound_only_says_what_is_missing(app, monkeypatch):
+def test_without_ffmpeg_sound_only_says_what_is_missing(one_step, monkeypatch):
+    app = one_step
     monkeypatch.setattr(quality, "find_ffmpeg", lambda: None)
     find(app)
     row = app.layout._rows["sound"]
@@ -366,6 +389,99 @@ def test_a_chosen_cookies_file_is_remembered(make_app, tmp_path):
     saved = json.loads((tmp_path / "config.json").read_text())
     assert saved["cookies_file"] == str(chosen)
     assert make_app(**saved).cookies_file_var.get() == str(chosen)
+
+
+# ── Side by side ─────────────────────────────────────────────────────
+
+HEIGHTS = FORMATS + [
+    {"format_id": "136", "ext": "mp4", "vcodec": "avc1.4", "acodec": "none",
+     "width": 1280, "height": 720, "filesize": 150},
+    {"format_id": "401", "ext": "mp4", "vcodec": "av01.0", "acodec": "none",
+     "width": 3840, "height": 2160, "filesize": 900}]
+
+
+def lines(app):
+    tree = app.layout._quality_tree
+    return [(iid, *tree.item(iid, "values")) for iid in tree.get_children()]
+
+
+def test_it_lists_one_line_for_each_height(side_by_side):
+    app = side_by_side
+    find(app, formats=HEIGHTS)
+    assert [line[0] for line in lines(app)] == ["2160p", "1080p", "720p"]
+    assert lines(app)[1][1:3] == ("1080p (Full HD)", "mp4")
+
+
+@pytest.mark.parametrize("quality_, shown", [
+    ("best", "2160p"), ("anywhere", "1080p"), ("720p", "720p"),
+    ("1440p", "1080p"), ("240p", "720p"), ("sound", "sound")])
+def test_the_remembered_quality_is_marked_and_not_rewritten(
+        side_by_side, quality_, shown):
+    app = side_by_side
+    app.quality = quality_
+    find(app, formats=HEIGHTS)
+    assert app.layout._quality_tree.selection() == (shown,)
+    assert app.quality == quality_
+
+
+def test_clicking_a_height_is_remembered_and_downloads_it(side_by_side, tmp_path):
+    app = side_by_side
+    app.save_path_var.set(str(tmp_path))
+    find(app, formats=HEIGHTS)
+    app.layout._quality_tree.selection_set("720p")
+    app.root.update()
+    assert app.quality == "720p"
+    assert app.download_btn.cget("text") == "Download 720p"
+    app.layout.download()
+    assert app.started[0].format_spec.startswith("136+140/")
+    assert app.started[0].history_format == "720p"
+
+
+def test_the_sound_and_all_formats_groups(side_by_side, tmp_path):
+    app = side_by_side
+    app.save_path_var.set(str(tmp_path))
+    find(app, formats=HEIGHTS)
+    app.layout._pick_group("sound")
+    app.root.update()
+    assert app.quality == "sound" and [x[0] for x in lines(app)] == ["sound"]
+    app.layout._pick_group("video")
+    app.root.update()
+    assert app.quality == "best" and app.layout._choice.get() == "2160p"
+    app.layout._pick_group("all")
+    app.root.update()
+    assert showing(app.layout._formats_box)
+    assert app.layout._plain_choice() is None
+
+
+def test_a_file_of_unknown_size_can_still_be_downloaded(side_by_side):
+    """A direct link: no codecs, no size."""
+    app = side_by_side
+    find(app, formats=[{"format_id": "mp4", "ext": "mp4", "vcodec": None,
+                        "resolution": None}])
+    assert [line[0] for line in lines(app)] == ["best"]
+    assert app.layout._plain_choice() == "best"
+
+
+def test_the_downloads_list_words_each_row(side_by_side):
+    app = side_by_side
+    app.queue_tree.winfo_width = lambda: 400  # a hidden window has no width
+    app.download_queue = [queue_row(URL, "Sintel", "720p"),
+                          queue_row(URL + "2", "Spring")]
+    app._refresh_queue_tree()
+    rows = app.queue_tree.get_children()
+    assert [app.queue_tree.item(r, "text") for r in rows] == [
+        "Sintel\n720p, waiting", "Spring\nWaiting"]
+    app._set_row_status(app.download_queue[0], "42%")
+    assert app.queue_tree.item(rows[0], "text") == "Sintel\n720p, 42%"
+
+
+def test_fullscreen_hides_the_side_columns(side_by_side):
+    app = side_by_side
+    app._toggle_fullscreen()
+    assert not any(showing(w) for w in app.layout._around_player)
+    app._toggle_fullscreen()
+    assert len(app.layout._around_player) == 8
+    assert all(showing(w) for w in app.layout._around_player)
 
 
 # ── Settings ────────────────────────────────────────────────────────
@@ -454,3 +570,87 @@ def test_an_unknown_saved_quality_is_ignored():
         [{"url": URL, "title": "t", "choice": ["x"]},
          {"url": URL, "title": "t", "choice": "sound"}], lambda url: True)
     assert [row.get("choice") for row in rows] == [None, "sound"]
+
+
+def test_choosing_a_layout_rebuilds_the_window_and_is_saved(one_step, tmp_path):
+    app = one_step
+    app.open_settings()
+    window = app._settings_window
+    window.layout_combo.current(list(LAYOUTS).index("side_by_side"))
+    window.layout_combo.event_generate("<<ComboboxSelected>>")
+    app.root.update()
+    assert isinstance(app.layout, LAYOUTS["side_by_side"])
+    assert window.winfo_exists() and window.layout_combo.get() == "Side by side"
+    saved = json.loads((tmp_path / "config.json").read_text())
+    assert saved["layout"] == "side_by_side"
+
+
+def test_settings_names_every_layout():
+    assert list(LAYOUT_NAMES) == list(LAYOUTS)
+
+
+def test_two_menus_over_one_setting_agree(side_by_side):
+    """Speed limit is in Settings and beside the downloads."""
+    app = side_by_side
+    app.open_settings()
+    app.speed_limit_var.set("5M")
+    shown = [c.get() for c in _combos(app.root) if c.cget("values")[0] == "None"]
+    assert shown == ["5 MB/s", "5 MB/s"]
+
+
+# ── Found by the cold review of SNAT-0134 ───────────────────────────
+
+
+def test_a_closed_settings_window_leaves_no_menu_behind(side_by_side):
+    app = side_by_side
+    before = len(app.speed_limit_var.trace_info())
+    app.open_settings()
+    app._settings_window.destroy()
+    assert len(app.speed_limit_var.trace_info()) == before
+
+
+def test_looking_at_another_group_keeps_the_remembered_height(side_by_side):
+    app = side_by_side
+    app.quality = "480p"
+    find(app, formats=HEIGHTS)
+    for group in ("sound", "video", "all", "video"):
+        app.layout._pick_group(group)
+        app.root.update()
+    assert app.quality == "480p"
+    assert app.layout._plain_choice() == "720p"
+
+
+@pytest.mark.parametrize("remembered,shown", [
+    ("1440p", "1080p"), ("360p", "480p"), ("720p", "720p"), ("best", "best")])
+def test_a_playlist_goes_by_the_nearest_height(side_by_side, remembered, shown):
+    app = side_by_side
+    app.quality = remembered
+    app.url_var.set(URL)
+    app._show_playlist([{"title": "one", "url": URL + "1"}], "Films")
+    assert app.layout._plain_choice() == shown
+
+
+@pytest.mark.parametrize("remembered,shown", [
+    ("720p", "anywhere"), ("2160p", "best"), ("sound", "sound")])
+def test_one_step_shows_and_queues_the_same_choice(one_step, remembered, shown):
+    """A height is remembered from Side by side; this layout has none."""
+    app = one_step
+    app.quality = remembered
+    find(app, formats=HEIGHTS)
+    assert app.layout._plain_choice() == shown
+    assert app.layout.search_choice() == shown
+
+
+def test_a_missing_ffmpeg_is_named_where_it_costs_a_choice(app, monkeypatch):
+    find(app, formats=HEIGHTS)
+    assert app.status_var.get() == "Video found."
+    monkeypatch.setattr(quality, "find_ffmpeg", lambda: None)
+    find(app, URL + "2", formats=HEIGHTS)
+    assert "ffmpeg" in app.status_var.get()
+
+
+def test_add_to_queue_with_no_format_picked_says_so(app):
+    find(app)
+    app.layout._set_choice("list")
+    app.layout.add_to_queue()
+    assert not app.download_queue

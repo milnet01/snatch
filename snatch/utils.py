@@ -191,6 +191,11 @@ def format_filesize(size_bytes):
     return f"{size_bytes} B"
 
 
+def speed_label(value):
+    """A saved speed limit, such as "5M", as a menu shows it."""
+    return "None" if value == "Unlimited" else value.replace("M", " MB/s")
+
+
 def format_view_count(views):
     """Format view count into compact string (e.g. 1.2M, 3.4K)"""
     if not views:
