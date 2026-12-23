@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=137 -->
+<!-- ants-roadmap-id-high-water: SNAT=138 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4133,6 +4133,16 @@ and application work. IDs are allocated from `.roadmap-counter`.
   archive.org/details/BigBuckBunny_124: three formats, none shown. A direct
   .mp4 link was filed as "video only". In 1.5.1 too.
   **Layman:** On some sites, such as the Internet Archive, Snatch said it found no formats although the video was there.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: downloads.
+
+- ✅ [SNAT-0138] **A failed download says only "Download failed".**
+  yt-dlp's last ERROR line holds the reason and reaches the log only. Show it
+  in the message box, in the queue summary and on the row in the "One box, one
+  list" layout. Never show an error about cookies: it can name the path of the
+  browser's cookie store.
+  **Layman:** When a download stops, Snatch now says why, for example that the video is no longer available or the disk is full.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: downloads.

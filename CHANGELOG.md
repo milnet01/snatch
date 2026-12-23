@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **"Best" now means the best the site has** (SNAT-0136)
   "Best Video+Audio", Download on the Search tab, and a queue started before you ever picked a format all fetched the best file that already had sound in it. On YouTube that is a small 640x360 copy. Snatch now fetches the best picture and the best sound and joins them.
+- **A failed download says why** (SNAT-0138)
+  Snatch only said "Download failed". It now gives the reason, such as a video that is no longer available, a full disk, or a site that cannot be reached.
 - **Formats are no longer hidden on some sites** (SNAT-0137)
   Some sites, such as the Internet Archive, do not say how a video is encoded. Snatch dropped those formats, sometimes leaving nothing to choose.
 

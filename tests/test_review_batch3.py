@@ -202,6 +202,34 @@ def test_a_failed_exit_is_logged_with_the_last_output(host, monkeypatch, caplog)
     assert "exited with 1" in caplog.text and "no such video" in caplog.text
 
 
+@pytest.mark.parametrize("line,reason", [
+    ("ERROR: [youtube] aaaaaaaaaaa: This video is unavailable",
+     "This video is unavailable"),
+    ("ERROR: [generic] nothing: Unable to download webpage: HTTP Error 404: "
+     "Not Found (caused by <HTTPError 404: Not Found>)",
+     "Unable to download webpage: HTTP Error 404: Not Found"),
+    ("ERROR: [generic] x: Unable to download webpage: HTTPSConnection("
+     "host='h.invalid', port=443): Failed to resolve 'h.invalid' ([Errno -2])",
+     "The site could not be reached. Check your internet connection."),
+    ("ERROR: [vimeo] 1: The web client only works when logged-in. Use "
+     "--cookies, --cookies-from-browser", "The web client only works when "
+     "logged-in"),
+    ("ERROR: unable to write data: [Errno 28] No space left on device",
+     "The disk is full. Free some space, then try again."),
+    ("ERROR: could not find firefox cookies database in '/home/me/.mozilla'",
+     "Download failed"),
+    ("ERROR: ", "Download failed"), ("[download] 100%", "Download failed")])
+def test_a_failed_download_gives_the_sites_own_reason(line, reason):
+    """The lines are yt-dlp's own, seen 2026-12-23, some cut short."""
+    assert downloader.failure_reason(["[youtube] x", line]) == reason
+
+
+def test_the_reason_reaches_the_failed_row(host, monkeypatch):
+    _run_one(host, monkeypatch, FakeProc(
+        ["ERROR: [youtube] a: This video is unavailable"], code=1))
+    assert host.download_queue[0]["reason"] == "This video is unavailable"
+
+
 def test_a_failed_row_keeps_its_reason_and_the_end_says_so(host, monkeypatch):
     host.download_queue = [{"url": URLS[0], "status": "Pending", "title": "t"}]
     host._process_queue()

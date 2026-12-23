@@ -50,6 +50,13 @@ QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
 MAX_SAVED_QUEUE_ROWS = 1000
 QUEUE_TITLE_CHARS = 60
+FAILURE_REASON_CHARS = 200
+# Parts of yt-dlp errors that are the same trouble on every site.
+KNOWN_FAILURES = (
+    ("No space left on device",
+     "The disk is full. Free some space, then try again."),
+    ("Failed to resolve",
+     "The site could not be reached. Check your internet connection."))
 # File endings that hold sound, for a site that does not name the codecs.
 SOUND_FILE_TYPES = ("mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav",
                     "wma")
@@ -118,6 +125,23 @@ def queue_row(url, title, choice=None):
     if is_choice(choice):
         row["choice"] = choice
     return row
+
+
+def failure_reason(lines):
+    """Why yt-dlp gave up, in as plain words as its last ERROR line allows."""
+    error = next((line for line in reversed(lines)
+                  if line.startswith("ERROR: ")), "")
+    for sign, words in KNOWN_FAILURES:
+        if sign in error:
+            return words
+    # "ERROR: [site] video id: reason", then advice for a command line.
+    reason = re.sub(r"^ERROR: (\[[^\]]+\] (\S+: )?)?", "", error)
+    reason = re.split(r" \(caused by |\. Use --|; please report", reason)[0]
+    # An error about cookies can name the path of the browser's cookie store
+    # (STANDARDS.md 5.2).
+    if not reason or "cookie" in reason.lower():
+        return "Download failed"
+    return reason[:FAILURE_REASON_CHARS]
 
 
 def stream_codecs(fmt):
@@ -1419,7 +1443,8 @@ class DownloaderMixin:
             else:
                 log.warning("yt-dlp exited with %s. Last output: %s",
                             proc.returncode, " | ".join(tail))
-                self.root.after(0, lambda job=job: self._download_failed(job, "Download failed"))
+                self.root.after(0, lambda job=job, reason=failure_reason(tail):
+                                self._download_failed(job, reason))
 
         except Exception as e:
             log.exception("Download failed")
