@@ -4,10 +4,8 @@ import os
 import subprocess
 import threading
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import filedialog, messagebox
 
-from ..theme import get_theme
-from ..widgets import attach_context_menu
 from ..utils import zenity_file_dialog
 from ..platform_utils import find_ffprobe, install_hint, no_window_kwargs
 from ..logging_setup import get_logger
@@ -25,55 +23,6 @@ class MediaInfoTabMixin:
     # Roughly 4000 lines of -pretty output. A media file needing more than
     # that has more streams than the tab can usefully display.
     MAX_MEDIA_INFO_CHARS = 256 * 1024
-
-    def _create_media_info_tab(self, parent):
-        """Build the media info tab contents"""
-        # File selection
-        file_frame = ttk.LabelFrame(parent, text="Select Media File", padding="12")
-        file_frame.pack(fill=tk.X, pady=(0, 12))
-
-        file_entry = ttk.Entry(file_frame, textvariable=self.media_file_var, font=("Helvetica", 10))
-        file_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
-        attach_context_menu(file_entry)
-
-        ttk.Button(file_frame, text="Browse...",
-                   command=self.browse_media_file).pack(side=tk.LEFT, padx=(0, 5))
-
-        ttk.Button(file_frame, text="Analyze",
-                   command=self.analyze_media_file).pack(side=tk.RIGHT)
-
-        # Media info display
-        info_frame = ttk.LabelFrame(parent, text="Media Information", padding="12")
-        info_frame.pack(fill=tk.BOTH, expand=True)
-
-        theme = get_theme()
-        text_scroll = ttk.Scrollbar(info_frame, orient=tk.VERTICAL)
-        self.media_info_text = tk.Text(
-            info_frame,
-            wrap=tk.WORD,
-            font=("Courier", 10),
-            bg=theme.ENTRY_BG,
-            fg=theme.FG,
-            insertbackground=theme.FG,
-            selectbackground=theme.ACCENT,
-            selectforeground=theme.BUTTON_FG,
-            borderwidth=1,
-            relief="solid",
-            highlightbackground=theme.BORDER,
-            highlightcolor=theme.ACCENT,
-            state=tk.DISABLED
-        )
-        text_scroll.config(command=self.media_info_text.yview)
-        self.media_info_text.config(yscrollcommand=text_scroll.set)
-        # Read-only report — copy out, never paste in.
-        attach_context_menu(self.media_info_text, editable=False)
-
-        self.media_info_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        text_scroll.pack(side=tk.RIGHT, fill=tk.Y)
-
-        # Auto-analyze if a file was remembered
-        if self.media_file_var.get() and os.path.isfile(self.media_file_var.get()):
-            self.root.after(100, self.analyze_media_file)
 
     def browse_media_file(self):
         """Browse for a media file to analyze"""

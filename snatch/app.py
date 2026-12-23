@@ -13,6 +13,7 @@ from .utils import (open_or_report, read_json_file, tighten_user_data_permission
 from .player import PlayerMixin
 from .version import VersionMixin
 from .downloader import DownloaderMixin
+from .layouts.registry import DEFAULT_LAYOUT, LAYOUTS
 from .tabs.download import DownloadTabMixin
 from .tabs.search import SearchTabMixin
 from .tabs.media_info import MediaInfoTabMixin
@@ -58,12 +59,12 @@ def toggle_value(value, default):
 class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                HistoryTabMixin, PlayerMixin, VersionMixin, DownloaderMixin):
 
-    # The narrowest the window gets, and the padding round main_frame. The
-    # disclaimer wraps at what is left, so it is not cut off.
+    # The narrowest the window gets. The disclaimer wraps at that less a
+    # margin each side, so it is not cut off.
     MIN_WINDOW_WIDTH = 1000
     MIN_WINDOW_HEIGHT = 750
-    MAIN_FRAME_PADDING = 20
-    DISCLAIMER_WRAP_PX = MIN_WINDOW_WIDTH - 2 * MAIN_FRAME_PADDING
+    DISCLAIMER_WRAP_PX = MIN_WINDOW_WIDTH - 40
+    DISCLAIMER = DISCLAIMER
 
     def __init__(self, root):
         self.root = root
@@ -169,6 +170,14 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             theme_name = "Dark"
         self.theme_var = tk.StringVar(value=theme_name)
         set_theme(theme_name)
+
+        # Which layout builds the window (snatch/layouts/). An unknown name
+        # falls back, and is corrected here for the reason given above.
+        self.layout_name = saved_config.get("layout", DEFAULT_LAYOUT)
+        if self.layout_name not in LAYOUTS:
+            log.warning("Unknown layout %r in config; using %s",
+                        self.layout_name, DEFAULT_LAYOUT)
+            self.layout_name = DEFAULT_LAYOUT
 
         # Set root background from active theme
         self.root.configure(bg=get_theme().BG)
@@ -289,6 +298,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             "dismissed_app_version": self.dismissed_app_version,
             "ytdlp_offer_shown": self.ytdlp_offer_shown,
             "theme": self.theme_var.get(),
+            "layout": self.layout_name,
             "last_tab": self._current_tab_position(),
         }
         try:
@@ -313,87 +323,12 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                           icon_path, exc_info=True)
 
     def create_widgets(self):
-        # Main container with padding
-        self.main_frame = ttk.Frame(self.root, padding=self.MAIN_FRAME_PADDING)
+        """Build the window's contents with the chosen layout."""
+        self.layout = LAYOUTS[self.layout_name](self)
+        self.main_frame = ttk.Frame(self.root,
+                                    padding=self.layout.FRAME_PADDING)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
-
-        # Header with title and version
-        header_frame = ttk.Frame(self.main_frame)
-        header_frame.pack(fill=tk.X, pady=(0, 15))
-
-        title_label = ttk.Label(header_frame, text="Snatch",
-                                style="Title.TLabel")
-        title_label.pack(side=tk.LEFT)
-
-        # Version, theme selector, and update section
-        version_frame = ttk.Frame(header_frame)
-        version_frame.pack(side=tk.RIGHT)
-
-        # Packed only once a newer Snatch is known (SNAT-0021).
-        self.app_update_btn = ttk.Button(version_frame, style="Small.TButton",
-                                         command=self._on_app_update_click)
-        if self.available_app_version:
-            self._show_app_update(self.available_app_version,
-                                  self.app_update_offer)
-
-        # Opens the donation pages .github/FUNDING.yml lists (SNAT-0015).
-        self._donate_menu = None
-        self.donate_btn = ttk.Button(version_frame, text="Donate",
-                                     command=self._show_donate_menu,
-                                     style="Small.TButton")
-        self.donate_btn.pack(side=tk.LEFT, padx=(0, 6))
-
-        # Where the diagnostic log is, so a bug report can include it (SNAT-0022)
-        ttk.Button(version_frame, text="Log", command=self._show_log_location,
-                   style="Small.TButton").pack(side=tk.LEFT, padx=(0, 12))
-
-        # Theme selector
-        ttk.Label(version_frame, text="Theme:",
-                  style="Version.TLabel").pack(side=tk.LEFT, padx=(0, 4))
-        self.theme_combo = ttk.Combobox(version_frame, textvariable=self.theme_var,
-                                        values=list(THEMES.keys()),
-                                        state="readonly", width=10)
-        self.theme_combo.pack(side=tk.LEFT, padx=(0, 12))
-        self.theme_combo.bind("<<ComboboxSelected>>", lambda e: self._change_theme())
-
-        self.version_label = ttk.Label(version_frame, textvariable=self.version_var,
-                                        style="Version.TLabel")
-        self.version_label.pack(side=tk.LEFT, padx=(0, 10))
-
-        self.ytdlp_update_btn = ttk.Button(version_frame, text="Up to date",
-                                      command=self.update_ytdlp, style="Small.TButton",
-                                      state=tk.DISABLED)
-        self.ytdlp_update_btn.pack(side=tk.LEFT)
-
-        # Packed before the notebook so the notebook's expand cannot push it
-        # off the bottom of a short window.
-        ttk.Label(self.main_frame, text=DISCLAIMER, style="Version.TLabel",
-                  wraplength=self.DISCLAIMER_WRAP_PX,
-                  justify=tk.CENTER).pack(side=tk.BOTTOM, pady=(10, 0))
-
-        # Notebook (tabs)
-        self.notebook = ttk.Notebook(self.main_frame)
-        self.notebook.pack(fill=tk.BOTH, expand=True)
-
-        # Tab 1: Download
-        self.download_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(self.download_tab, text="Download")
-        self._create_download_tab(self.download_tab)
-
-        # Tab 2: Search
-        self.search_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(self.search_tab, text="Search")
-        self._create_search_tab(self.search_tab)
-
-        # Tab 3: Media Info
-        self.media_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(self.media_tab, text="Media Info")
-        self._create_media_info_tab(self.media_tab)
-
-        # Tab 4: History
-        self.history_tab = ttk.Frame(self.notebook, padding="10")
-        self.notebook.add(self.history_tab, text="History")
-        self._create_history_tab(self.history_tab)
+        self.layout.build(self.main_frame)
 
     def _current_tab_position(self):
         """Where the shown tab sits in the notebook (what config.json keeps)."""

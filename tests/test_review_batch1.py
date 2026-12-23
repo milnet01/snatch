@@ -235,9 +235,8 @@ def test_failed_firefox_refresh_keeps_cookies_txt(tmp_path, monkeypatch):
 
 
 def test_chrome_is_offered():
-    import inspect
-    from snatch.tabs import download
-    assert '"chrome"' in inspect.getsource(download)
+    from snatch.cookies import BROWSERS
+    assert "chrome" in BROWSERS
 
 
 def _firefox_db(path, hosts):

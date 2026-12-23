@@ -12,6 +12,10 @@ from .logging_setup import get_logger
 
 log = get_logger(__name__)
 
+# The browsers yt-dlp can read cookies from, as config.json stores them.
+BROWSERS = ["none", "firefox", "chrome", "chromium", "brave", "edge", "opera",
+            "vivaldi"]
+
 
 def find_firefox_cookies_db():
     """Find Firefox's cookies.sqlite by reading profiles.ini"""

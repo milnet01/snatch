@@ -2,7 +2,7 @@
 
 import os
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import messagebox
 from datetime import datetime
 
 from ..utils import clear_treeview, read_json_file, write_private_json
@@ -17,42 +17,6 @@ class HistoryTabMixin:
     # assign self._history_cache, so this is only the default, and the app
     # clears its own copy on close (SNAT-0110).
     _history_cache = None
-
-    def _create_history_tab(self, parent):
-        """Build the download history tab"""
-        # Buttons
-        btn_frame = ttk.Frame(parent)
-        btn_frame.pack(fill=tk.X, pady=(0, 12))
-
-        ttk.Button(btn_frame, text="Open File", command=self._history_open_file,
-                   style="Small.TButton").pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(btn_frame, text="Open Folder", command=self._history_open_folder,
-                   style="Small.TButton").pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(btn_frame, text="Clear History", command=self._clear_history,
-                   style="Small.TButton").pack(side=tk.RIGHT)
-
-        # History Treeview
-        h_columns = ("date", "title", "format", "path")
-        self.history_tree = ttk.Treeview(parent, columns=h_columns, show="headings", height=20)
-        self.history_tree.heading("date", text="Date")
-        self.history_tree.heading("title", text="Title")
-        self.history_tree.heading("format", text="Format")
-        self.history_tree.heading("path", text="Path")
-        self.history_tree.column("date", width=140, minwidth=100)
-        self.history_tree.column("title", width=300, minwidth=150)
-        self.history_tree.column("format", width=80, minwidth=50)
-        self.history_tree.column("path", width=250, minwidth=100)
-
-        self.history_tree.bind("<Double-1>", lambda e: self._history_open_file())
-
-        h_scroll = ttk.Scrollbar(parent, orient=tk.VERTICAL, command=self.history_tree.yview)
-        self.history_tree.configure(yscrollcommand=h_scroll.set)
-
-        self.history_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        h_scroll.pack(side=tk.RIGHT, fill=tk.Y)
-
-        # Load existing history
-        self._load_history_into_tree()
 
     # ── History helpers ──────────────────────────────────────────────
 

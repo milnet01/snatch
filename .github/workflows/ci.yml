@@ -179,7 +179,7 @@ jobs:
       # It does NOT catch a name used only inside a method; ruff F821 in
       # static-checks is what covers that shape.
       - name: Import the main modules (compileall does not import)
-        run: python -c "import snatch, snatch.app, snatch.tabs.search, snatch.tabs.download, snatch.tabs.history, snatch.tabs.media_info, snatch.player, snatch.downloader, snatch.version"
+        run: python -c "import snatch, snatch.app, snatch.layouts.registry, snatch.tabs.search, snatch.tabs.download, snatch.tabs.history, snatch.tabs.media_info, snatch.player, snatch.downloader, snatch.version"
 
       - name: Build AppImage
         run: scripts/build-linux.sh
