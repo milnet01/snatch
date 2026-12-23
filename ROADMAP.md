@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=132 -->
+<!-- ants-roadmap-id-high-water: SNAT=135 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4073,6 +4073,40 @@ and application work. IDs are allocated from `.roadmap-counter`.
   **Layman:** On some Linux systems Snatch showed no thumbnails and "No connection" on the update button, because it looked for security certificates in the wrong folder.
   Kind: fix.
   Source: in-session-2026-10-30.
+
+- 📋 [SNAT-0133] **New look, step 1: a Settings window and the "One step at a time" layout.**
+  The user decided on 2026-12-23 to build all three mocked-up layouts and
+  let people choose between them in Settings. Mockups, on this PC only:
+  .hearth/mockups/main-window/a-one-step-at-a-time.html and
+  .hearth/mockups/settings-and-search/ (1-settings, 2-search-one-step).
+  Separate the page building from the download, search and history logic
+  first, so the three layouts share one set of behaviour and tests.
+  Rebuild the window on a layout change the way _change_theme does.
+  Save the choice in config.json; an unknown value falls back to this one.
+  Offer the Layout choice in Settings only once a second layout exists.
+  **Layman:** A simpler main window that asks one plain question, with rarely used options moved into Settings.
+  Kind: implement.
+  Source: user-2026-12-23.
+  Lanes: ui.
+
+- 📋 [SNAT-0134] **New look, step 2: the "Side by side" layout.**
+  Follows step 1. Adds the Layout choice to Settings.
+  Mockups: .hearth/mockups/main-window/b-side-by-side.html and
+  .hearth/mockups/settings-and-search/3-search-side-by-side.html.
+  **Layman:** A second layout that keeps the download list always in view, chosen in Settings.
+  Kind: implement.
+  Source: user-2026-12-23.
+  Lanes: ui.
+
+- 📋 [SNAT-0135] **New look, step 3: the "One box, one list" layout.**
+  Follows step 2. One field takes a link or a YouTube search; the queue
+  and the history show as one list whose rows fill as they download.
+  Mockups: .hearth/mockups/main-window/c-one-list.html and
+  .hearth/mockups/settings-and-search/4-search-one-list.html.
+  **Layman:** A third layout with one box for links and searches, and one list for everything.
+  Kind: implement.
+  Source: user-2026-12-23.
+  Lanes: ui.
 
 ## Review fixes (2026-11-23)
 
