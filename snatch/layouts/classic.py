@@ -8,6 +8,7 @@ from ..cookies import BROWSERS
 from ..downloader import QUEUE_AT_ONCE_CHOICES
 from ..platform_utils import find_mpv
 from ..player import _no_player_message
+from ..quality import best_spec
 from ..tabs.search import UPLOADED_BUCKETS
 from ..theme import THEMES, get_theme
 from ..widgets import ScrollableFrame, attach_context_menu
@@ -291,7 +292,7 @@ class ClassicLayout(Layout):
 
         ttk.Label(quick_frame, text="Quick Select:", font=("Helvetica", 9, "bold")).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(quick_frame, text="Best Video+Audio",
-                   command=lambda: app.quick_download("best", label="best")).pack(side=tk.LEFT, padx=3)
+                   command=lambda: app.quick_download(best_spec(), label="best")).pack(side=tk.LEFT, padx=3)
         ttk.Button(quick_frame, text="Best MP4",
                    command=lambda: app.quick_download("bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", label="mp4")).pack(side=tk.LEFT, padx=3)
         ttk.Button(quick_frame, text="Audio Only (MP3)",

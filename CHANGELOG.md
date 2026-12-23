@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Best" now means the best the site has** (SNAT-0136)
+  "Best Video+Audio", Download on the Search tab, and a queue started before you ever picked a format all fetched the best file that already had sound in it. On YouTube that is a small 640x360 copy. Snatch now fetches the best picture and the best sound and joins them.
+
 ## [1.5.1] - 2026-12-22
 
 **Theme:** Fixes and hardening from a full code review.

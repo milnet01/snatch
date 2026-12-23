@@ -37,6 +37,7 @@ MODULES = (
     "snatch.logging_setup",
     "snatch.platform_utils",
     "snatch.player",
+    "snatch.quality",
     "snatch.self_update",
     "snatch.selftest",
     "snatch.tabs.download",

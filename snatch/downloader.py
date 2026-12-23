@@ -21,6 +21,7 @@ from .cookies import extract_browser_cookies, get_cookie_args
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
+from .quality import best_spec
 from .version import _open_https
 from .utils import read_json_file, write_private_json
 
@@ -1025,7 +1026,7 @@ class DownloaderMixin:
         A queue item is a different video, so a stored format_id means nothing
         to it — the preference has to be re-expressed as a selector yt-dlp
         resolves per video. Returns (format_spec, merge), falling back to
-        ("best", False) when nothing usable is stored.
+        (best_spec(), False) when nothing usable is stored.
         """
         height = None
         if self.preferred_resolution and "x" in self.preferred_resolution:
@@ -1039,7 +1040,7 @@ class DownloaderMixin:
             ext = None
 
         if height is None and ext is None:
-            return "best", False
+            return best_spec(), False
 
         h_filter = f"[height<={height}]" if height else ""
         e_filter = f"[ext={ext}]" if ext else ""

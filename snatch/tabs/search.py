@@ -11,6 +11,7 @@ from urllib.parse import quote
 from ..utils import format_duration, format_view_count, clear_treeview
 from ..platform_utils import no_window_kwargs
 from ..logging_setup import get_logger
+from ..quality import best_spec
 
 log = get_logger(__name__)
 
@@ -486,7 +487,7 @@ class SearchTabMixin:
         self.url_var.set(url)
         self.notebook.select(self.download_tab)
         self.last_download_title = title
-        self.quick_download("best", label="best")
+        self.quick_download(best_spec(), label="best")
 
     def _load_search_to_download(self):
         """Load selected result into Download tab and fetch formats"""

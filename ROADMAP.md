@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=135 -->
+<!-- ants-roadmap-id-high-water: SNAT=136 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4107,6 +4107,18 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: implement.
   Source: user-2026-12-23.
   Lanes: ui.
+
+- 🚧 [SNAT-0136] **"Best Video+Audio" downloads a small file on YouTube, not the best one.**
+  Released, 1.5.1 included. The button passes yt-dlp's "best", which only
+  considers files that already hold both picture and sound. Measured
+  2026-12-23 on Big Buck Bunny (aqz-KE-bpKQ): "best" picks format 18 at
+  640x360, where "bestvideo*+bestaudio/best" picks 401+258 at 3840x2160.
+  Same selector: Download on the Search page, and the queue when no format
+  was ever chosen (_preferred_format_spec).
+  **Layman:** The "Best" button, Download on the Search tab and a new queue all fetched a small 360p copy on YouTube; they should fetch the best the site has.
+  Kind: fix.
+  Source: in-session-2026-12-23.
+  Lanes: downloads.
 
 ## Review fixes (2026-11-23)
 
