@@ -3,6 +3,7 @@ config.json
 history.json
 queue.json
 cookies.txt
+snatch.lock
 snatch.log
 snatch.log.*
 
