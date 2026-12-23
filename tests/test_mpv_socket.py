@@ -279,3 +279,22 @@ def test_a_video_that_will_not_play_says_so(host, monkeypatch, notice, code, fai
 
     assert host.mpv_process is None
     assert ("could not be played" in shown[-1]) is failed
+
+
+def test_a_failed_play_gives_the_sites_own_reason(host, monkeypatch):
+    shown = []
+    monkeypatch.setattr(host.player_status_label, "config",
+                        lambda **kw: shown.append(kw.get("text")), raising=False)
+    host._play_in_mpv("https://example.com/v.mp4")
+    mpv_log = host._mpv_log
+    assert f"--log-file={mpv_log}" in _FakePopen.last_cmd
+    with open(mpv_log, "w", encoding="utf-8") as f:
+        f.write("[   0.1][v][cplayer] ERROR: not an error line\n"
+                "[   8.2][e][ytdl_hook] ERROR: [youtube] abc: This video is private\n"
+                "[   8.3][e][ytdl_hook] youtube-dl failed: unexpected error\n")
+    monkeypatch.setattr(host.mpv_process, "poll", lambda: 2, raising=False)
+
+    host._update_player_state()
+
+    assert shown[-1].endswith("\nThis video is private")
+    assert not os.path.exists(mpv_log)

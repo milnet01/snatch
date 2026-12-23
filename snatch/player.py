@@ -3,6 +3,7 @@
 import itertools
 import os
 import json
+import re
 import shlex
 import shutil
 import socket
@@ -85,6 +86,9 @@ class PlayerMixin:
     _request_ids = itertools.count(1)
     # The yt-dlp options file of the running player, if any.
     _mpv_ytdlp_conf = None
+    # Its log, read when it fails; only the end, which holds the reason.
+    _mpv_log = None
+    MPV_LOG_TAIL_BYTES = 65536
 
     def _make_ipc_socket_dir(self):
         """Make the private socket folder; the mpv arguments that use it.
@@ -129,12 +133,25 @@ class PlayerMixin:
             shutil.rmtree(socket_dir, ignore_errors=True)
             self._mpv_socket_dir = None
         self.mpv_socket_path = ""
-        conf, self._mpv_ytdlp_conf = self._mpv_ytdlp_conf, None
-        if conf:
+        used = self._mpv_ytdlp_conf, self._mpv_log
+        self._mpv_ytdlp_conf = self._mpv_log = None
+        for path in filter(None, used):
             try:
-                os.unlink(conf)
+                os.unlink(path)
             except OSError:
-                log.debug("Removing %s failed", conf, exc_info=True)
+                log.debug("Removing %s failed", path, exc_info=True)
+
+    def _mpv_errors(self):
+        """The error lines of the running player's log, without their tags."""
+        try:
+            with open(self._mpv_log, "rb") as f:
+                size = f.seek(0, os.SEEK_END)
+                f.seek(max(0, size - self.MPV_LOG_TAIL_BYTES))
+                text = f.read().decode("utf-8", "replace")
+        except (OSError, TypeError):  # TypeError: there is no log
+            return []
+        # "[   8.296][e][ytdl_hook] ERROR: [youtube] id: reason"
+        return re.findall(r"^\[[ \d.]+\]\[[ef]\]\[[^\]]*\] (.+?)\r?$", text, re.M)
 
     def _write_ytdlp_conf(self):
         """Write the yt-dlp options mpv cannot pass itself; the file's path.
@@ -220,6 +237,9 @@ class PlayerMixin:
         self._mpv_ytdlp_conf = self._write_ytdlp_conf()
         cmd.append("--ytdl-raw-options-append=config-locations="
                    + self._mpv_ytdlp_conf)
+        fd, self._mpv_log = tempfile.mkstemp(prefix="snatch-mpv-", suffix=".log")
+        os.close(fd)
+        cmd.append(f"--log-file={self._mpv_log}")
 
         cmd.extend(["--", url])
 
@@ -517,13 +537,18 @@ class PlayerMixin:
 
     def _player_exited(self):
         """mpv ended by itself: reset the panel, and say so if it failed."""
+        # Here because downloader imports layouts.base, which imports this.
+        from .downloader import failure_reason
         code = self.mpv_process.poll()
+        errors = self._mpv_errors()
         self._stop_player()
         if code > 0:
-            log.warning("mpv exited with code %s", code)
+            log.warning("mpv exited with code %s: %s", code, " | ".join(errors))
+            reason = failure_reason(errors)
+            if reason == "Download failed":  # it found no reason to give
+                reason = "You can still try to download it."
             self.player_status_label.config(
-                text="This video could not be played here.\n"
-                     "You can still try to download it.")
+                text=f"This video could not be played here.\n{reason}")
 
     def _apply_player_state(self, pos, dur, proc=None):
         """Update the seek bar and schedule the next poll. Main thread.
