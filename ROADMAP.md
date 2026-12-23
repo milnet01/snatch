@@ -4074,7 +4074,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: fix.
   Source: in-session-2026-10-30.
 
-- 📋 [SNAT-0133] **New look, step 1: a Settings window and the "One step at a time" layout.**
+- 🚧 [SNAT-0133] **New look, step 1: a Settings window and the "One step at a time" layout.**
   The user decided on 2026-12-23 to build all three mocked-up layouts and
   let people choose between them in Settings. Mockups, on this PC only:
   .hearth/mockups/main-window/a-one-step-at-a-time.html and
@@ -4084,6 +4084,11 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Rebuild the window on a layout change the way _change_theme does.
   Save the choice in config.json; an unknown value falls back to this one.
   Offer the Layout choice in Settings only once a second layout exists.
+  Built in 0d1653a and aa8d106. "One step at a time" is now the default window. The current window is hidden, not removed: "layout": "classic" in config.json brings it back.
+
+  Waiting-on: user (May the old window be deleted?, 2026-12-23). Recommendation: yes, once you have used the new one for a week or so. It is a second window to keep working with every change.
+
+  Waiting-on: user (Release this now?, 2026-12-23). Recommendation: try the new window first, then release it as 1.6.0. If you would rather wait with the new window, release the SNAT-0136 fix alone as 1.5.2, because 1.5.1 saves small 360p files on YouTube when you press Best. The README and picture for the new window wait on the branch readme-new-window.
   **Layman:** A simpler main window that asks one plain question, with rarely used options moved into Settings.
   Kind: implement.
   Source: user-2026-12-23.
@@ -4108,13 +4113,14 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: user-2026-12-23.
   Lanes: ui.
 
-- 🚧 [SNAT-0136] **"Best Video+Audio" downloads a small file on YouTube, not the best one.**
+- ✅ [SNAT-0136] **"Best Video+Audio" downloads a small file on YouTube, not the best one.**
   Released, 1.5.1 included. The button passes yt-dlp's "best", which only
   considers files that already hold both picture and sound. Measured
   2026-12-23 on Big Buck Bunny (aqz-KE-bpKQ): "best" picks format 18 at
   640x360, where "bestvideo*+bestaudio/best" picks 401+258 at 3840x2160.
   Same selector: Download on the Search page, and the queue when no format
   was ever chosen (_preferred_format_spec).
+  Fixed in 8c9b6db.
   **Layman:** The "Best" button, Download on the Search tab and a new queue all fetched a small 360p copy on YouTube; they should fetch the best the site has.
   Kind: fix.
   Source: in-session-2026-12-23.
