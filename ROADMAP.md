@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=162 -->
+<!-- ants-roadmap-id-high-water: SNAT=163 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4472,6 +4472,16 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: review-tests-2026-12-23.
   Priority: 3 — Weak tests, not faults in the app.
   Lanes: tests.
+
+- 📋 [SNAT-0163] **Finish the December review: readability, and a second look at the fixes.**
+  - Run review-readability, then review-code --since (the tag review-code-last is at the commit already reviewed).
+  - What was left out: not-reviewed.md in the folder below.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Have fresh eyes check that the code is easy to follow, and that the December repairs broke nothing.
+  Kind: chore.
+  Source: review-code-2026-12-23.
+  Priority: 3 — Small, or rare.
+  Lanes: app.
 
 ## Review fixes (2026-11-23)
 
