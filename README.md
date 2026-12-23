@@ -129,8 +129,14 @@ tells you what's inside: how long it is, the quality, the file type.
 **History page** — Everything you've downloaded, with a button to open the file
 or the folder it went to.
 
-**Settings** — The button at the top right: colours, the download folder, the
-speed limit, sign-in for private videos, the log, and the yt-dlp version.
+**Settings** — The button at the top right: the layout, colours, the download
+folder, the speed limit, sign-in for private videos, the log, and the yt-dlp
+version.
+
+**Layouts** — The pages above are the layout called One step at a time. Settings
+has two more. **Side by side** keeps your downloads in view beside the video.
+**One box, one list** has one box for links and searches, and every video in a
+single list. **Classic** is the window Snatch had before.
 
 **Other things it does**
 
