@@ -247,6 +247,12 @@ def setup_styles(theme=None):
 
     style = ttk.Style()
     style.theme_use("clam")
+    # A combobox's open list is a plain Tk listbox, which no ttk style reaches.
+    for option, colour in (("background", theme.BG_LIGHT),
+                           ("foreground", theme.FG),
+                           ("selectBackground", theme.ACCENT),
+                           ("selectForeground", words_on(theme.ACCENT, theme))):
+        style.master.option_add(f"*TCombobox*Listbox.{option}", colour)
 
     # Frame styles
     style.configure("TFrame", background=theme.BG)

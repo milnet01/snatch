@@ -425,14 +425,14 @@ def test_without_ffmpeg_sound_only_says_what_is_missing(one_step, monkeypatch):
     assert not row.available and "ffmpeg" in row._text.cget("text")
 
 
-@pytest.mark.parametrize("saved,shown", [
-    (None, True), ("", False), ("/no/such/file", False)])
-def test_turning_the_cookies_file_off_lasts(make_app, tmp_path, saved, shown):
+@pytest.mark.parametrize("saved", [None, "", "/no/such/file"])
+def test_turning_the_cookies_file_off_lasts(make_app, tmp_path, saved):
     cookies = tmp_path / "cookies.txt"
     cookies.write_text("made up")
     config = {} if saved is None else {"cookies_file": saved}
     app = make_app(**config)
-    assert app.cookies_file_var.get() == (str(cookies) if shown else "")
+    assert app.cookies_file_var.get() == (
+        str(cookies) if saved is None else saved)
 
 
 def test_a_chosen_cookies_file_is_remembered(make_app, tmp_path):

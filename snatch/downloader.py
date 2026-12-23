@@ -57,7 +57,7 @@ QUEUE_FINISHED_STATES = ("Done", "Failed", "Cancelled")
 QUEUE_RUNNING_MAX_PERCENT = 99
 # queue.json is user-editable; this bounds what it can make the app hold.
 MAX_SAVED_QUEUE_ROWS = 10_000
-QUEUE_TITLE_CHARS = 60
+QUEUE_TITLE_CHARS = 300
 FAILURE_REASON_CHARS = 200
 # Parts of yt-dlp errors that are the same trouble on every site.
 KNOWN_FAILURES = (
@@ -89,7 +89,7 @@ def queue_limit(at_once, speed_limit, uses_cookies_file):
     One at a time under a speed limit, which yt-dlp counts per process, and
     with a cookies file, which each yt-dlp rewrites as it exits.
     """
-    if speed_limit and speed_limit != "Unlimited":
+    if speed_limit in SPEED_LIMITS and speed_limit != "Unlimited":
         return 1
     if uses_cookies_file or at_once not in QUEUE_AT_ONCE_CHOICES:
         return 1
@@ -152,7 +152,7 @@ def quality_words(entry):
 
 
 def queue_row(url, title, choice=None, picked=None):
-    """A new, Pending queue row; the title is cut to what the tree shows.
+    """A new, Pending queue row; the title is bounded, since a site sent it.
 
     `choice` is one quality.is_choice accepts, and `picked` a row of the full
     format list. With neither, the row downloads in the format last picked.
@@ -593,7 +593,7 @@ class DownloaderMixin:
         A set limit therefore wins, and the download runs one part at a
         time. A value the menus do not offer adds nothing.
         """
-        if speed_limit and speed_limit != "Unlimited":
+        if speed_limit in SPEED_LIMITS and speed_limit != "Unlimited":
             return ["--limit-rate", speed_limit]
         if fragments in cls.FRAGMENT_CHOICES and fragments != "1":
             return ["--concurrent-fragments", fragments]
@@ -717,6 +717,7 @@ class DownloaderMixin:
         log.warning("Finding the video failed: %s", message)
         self.layout.fetch_failed()
         self._end_fetch_progress()
+        self.thumb_label.config(text="No thumbnail")
         self.status_var.set("Error")
         messagebox.showerror("Error", message)
 
@@ -841,7 +842,9 @@ class DownloaderMixin:
                 # with a runtime present is a warning and exits 0, so it
                 # cannot be why this run failed; it is reported from the
                 # success path instead.
-                if "JavaScript runtime" in error_msg:
+                if any("JavaScript runtime" in line
+                       for line in error_msg.splitlines()
+                       if line.startswith("ERROR:")):
                     self.root.after(0, fresh(lambda: self._fetch_error(
                         "YouTube JS challenge failed.\n\n"
                         f"{install_hint('jsruntime')}\n\n"
@@ -901,8 +904,8 @@ class DownloaderMixin:
                     and not self._has_video_format(data)):
                 notes.append(self._no_video_note(probe_stderr))
 
-            title = data.get("title", "")
-            uploader = data.get("uploader", data.get("channel", ""))
+            title = data.get("title") or ""
+            uploader = data.get("uploader") or data.get("channel") or ""
             duration = data.get("duration")
             thumbnail_url = data.get("thumbnail", "")
 
@@ -931,7 +934,7 @@ class DownloaderMixin:
                     self.root.after(0, fresh(lambda entries=entries, pl_title=pl_title:
                                     self._show_playlist(entries, pl_title)))
                     self.root.after(0, fresh(self._end_fetch_progress))
-                    count = f"{len(entries)} videos found"
+                    count = f"{len(entries)} videos found{''.join(notes)}"
                     if len(entries) >= MAX_PLAYLIST_VIDEOS:
                         count = (f"only the first {len(entries)} videos "
                                  "are listed")
@@ -1419,7 +1422,11 @@ class DownloaderMixin:
     def _spawn_worker(self, job):
         thread = threading.Thread(target=self._download_thread, args=(job,))
         thread.daemon = True
-        thread.start()
+        try:
+            thread.start()
+        except RuntimeError as exc:  # the system has no thread left to give
+            log.exception("Could not start a download")
+            self._download_failed(job, f"The download could not start: {exc}")
 
     def _download_cmd(self, job):
         """The yt-dlp command for a job. Raises ValueError on a bad URL.
@@ -1666,6 +1673,9 @@ class DownloaderMixin:
             return
         job.percent = percent
         if job.entry is None:
+            # A link to a whole playlist downloads again after it has merged.
+            if str(self.progress_bar.cget("mode")) == "indeterminate":
+                self._stop_indeterminate()
             self.progress_var.set(percent)
             self._update_title_progress(percent=percent)
             self.layout.show_progress(progress_text(percent, job.eta))
@@ -1751,10 +1761,11 @@ class DownloaderMixin:
             self.progress_var.set(100)
             self._update_title_progress()
             self.status_var.set(f"Download complete! {note}".rstrip())
+            # Before the box, which stays until the user answers it.
+            self._finish_job(job)
             messagebox.showinfo(
                 "Success",
                 f"Download completed successfully!\n\n{note}".rstrip())
-            self._finish_job(job)
         else:
             if note:
                 job.entry["reason"] = note
@@ -2093,9 +2104,9 @@ class DownloaderMixin:
                 url = entry.get("url") or entry.get("webpage_url") or ""
                 # `or`: a null title would raise TypeError on the slice.
                 title = entry.get("title") or f"Video {idx + 1}"
-                # The same scheme check as a typed URL: these come from
-                # remote JSON and are handed to yt-dlp as-is.
-                if self._is_valid_url(url):
+                # Stricter than for a typed URL, which may be a search: these
+                # come from remote JSON and are handed to yt-dlp as-is.
+                if url.startswith(("http://", "https://")):
                     added.append(queue_row(url, title, choice))
         added = self._extend_queue(added)
 

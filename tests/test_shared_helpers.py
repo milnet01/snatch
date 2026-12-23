@@ -29,7 +29,7 @@ def test_damaged_file_is_set_aside_only_when_asked(tmp_path):
 
 
 def test_queue_row_is_pending_and_cuts_the_title():
-    row = queue_row("https://x/y", "t" * 200)
+    row = queue_row("https://x/y", "t" * (QUEUE_TITLE_CHARS + 1))
     assert row == {"url": "https://x/y", "status": "Pending",
                    "title": "t" * QUEUE_TITLE_CHARS}
 
@@ -83,7 +83,8 @@ def test_escape_cancels_the_download_and_leaves_fullscreen_in_it():
     bound = []
     host = SimpleNamespace(
         root=SimpleNamespace(bind=lambda key, fn: bound.append((key, fn))),
-        cancel_download=lambda: "cancel", _toggle_fullscreen=lambda: "full")
+        cancel_download=lambda: "cancel", _toggle_fullscreen=lambda: "full",
+        _fullscreen=False)
     SnatchApp._bind_escape(host)
     assert bound[-1][0] == "<Escape>" and bound[-1][1](None) == "cancel"
     host._fullscreen = True

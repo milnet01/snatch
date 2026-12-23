@@ -32,6 +32,8 @@ PICTURE_GAP_PX = 12
 # The one choice that is not a plain one: a row of the full format list.
 FROM_LIST = "list"
 NOTHING_FOUND = "Nothing to download was found."
+# How much of a queued video's title the list shows.
+LIST_TITLE_CHARS = 60
 PAGE_TITLES = ("Download", "Search", "Media info", "History")
 FORMAT_HEADINGS = {"format_id": "Id", "ext": "File type",
                    "resolution": "Quality", "fps": "Frames",
@@ -215,6 +217,8 @@ class PlainLayout(Layout):
 
     def queue_row_text(self, entry):
         name = entry.get("title") or entry["url"]
+        if len(name) > LIST_TITLE_CHARS:
+            name = name[:LIST_TITLE_CHARS].rstrip() + "…"
         words = quality_words(entry).lower()
         if entry.get("reason"):
             name = f"{name} ({entry['reason']})"
@@ -368,7 +372,8 @@ class PlainLayout(Layout):
                 and self.app.url_var.get().strip() != self._found_url):
             self.app.abandon_fetch()
             self.app._hide_playlist()
-            self.app.status_var.set("Ready")
+            if not self.app.is_downloading:
+                self.app.status_var.set("Ready")
             self._show_prompt()
 
     def found_message(self, count):

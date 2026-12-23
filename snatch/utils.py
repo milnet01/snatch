@@ -128,6 +128,17 @@ def toggle_value(value, default):
     return default
 
 
+def text_value(value, default, allowed=None):
+    """A saved text setting, or `default` when it is not text or not offered.
+
+    The same reason as toggle_value: a list in a menu's place stopped the
+    window opening.
+    """
+    if isinstance(value, str) and (allowed is None or value in allowed):
+        return value
+    return default
+
+
 def fsync_directory(directory):
     """Best effort: make a rename inside `directory` survive a crash.
 

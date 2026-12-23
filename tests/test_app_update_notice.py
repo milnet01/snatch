@@ -102,7 +102,7 @@ def test_no_remembers_the_version_and_hides(monkeypatch):
     monkeypatch.setattr(version, "messagebox", MagicMock())
     version.messagebox.askyesno.return_value = False
     opened = MagicMock()
-    monkeypatch.setattr(version, "open_path", opened)
+    monkeypatch.setattr(version, "open_or_report", opened)
     host = Host()
     host.available_app_version = "1.4.0"
     host._on_app_update_click()
@@ -116,7 +116,7 @@ def test_yes_opens_the_release_page(monkeypatch):
     monkeypatch.setattr(version, "messagebox", MagicMock())
     version.messagebox.askyesno.return_value = True
     opened = MagicMock()
-    monkeypatch.setattr(version, "open_path", opened)
+    monkeypatch.setattr(version, "open_or_report", opened)
     host = Host()
     host.available_app_version = "1.4.0"
     host._on_app_update_click()

@@ -106,6 +106,7 @@ class _FakeRoot:
 class _GeometryHost:
     DEFAULT_GEOMETRY = SnatchApp.DEFAULT_GEOMETRY
     _GEOMETRY_RE = SnatchApp._GEOMETRY_RE
+    MAX_ABOVE_SCREEN = SnatchApp.MAX_ABOVE_SCREEN
 
     def __init__(self, **screen):
         self.root = _FakeRoot(**screen)

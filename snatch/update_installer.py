@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .logging_setup import get_logger
 from .platform_utils import _is_writable_dir, is_frozen, is_macos, is_windows
+from .utils import fsync_directory
 
 log = get_logger(__name__)
 
@@ -69,15 +70,6 @@ def discard(path):
         pass
     except OSError:
         log.warning("Could not remove %s", path, exc_info=True)
-
-
-def _fsync_dir(folder):
-    # Makes the rename durable. Windows cannot open a directory for this.
-    fd = os.open(folder, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def child_environment():
@@ -135,10 +127,10 @@ class AppImageInstaller(_Installer):
             with open(temp_path, "rb") as handle:
                 os.fsync(handle.fileno())
             os.replace(temp_path, self.target)
-            _fsync_dir(self.target.parent)
         except OSError as exc:
             discard(temp_path)
             raise UpdateInstallError(str(exc)) from exc
+        fsync_directory(self.target.parent)
 
     def _spawn_options(self):
         return {"start_new_session": True}

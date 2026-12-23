@@ -97,7 +97,9 @@ class DownloadTabMixin:
         The extractor replaces cookies.txt only once it has a complete new
         one, so a failure leaves the saved file as it was.
         """
-        self.refresh_cookies_btn.config(state=tk.NORMAL)
+        # Another layout may have replaced the button meanwhile.
+        if self.refresh_cookies_btn.winfo_exists():
+            self.refresh_cookies_btn.config(state=tk.NORMAL)
         if extracted:
             self.cookies_file_var.set(extracted)
             self.status_var.set("Cookies refreshed from browser")
@@ -136,6 +138,9 @@ class DownloadTabMixin:
             fallback = os.path.realpath(self.save_path_var.get())
             if os.path.isdir(fallback):
                 open_or_report(fallback, "the folder")
+            else:
+                messagebox.showwarning("Not Found",
+                                       f"Folder not found:\n{fallback}")
 
     def _setup_drag_drop(self):
         """Register URL entry as drag & drop target"""

@@ -16,10 +16,10 @@ import urllib.request
 
 from . import __version__
 from .platform_utils import (_find_bundled_binary, exe_name, find_ytdlp, no_window_kwargs, is_macos,
-                             is_package_install, is_windows, open_path,
+                             is_package_install, is_windows,
                              updated_ytdlp_path, user_bin_dir)
 from .logging_setup import get_logger
-from .utils import fsync_directory
+from .utils import fsync_directory, open_or_report
 
 log = get_logger(__name__)
 
@@ -275,7 +275,7 @@ class VersionMixin:
                 f"Snatch {latest} is available.\n\n"
                 "Open its download page?\n\n"
                 "Choosing No hides this until a newer version comes out."):
-            open_path(SNATCH_RELEASE_PAGE)
+            open_or_report(SNATCH_RELEASE_PAGE, "the release page")
             return
         self._dismiss_app_update()
 
@@ -447,6 +447,7 @@ class VersionMixin:
 
     # What the button says while there is no update and nothing to revert.
     ytdlp_idle_text = "Checking…"
+    _ytdlp_updating = False
 
     def _check_failed(self, label="Check failed"):
         """A version probe or the GitHub check failed. Main thread.
@@ -540,6 +541,9 @@ class VersionMixin:
 
     def _do_update(self):
         """Perform the actual update"""
+        if self._ytdlp_updating:
+            return
+        self._ytdlp_updating = True
         self.status_var.set("Updating yt-dlp...")
         self._set_ytdlp_button("Updating...", tk.DISABLED)
         thread = threading.Thread(target=self._update_ytdlp_thread)
@@ -663,6 +667,7 @@ class VersionMixin:
 
     def _update_complete(self, new_version):
         """Handle successful update - verify and update display"""
+        self._ytdlp_updating = False
         old_version = self.ytdlp_current_version
 
         if new_version:
@@ -690,6 +695,7 @@ class VersionMixin:
 
     def _update_failed(self, message):
         """Handle failed update"""
+        self._ytdlp_updating = False
         self.status_var.set("Update failed")
         self._set_ytdlp_button(f"Update to {self.ytdlp_latest_version}", tk.NORMAL)
         messagebox.showerror("Error", message)

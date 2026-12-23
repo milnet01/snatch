@@ -91,6 +91,9 @@ class PlayerMixin:
     _mpv_log = None
     # The running player's own copy of the cookies file.
     _mpv_cookies = None
+    # Whether the window is fullscreen, and its geometry from before it was.
+    _fullscreen = False
+    _windowed_geometry = None
     # How often Pause was pressed, so a late answer cannot undo a press.
     _pause_clicks = 0
     # Whether the running player has given a position yet, for the log.
@@ -326,7 +329,9 @@ class PlayerMixin:
         Escape leaves fullscreen, which is what every player does and what a
         user will try first when the title bar is gone.
         """
-        self._fullscreen = not getattr(self, "_fullscreen", False)
+        if not self._fullscreen:
+            self._windowed_geometry = self.root.geometry()
+        self._fullscreen = not self._fullscreen
         self.root.attributes("-fullscreen", self._fullscreen)
         self.layout.fullscreen_changed(self._fullscreen)
         if hasattr(self, "fullscreen_btn"):

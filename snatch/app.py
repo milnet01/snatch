@@ -9,11 +9,12 @@ from . import HAS_DND, __version__
 from .platform_utils import app_data_dir, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles, words_on
 from .utils import (open_or_report, read_json_file, set_aside_files,
-                    tighten_user_data_permissions, toggle_value,
+                    text_value, tighten_user_data_permissions, toggle_value,
                     write_private_json)
 from .player import PlayerMixin
 from .version import VersionMixin
-from .downloader import DownloaderMixin
+from .cookies import BROWSERS
+from .downloader import SPEED_LIMITS, DownloaderMixin
 from .layouts.registry import DEFAULT_LAYOUT, LAYOUTS
 from .quality import BEST, is_choice
 from .settings_window import SettingsWindow
@@ -64,6 +65,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
         # Variables
         self.url_var = tk.StringVar()
+        self.url_var.trace_add("write", self._lower_link_scheme)
         self.progress_var = tk.DoubleVar(value=0)
         self.status_var = tk.StringVar(value="Ready")
         self.version_var = tk.StringVar(value="Checking version...")
@@ -97,15 +99,17 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.cookies_path = os.path.join(self.data_dir, "cookies.txt")
         # No key yet: the copy Snatch last made, if any. An empty one means the
         # user turned the file off, which must outlast a restart.
+        # One the user chose is kept while it is missing: its drive may only be
+        # unplugged, and get_cookie_args passes a missing file over.
         cookies_file = saved_config.get("cookies_file")
         if not isinstance(cookies_file, str):
-            cookies_file = self.cookies_path
-        self.cookies_file_var = tk.StringVar(
-            value=cookies_file if os.path.isfile(cookies_file) else ""
-        )
+            cookies_file = (self.cookies_path
+                            if os.path.isfile(self.cookies_path) else "")
+        self.cookies_file_var = tk.StringVar(value=cookies_file)
 
         # Restore dropdowns and toggles from config
-        self.browser_var.set(saved_config.get("browser", "none"))
+        self.browser_var.set(
+            text_value(saved_config.get("browser"), "none", BROWSERS))
         self.merge_audio_var.set(toggle_value(saved_config.get("merge_audio"), 1))
 
         # State variables
@@ -115,11 +119,13 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.video_thumbnail = None
         self.subtitle_var = tk.IntVar(value=toggle_value(saved_config.get("subtitles"), 0))
         self.sponsorblock_var = tk.IntVar(value=toggle_value(saved_config.get("sponsorblock"), 0))
-        self.speed_limit_var = tk.StringVar(value=saved_config.get("speed_limit", "Unlimited"))
+        self.speed_limit_var = tk.StringVar(value=text_value(
+            saved_config.get("speed_limit"), "Unlimited", SPEED_LIMITS))
         self.fragments_var = tk.StringVar(value=saved_config.get("fragments", "1"))
         self.queue_at_once_var = tk.StringVar(value=saved_config.get("queue_at_once", "1"))
-        self.preferred_resolution = saved_config.get("preferred_resolution", "")
-        self.preferred_ext = saved_config.get("preferred_ext", "")
+        self.preferred_resolution = text_value(
+            saved_config.get("preferred_resolution"), "")
+        self.preferred_ext = text_value(saved_config.get("preferred_ext"), "")
         # The plain quality choice last picked (quality.is_choice).
         self.quality = saved_config.get("quality")
         if not is_choice(self.quality):
@@ -167,7 +173,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # so, so theme_var used to keep the bogus string and _save_config
         # wrote it straight back: a typo'd theme was persisted forever while
         # the app silently ran Dark. Correct it here instead.
-        theme_name = saved_config.get("theme", "Dark")
+        theme_name = text_value(saved_config.get("theme"), "Dark")
         if theme_name not in THEMES:
             log.warning("Unknown theme %r in config; using Dark", theme_name)
             theme_name = "Dark"
@@ -176,7 +182,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
         # Which layout builds the window (snatch/layouts/). An unknown name
         # falls back, and is corrected here for the reason given above.
-        self.layout_name = saved_config.get("layout", DEFAULT_LAYOUT)
+        self.layout_name = text_value(saved_config.get("layout"), DEFAULT_LAYOUT)
         if self.layout_name not in LAYOUTS:
             log.warning("Unknown layout %r in config; using %s",
                         self.layout_name, DEFAULT_LAYOUT)
@@ -201,8 +207,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         if isinstance(last_tab, int):
             self._select_tab_at(last_tab)
 
-        self.check_ytdlp_version()
-        self.check_app_update()
+        # Once the main loop runs: their threads answer through it, and the
+        # warning about JavaScript below can hold it up.
+        self.root.after(0, self.check_ytdlp_version)
+        self.root.after(0, self.check_app_update)
         self.queue_lock = InstanceLock(os.path.join(self.data_dir,
                                                     "snatch.lock"))
         self.queue_locked_out = not self.queue_lock.acquire()
@@ -229,6 +237,13 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self._bind_escape()
         self._setup_keyboard_shortcuts()
 
+    def _lower_link_scheme(self, *_args):
+        """"Https://", as some keyboards type it, becomes "https://"."""
+        text = self.url_var.get()
+        match = re.match(r"\s*https?://", text, re.IGNORECASE)
+        if match and match[0] != match[0].lower():
+            self.url_var.set(match[0].lower() + text[match.end():])
+
     def _bind_escape(self):
         """Bind Escape for the current state: it leaves fullscreen while the
         player is fullscreen, and otherwise cancels the download.
@@ -236,7 +251,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         One place, called at start-up and on every fullscreen change. Rebind
         rather than unbind: unbinding removes every Escape binding at once.
         """
-        if getattr(self, "_fullscreen", False):
+        if self._fullscreen:
             self.root.bind("<Escape>", lambda e: self._toggle_fullscreen())
         else:
             self.root.bind("<Escape>", lambda e: self.cancel_download())
@@ -244,7 +259,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
     DEFAULT_GEOMETRY = "1200x900"
     # Tk accepts WxH with an optional origin. root.geometry() always returns
     # the long form, so the long form is what _save_config writes.
-    _GEOMETRY_RE = re.compile(r"^(\d+)x(\d+)(?:([+-])(\d+)([+-])(\d+))?$")
+    _GEOMETRY_RE = re.compile(r"^(\d+)x(\d+)(?:([+-])(-?\d+)([+-])(-?\d+))?$")
+    # How far above the screen a window may start: a maximised one on Windows
+    # does by a few pixels, but the title bar must stay in reach.
+    MAX_ABOVE_SCREEN = 40
 
     def _sanitize_geometry(self, geometry):
         """Return a geometry string Tk will accept, dropping a dead origin.
@@ -255,7 +273,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         longer attached reopens the window where the user cannot reach it, so
         the offset is kept only while it still lands on a screen that exists
         now. A negative sign anchors to the right or bottom edge, which is
-        always present, so those are left alone.
+        always present, so those are left alone. "+-20" is 20 off the left or
+        the top edge.
         """
         match = self._GEOMETRY_RE.match(str(geometry or "").strip())
         if not match:
@@ -264,9 +283,12 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         size = f"{width}x{height}"
         if x_sign is None:
             return size
-        if x_sign == "+" and int(x) >= self.root.winfo_screenwidth():
+        if x_sign == "+" and not (
+                -int(width) < int(x) < self.root.winfo_screenwidth()):
             return size
-        if y_sign == "+" and int(y) >= self.root.winfo_screenheight():
+        if y_sign == "+" and not (
+                -self.MAX_ABOVE_SCREEN <= int(y)
+                < self.root.winfo_screenheight()):
             return size
         return f"{size}{x_sign}{x}{y_sign}{y}"
 
@@ -286,7 +308,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         config = {
             "save_path": self.save_path_var.get(),
             "media_file": self.media_file_var.get(),
-            "window_geometry": self.root.geometry(),
+            # In fullscreen, the size to go back to.
+            "window_geometry": (self._windowed_geometry if self._fullscreen
+                                else self.root.geometry()),
             "preferred_resolution": self.preferred_resolution,
             "preferred_ext": self.preferred_ext,
             "quality": self.quality,
@@ -399,6 +423,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
     def _change_theme(self):
         """Switch theme and rebuild the UI"""
         theme_name = self.theme_var.get()
+        if THEMES.get(theme_name) is get_theme():
+            return
         set_theme(theme_name)
         theme = get_theme()
 
@@ -413,6 +439,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
     def change_layout(self, name):
         """Switch to another layout from the registry and rebuild the UI."""
+        if name == self.layout_name:
+            return
         self.layout_name = name
         self._rebuild_window()
         self._save_config()
@@ -434,6 +462,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # A lookup's answer would land in a window that no longer shows it is
         # looking, for whatever link is in the box by then.
         self.abandon_fetch()
+        if self._fullscreen:
+            self._toggle_fullscreen()  # the new widgets start outside it
         if not self.is_downloading:
             self.status_var.set("Ready")
         # Stop active player and animation before destroying widgets
@@ -468,7 +498,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         # text — so a user with a pending yt-dlp update who changed theme was
         # left with a disabled button contradicting the label and no route to
         # the update until restart.
-        if self.ytdlp_latest_version and self.ytdlp_current_version and \
+        if self._ytdlp_updating:
+            self._set_ytdlp_button("Updating...", tk.DISABLED)
+        elif self.ytdlp_latest_version and self.ytdlp_current_version and \
                 self._version_compare(self.ytdlp_latest_version, self.ytdlp_current_version) > 0:
             # Deliberately NOT _show_update_available(): that ends in
             # _prompt_update(), which opens a modal dialog. Calling it here

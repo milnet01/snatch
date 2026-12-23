@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Snatch remembers more, and starts with a damaged setting.** (SNAT-0156)
+  A window partly off the screen keeps its place, closing in fullscreen
+  keeps the normal size, and a cookies file on an unplugged drive is not
+  forgotten.
+
+- **Queued videos keep their full title in History.** (SNAT-0156)
+
+- **The Channel box takes a pasted channel link, and a link may start with a capital.** (SNAT-0156)
+
+- **Open lists in menus follow the dark themes.** (SNAT-0156)
+
 - **A newer Snatch uses its own newer yt-dlp, not an older one fetched before.** (SNAT-0155)
   The yt-dlp button no longer says Up to date when the check failed.
 

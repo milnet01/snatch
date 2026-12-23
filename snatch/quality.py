@@ -17,6 +17,9 @@ TITLES = {BEST: "Best quality", ANYWHERE: "Plays anywhere", SOUND: "Sound only"}
 # Older phones, TVs and computers stop at Full HD. Both sides are bounded, so
 # an upright 1080x1920 video counts as Full HD too.
 FULL_HD_LONG_SIDE = 1920
+# yt-dlp's selectors cannot name the shorter side, so only _plays_anywhere
+# checks it.
+FULL_HD_SHORT_SIDE = 1080
 UHD_SHORT_SIDE = 2160
 
 # "?" lets a format through when the site does not say; the last entries keep
@@ -24,13 +27,15 @@ UHD_SHORT_SIDE = 2160
 _FULL_HD = f"[height<=?{FULL_HD_LONG_SIDE}][width<=?{FULL_HD_LONG_SIDE}]"
 _PLAIN_VIDEO = f"bestvideo[ext=mp4][vcodec^=avc1]{_FULL_HD}"
 _PLAIN_AUDIO = "bestaudio[ext=m4a][audio_channels<=?2]"
+_ANYWHERE_FILE = f"best[ext=mp4][vcodec^=?avc1]{_FULL_HD}"
 _ANYWHERE_SPEC = (
-    f"{_PLAIN_VIDEO}+{_PLAIN_AUDIO}"
-    f"/best[ext=mp4][vcodec^=?avc1]{_FULL_HD}"
+    f"{_PLAIN_VIDEO}+{_PLAIN_AUDIO}/{_ANYWHERE_FILE}"
     f"/bestvideo{_FULL_HD}+bestaudio/best{_FULL_HD}/best")
 _SOUND_SPEC = "bestaudio[audio_channels<=?2]/bestaudio/best"
 # Format ids that mean only themselves inside a selector.
 _PLAIN_ID_RE = re.compile(r"[\w.-]+")
+# Ids yt-dlp would read as a word of its own ("best", "all") or a file type.
+_WORD_ID_RE = re.compile(r"[a-z]+|3gp|mp[34]|m4a")
 
 
 def is_choice(value):
@@ -86,7 +91,8 @@ def _plays_anywhere(row):
     codec = row["vcodec"]
     return (_has_picture(row) and row["ext"] == "mp4"
             and (not codec or codec.startswith("avc1"))
-            and max(row["width"] or 0, row["height"] or 0) <= FULL_HD_LONG_SIDE)
+            and max(row["width"] or 0, row["height"] or 0) <= FULL_HD_LONG_SIDE
+            and (_short_side(row) or 0) <= FULL_HD_SHORT_SIDE)
 
 
 def _is_stereo(row):
@@ -159,12 +165,14 @@ def job_args(choice, formats=()):
     elif choice not in CHOICES:
         spec = _height_spec(_height(choice))
     elif not find_ffmpeg():
-        spec = "best[ext=mp4]/best" if choice == ANYWHERE else "best"
+        spec = (f"{_ANYWHERE_FILE}/best[ext=mp4]/best" if choice == ANYWHERE
+                else "best")
     else:
         spec = _ANYWHERE_SPEC if choice == ANYWHERE else best_spec()
     ids = [str(row["format_id"]) for row in pick(choice, formats)]
     if ids and all(_PLAIN_ID_RE.fullmatch(i) for i in ids):
-        spec = "+".join(ids) + "/" + spec
+        spec = "+".join(f"best*[format_id={i}]" if _WORD_ID_RE.fullmatch(i)
+                        else i for i in ids) + "/" + spec
     return {"format_spec": spec, "audio_only": choice == SOUND,
             "merge": choice == ANYWHERE}
 

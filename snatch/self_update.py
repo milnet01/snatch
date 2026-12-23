@@ -101,7 +101,7 @@ def find_offer(release, current, asset_name):
         return None
     urls = {}
     for asset in assets:
-        if isinstance(asset, dict):
+        if isinstance(asset, dict) and isinstance(asset.get("name"), str):
             urls.setdefault(asset.get("name"), []).append(
                 asset.get("browser_download_url"))
     wanted = {}
@@ -199,8 +199,12 @@ def parse_manifest(data):
 def _fetch_small(url, limit):
     with _open_https(url, UPDATE_CHECK_TIMEOUT_SEC) as resp:
         data = resp.read(limit + 1)
+        total = _content_length(resp)
     if len(data) > limit:
         raise UpdateVerificationError(f"{url} is larger than {limit} bytes")
+    if total is not None and len(data) < total:
+        raise UpdateDownloadError(
+            f"{url} stopped at {len(data)} of {total} bytes")
     return data
 
 
@@ -279,6 +283,9 @@ def download_verified(offer, target_dir, on_progress, cancelled):
     try:
         with os.fdopen(fd, "wb") as out:
             actual = _fetch_build(offer, out, on_progress, cancelled)
+            # On disk before it takes the working copy's place.
+            out.flush()
+            os.fsync(out.fileno())
         if actual != expected:
             raise UpdateVerificationError(
                 f"the download does not match the signed manifest "
