@@ -3,14 +3,14 @@
 **Save videos from the web to your computer.**
 
 Snatch is a simple window with buttons that does the hard part for you. Paste a
-link, pick a quality, click Download. It handles YouTube and around a thousand
+link, choose what to save, click Download. It handles YouTube and around a thousand
 other sites.
 
 It's a friendly face on a powerful tool called
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Snatch does the clicking so you
 never have to type a command.
 
-![Snatch's Download tab with a video loaded: its picture, title and length, a list of the qualities on offer, and the Download button](docs/screenshots/snatch-download.png)
+![Snatch's Download page with a video found: its picture, title and length, three choices (Best quality, Plays anywhere, Sound only) with their sizes, and the Download button](docs/screenshots/snatch-download.png)
 
 *Shown: Big Buck Bunny, © Blender Foundation, [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
 
@@ -103,23 +103,34 @@ differ, the file is not the one this project released. Don't run it.
 
 ## What you can do with it
 
-**Download tab** — Paste a link (or drag one onto the link box), choose the
-quality you want, and click Download. You can queue several at once. One
-progress bar shows the video being downloaded now. Each queued video also has
-its own line with its status.
+**Download page** — Paste a link (or drag one onto the link box) and click
+**Find video**. Then choose what to save and click **Download**:
 
-**Search tab** — Search YouTube without opening a browser. Preview a result to
+- **Best quality** — the best picture and sound the site has. For a big screen.
+- **Plays anywhere** — an MP4 no larger than Full HD, for phones, TVs and older
+  computers.
+- **Sound only** — an MP3, for music and podcasts.
+
+To pick an exact format instead, open **Choose from all formats** under the
+three choices. **Add to queue** saves videos up to download together. The strip
+along the bottom shows how the download is going, and **Show queue** lists each
+queued video with its status.
+
+**Search page** — Search YouTube without opening a browser. Preview a result to
 check it's the right video before you download it. Use **Uploaded** to keep only
 recent videos (last hour, today, this week, this month or this year), and click
 a result to see the date it was uploaded. On Windows the preview player is built
 in. On Linux and Mac it uses a free player called [mpv](https://mpv.io/) if you
 have it installed; without it, the preview opens in your web browser.
 
-**Media Info tab** — Point it at a video file already on your computer and it
+**Media info page** — Point it at a video file already on your computer and it
 tells you what's inside: how long it is, the quality, the file type.
 
-**History tab** — Everything you've downloaded, with a button to open the file
+**History page** — Everything you've downloaded, with a button to open the file
 or the folder it went to.
+
+**Settings** — The button at the top right: colours, the download folder, the
+speed limit, sign-in for private videos, the log, and the yt-dlp version.
 
 **Other things it does**
 
@@ -136,7 +147,6 @@ or the folder it went to.
 - **Parallel parts** — fetch several pieces of one video at once. It can help
   on a slow or distant connection; on a fast one it made little difference in
   testing, so it starts at 1. A speed limit, when set, takes priority.
-- **Audio only** — pull just the sound out, for music or podcasts.
 - **Playlist links** — a video link that also names a playlist
   (`watch?v=…&list=…`) fetches and downloads that one video. A link to the
   playlist page itself lists the playlist so you can pick videos.
@@ -170,8 +180,8 @@ These stay on your computer. Nothing is uploaded anywhere.
 ## Something's not working
 
 **"No video formats found"** — the site may have changed. Snatch checks for
-a newer yt-dlp when it starts. Look at the button at the top right, next to
-the yt-dlp version. If it reads **Update to** and a version number, click it;
+a newer yt-dlp when it starts. Open **Settings** and look at the button next
+to the yt-dlp version. If it reads **Update to** and a version number, click it;
 a newer yt-dlp usually fixes this. If it reads **Up to date**, there is no
 newer one.
 
@@ -189,8 +199,8 @@ what happened.
 **Getting a log to attach.** Snatch normally records nothing. Start it with
 `SNATCH_LOG=1` and it writes `snatch.log` next to your settings (the same
 folder as `config.json` — see *Where Snatch keeps your files*), noting what
-failed and why. Nothing else about the app changes. The **Log** button at the
-top of the window shows exactly where the file is and opens its folder.
+failed and why. Nothing else about the app changes. **Settings → Show the log**
+shows exactly where the file is and opens its folder.
 
 ```
 SNATCH_LOG=1 ./Snatch-x86_64.AppImage      # Linux
@@ -247,7 +257,8 @@ scripts/local-ci.sh --lint   # lint only — enough for a docs-only change
 ### How the code is laid out
 
 `SnatchApp` in `snatch/app.py` is assembled from seven mixins — one per tab,
-plus the player, version checks and the download engine. Anything slow runs on
+plus the player, version checks and the download engine. The window itself is
+built by a layout in `snatch/layouts/`. Anything slow runs on
 a background thread and posts results back to the UI via `root.after(0, ...)`.
 
 See [docs/building.md](docs/building.md) for how the downloads are produced
