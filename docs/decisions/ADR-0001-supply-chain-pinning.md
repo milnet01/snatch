@@ -108,6 +108,11 @@ in the build log, printing `(unverified, caller's choice)`. CI never sets it.
 Do not add a digest check to that branch; it would defeat the purpose. Do not
 delete the branch either.
 
+**2. `scripts/check-appimage-newer-distro.sh` runs `opensuse/tumbleweed:latest`
+unpinned.** Its question is whether the build starts on the newest system there
+is, which a pinned image could not answer. Nothing from the image reaches the
+build. The local gate's own image is pinned, in `scripts/local-ci.sh`.
+
 ## Consequences
 
 - Pinned artifacts are reused from local caches, keyed on content so a

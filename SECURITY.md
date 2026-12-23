@@ -98,12 +98,12 @@ below one that does not; it is not dismissed.
 - **What the sites Snatch downloads from allow.** Whether a given download is
   permitted is between the user and that site.
 - **Physical access to an unlocked machine.**
-- **The integrity of the download you already have.** The builds carry no
-  publisher identity, so nothing in the file proves it came from here. That is
-  a stated limitation rather than an open finding — a report that releases are
-  unsigned is accurate and will be closed as known. What is in scope is a way
-  to *check* a download that this project has and does not offer; the release
-  checksums SNAT-0036 asks for are that gap.
+- **The missing publisher identity on a first download.** Windows and macOS
+  see no signed publisher in the builds. That is a stated limitation rather
+  than an open finding. What there is to check: every release lists its builds'
+  fingerprints in `SHA256SUMS` (README says how to compare one), and a manifest
+  signed with the project's own key, which Snatch verifies before it installs
+  an update. A way round either check is in scope.
 - **Defects inside a bundled dependency's own code** — a parser bug in
   yt-dlp, a decoder bug in Pillow. Those are upstream's to fix, for every
   bundled component and not yt-dlp alone. **This is the whole boundary; no

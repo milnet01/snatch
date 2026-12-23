@@ -134,7 +134,7 @@ folder, the speed limit, sign-in for private videos, the log, and the yt-dlp
 version.
 
 **Layouts** — The pages above are the layout called One step at a time. Settings
-has two more. **Side by side** keeps your downloads in view beside the video.
+has three more. **Side by side** keeps your downloads in view beside the video.
 **One box, one list** has one box for links and searches, and every video in a
 single list. **Classic** is the window Snatch had before.
 
@@ -218,8 +218,8 @@ set SNATCH_LOG=1 && Snatch.exe             # Windows, from a cmd window
 ```
 
 The file is readable only by you and is capped in size, but it does contain
-the links you used, private ones included, and the words you searched for —
-read it before attaching it to an issue.
+the links you used, private ones included, the words you searched for, and
+folder names, which can hold your user name. Read it before attaching it to an issue.
 
 ---
 

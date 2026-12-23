@@ -85,8 +85,8 @@ builds again.
 - **Every layout makes every widget the logic uses**, unshown where it has no
   place for one. `tests/test_layouts.py` checks this for each entry in `LAYOUTS`.
 - **Where layouts differ in what should happen, the logic calls a hook** on
-  `self.layout`. The hooks are listed in `Layout` (`layouts/base.py`) and do
-  nothing by default. The logic never asks which layout is running.
+  `self.layout`. The hooks are listed in `Layout` (`layouts/base.py`); each
+  defaults to what suits Classic, often nothing. The logic never asks which layout is running.
 - **A new layout** is a `Layout` subclass and a line in `LAYOUTS` and
   `LAYOUT_NAMES`, which Settings offers. An unknown
   name in `config.json` becomes `DEFAULT_LAYOUT`.
@@ -384,7 +384,7 @@ fullscreen do not use IPC and stay live.
 
 1. **ToggleSwitch trace cleanup:** Always call `cleanup()` before destroying ToggleSwitch widgets (theme switch, app close) to remove `trace_add` callbacks. Accumulated traces hold references to destroyed widgets. Create each one with `_make_toggle`, which records it for `_cleanup_toggles`.
 2. **PhotoImage references:** Store all `tk.PhotoImage` objects as instance attributes (`self._icon`, `self.video_thumbnail`). Local-only references get garbage collected while tkinter still uses them.
-3. **Subprocess pipes:** Always close `stdout`/`stderr` pipes in a `finally` block after reading. On cancel, `terminate()`, `wait(timeout)`, then `kill()` and `wait(timeout)` to reap it. The download runs in its own session on POSIX and `stop_processes` signals the process group, so yt-dlp's ffmpeg children stop with it. Windows has no equivalent yet (SNAT-0105).
+3. **Subprocess pipes:** Always close `stdout`/`stderr` pipes in a `finally` block after reading. On cancel, `terminate()`, `wait(timeout)`, then `kill()` and `wait(timeout)` to reap it. The download runs in its own session on POSIX and `stop_processes` signals the process group, so yt-dlp's ffmpeg children stop with it. Windows has no process groups, so `_taskkill_tree` ends the whole tree there.
 4. **Socket cleanup:** Close sockets in `finally` blocks. Cap recv buffers (`while len(data) < 65536`).
 5. **Free large intermediates:** `del data` after extracting fields from large JSON responses. Close PIL Images after converting to PhotoImage.
 6. **Clear stale data on rebuild:** When theme switching destroys/recreates widgets, clear `formats`, `playlist_entries`, `video_thumbnail`, and `search_results`.
@@ -394,7 +394,7 @@ fullscreen do not use IPC and stay live.
 - Trace callbacks without stored IDs — always store the return value of `trace_add()` for later `trace_remove()`
 - Unbounded buffers in network recv loops — always cap with a maximum size
 - An image decoded from remote bytes with only the bytes capped — a small file can claim huge dimensions, so check width × height from the header before decoding (`DownloaderMixin.MAX_THUMBNAIL_PIXELS`)
-- Holding references to subprocess `Popen` objects after the process exits — set to `None` in `_reset_ui()`
+- Holding references to subprocess `Popen` objects after the process exits — a download's lives on its `DownloadJob`, which leaves `active_jobs` when it ends
 
 ### 6.4 Constants
 
@@ -402,11 +402,11 @@ Define magic numbers as named constants at module or class level:
 
 ```python
 PROGRESS_THROTTLE_SEC = 0.15
-PLAYER_POLL_PLAYING_MS = 500
-PLAYER_POLL_PAUSED_MS = 1000
+POLL_PLAYING_MS = 500
+POLL_PAUSED_MS = 1000
 SOCKET_RECV_CAP = 65536
 SOCKET_CHUNK_SIZE = 4096
-THUMBNAIL_SIZE = (160, 120)
+THUMBNAIL_SIZE = (240, 135)
 MAX_HISTORY_ENTRIES = 200
 UPDATE_MAX_BYTES = 512 * 1024 * 1024   # self_update: cap on a Snatch build download
 MANIFEST_MAX_BYTES = 64 * 1024         # self_update: cap on SNATCH-UPDATE
@@ -439,6 +439,8 @@ MANIFEST_MAX_BYTES = 64 * 1024         # self_update: cap on SNATCH-UPDATE
 | `fragments` | string | `"1"` | Parts of one video fetched at once; ignored while `speed_limit` is set |
 | `dismissed_app_version` | string | `""` | The newer Snatch the user said No or Skip this version to; a later one shows again |
 | `queue_at_once` | string | `"1"` | Queue items run together; see `docs/specs/SNAT-0069-parallel-queue.md` |
+| `keep_log` | int | `0` | Start the diagnostic log at every launch |
+| `ytdlp_offer_shown` | bool | `false` | Whether a distro package has asked its one question about fetching yt-dlp |
 | `theme` | string | `"Dark"` | Active theme name |
 | `layout` | string | `"one_step"` | Window layout, a name in `layouts/registry.py` |
 | `quality` | string | `"best"` | Last plain choice: `best`, `anywhere`, `sound`, or a height such as `720p` (`quality.is_choice`) |
@@ -469,8 +471,8 @@ Open File opens either, and Open Folder opens the file's folder.
 ### 7.3 Save/Load Lifecycle
 
 - **Load:** `_load_config()` called in `__init__`, before widget creation
-- **Save:** `_save_config()` is called from the theme
-  change handler, `_shutdown_state()`, `_dismiss_app_update()`,
+- **Save:** `_save_config()` is called from the theme and layout
+  change handlers, `_toggle_log()`, `_shutdown_state()`, `_dismiss_app_update()`,
   `_show_update_available()` and closing Settings. **Nothing saves after a download
   completes**, so a value that must survive a kill rather than a clean quit
   needs its own save call
@@ -503,7 +505,7 @@ Open File opens either, and Open Folder opens the file's folder.
 | Dependency | Purpose | Detection |
 |------------|---------|-----------|
 | tkinterdnd2 | Drag & drop URL support | `import tkinterdnd2` → `HAS_DND` |
-| zenity | Native file dialogs | `zenity_file_dialog()` fallback |
+| zenity | Native file dialogs | `choose_path()` uses it where it is installed, else tkinter's own |
 
 ### 8.4 Feature Detection Pattern
 
@@ -670,6 +672,14 @@ Priority order, as `cookies.get_cookie_args` implements it:
 2. Only when no browser is selected (`"none"`) is the cached `cookies.txt`
    used, via `--cookies <path>`.
 3. Otherwise no cookie arguments at all.
+
+A source that failed is then left out: for that one link, or for everything
+when it could not be read at all (`_skip_cookies`). A new cookies file, or
+another browser, is a new source.
+
+Only a download gets `cookies.txt` itself. yt-dlp rewrites the file as it
+exits, so a lookup (`run_lookup`) and a preview get a private copy, or one
+ending during a download would put older cookies back.
 
 Firefox SQLite extraction is not a step in this chain. `extract_browser_cookies`
 is the "refresh cookies" action for Firefox only, which *writes* `cookies.txt`
