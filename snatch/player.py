@@ -88,6 +88,8 @@ class PlayerMixin:
     _mpv_ytdlp_conf = None
     # Its log, read when it fails; only the end, which holds the reason.
     _mpv_log = None
+    # Whether the running player has given a position yet, for the log.
+    _play_began = False
     MPV_LOG_TAIL_BYTES = 65536
 
     def _make_ipc_socket_dir(self):
@@ -151,7 +153,9 @@ class PlayerMixin:
         except (OSError, TypeError):  # TypeError: there is no log
             return []
         # "[   8.296][e][ytdl_hook] ERROR: [youtube] id: reason"
-        return re.findall(r"^\[[ \d.]+\]\[[ef]\]\[[^\]]*\] (.+?)\r?$", text, re.M)
+        # One line can repeat hundreds of times; each is wanted once.
+        return list(dict.fromkeys(re.findall(
+            r"^\[[ \d.]+\]\[[ef]\]\[[^\]]*\] (.+?)\r?$", text, re.M)))
 
     def _write_ytdlp_conf(self):
         """Write the yt-dlp options mpv cannot pass itself; the file's path.
@@ -209,6 +213,11 @@ class PlayerMixin:
             "--no-terminal",
             f"--volume={self.volume_var.get()}",
         ]
+        # With Vulkan, mpv rebuilds its drawing surface over and over until
+        # the first picture arrives. A slow video then runs it out of open
+        # files, and it goes black or crashes (SNAT-0142).
+        if not is_windows() and not is_macos():
+            cmd.append("--gpu-api=opengl")
 
         # mpv resolves YouTube links with its OWN yt-dlp through ytdl_hook,
         # so it never sees the command this app builds. Without this it would
@@ -251,6 +260,8 @@ class PlayerMixin:
         # position replaces this; with no IPC none ever comes.
         if self._ipc_supported():
             self.player_time_var.set("Loading…")
+        self._play_began = False
+        log.info("Starting %s", url)
 
         try:
             self.mpv_process = subprocess.Popen(
@@ -542,7 +553,8 @@ class PlayerMixin:
         code = self.mpv_process.poll()
         errors = self._mpv_errors()
         self._stop_player()
-        if code > 0:
+        # Below 0 is a crash: _stop_player's own terminate() never gets here.
+        if code != 0:
             log.warning("mpv exited with code %s: %s", code, " | ".join(errors))
             reason = failure_reason(errors)
             if reason == "Download failed":  # it found no reason to give
@@ -568,6 +580,10 @@ class PlayerMixin:
         if self.mpv_process.poll() is not None:
             self._player_exited()
             return
+
+        if pos is not None and not self._play_began:
+            self._play_began = True
+            log.info("Playing, %s s long", dur)
 
         if pos is not None and dur is not None and dur > 0:
             if not self._user_seeking:

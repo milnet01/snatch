@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=142 -->
+<!-- ants-roadmap-id-high-water: SNAT=143 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4180,16 +4180,35 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: user-2026-12-23.
   Lanes: search.
 
-- 🚧 [SNAT-0142] **A search result failed to play once on 1.6.0, cause unknown.**
+- ✅ [SNAT-0142] **A slow-starting video went black or crashed the player.**
   Seen by the user on 2026-12-23 at 10:07 on "Be the Batman Trailer", with
   Firefox cookies. Not reproduced in 23 plays of it and its neighbours: with
   and without a display, beside a date lookup, and through the whole window on
   a busy PC. The player threw the reason away. It now shows it and logs it
   (SNATCH_LOG=1), so the next failure names itself.
-  **Layman:** One video would not play once. Snatch now shows the reason, so we can fix it if it happens again.
+  Cause, found 2026-12-23 in the player's log: with Vulkan, mpv 0.42
+  rebuilds its drawing surface in a loop until the first picture arrives,
+  and each rebuild keeps files open. Started from the menu, Snatch may open
+  1024 files (524288 from a terminal, which hid it from the first 23
+  plays), so a slow start ran out: black, or a crash shown as "No video
+  loaded". A higher limit does not help: the picture stayed black there
+  too. Linux now draws with OpenGL. A crash is reported as a failure, and
+  the log names each step. Proof: video d9wCk00u4EU on the real graphics
+  card under the 1024 limit, black before (1024 files), playing after (64).
+  **Layman:** Search results could stay black, or stop with "No video loaded", when Snatch was started from the menu.
   Kind: investigate.
   Source: user-2026-12-23.
   Lanes: player.
+
+- 📋 [SNAT-0143] **Turn the log on from Settings.**
+  The log needs SNATCH_LOG=1 before Snatch starts, which nobody starting it
+  from the menu can do. Settings already says where the log is. Asked for by
+  the user after SNAT-0142: "Maybe we should add logging to show what is
+  happening at every step."
+  **Layman:** A switch in Settings that records what Snatch does, so a problem can be looked at afterwards.
+  Kind: enhancement.
+  Source: user-2026-12-23.
+  Lanes: settings, logging.
 
 ## Review fixes (2026-11-23)
 

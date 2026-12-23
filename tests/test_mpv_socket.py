@@ -262,7 +262,7 @@ def test_a_starting_video_says_loading(host):
 
 
 @pytest.mark.parametrize("notice", ["poll", "late reply"])
-@pytest.mark.parametrize("code, failed", [(2, True), (0, False)])
+@pytest.mark.parametrize("code, failed", [(2, True), (-6, True), (0, False)])
 def test_a_video_that_will_not_play_says_so(host, monkeypatch, notice, code, failed):
     """The panel went back to "No video loaded", as if nothing was clicked."""
     shown = []
@@ -279,6 +279,34 @@ def test_a_video_that_will_not_play_says_so(host, monkeypatch, notice, code, fai
 
     assert host.mpv_process is None
     assert ("could not be played" in shown[-1]) is failed
+
+
+@pytest.mark.parametrize("windows, macos, opengl", [
+    (False, False, True), (True, False, False), (False, True, False)])
+def test_linux_draws_the_video_with_opengl(host, monkeypatch, windows, macos, opengl):
+    """Vulkan ran mpv out of open files before a slow video's first picture."""
+    monkeypatch.setattr(player, "is_windows", lambda: windows)
+    monkeypatch.setattr(player, "is_macos", lambda: macos)
+    host._play_in_mpv("https://example.com/v.mp4")
+
+    assert ("--gpu-api=opengl" in _FakePopen.last_cmd) is opengl
+
+
+def test_the_log_follows_a_play_step_by_step(host, monkeypatch, caplog):
+    caplog.set_level("INFO", logger="snatch")
+    host._play_in_mpv("https://example.com/v.mp4")
+    proc = host.mpv_process
+    host._apply_player_state(None, None, proc)
+    host._apply_player_state(0.0, 60.0, proc)
+    host._apply_player_state(1.0, 60.0, proc)
+    with open(host._mpv_log, "w", encoding="utf-8") as f:
+        f.write("[   9.1][e][vo] Failed\n" * 3)
+    monkeypatch.setattr(proc, "poll", lambda: -6, raising=False)
+    host._update_player_state()
+
+    steps = [r.getMessage() for r in caplog.records]
+    assert [s.split()[0] for s in steps] == ["Starting", "Playing,", "mpv"]
+    assert steps[-1] == "mpv exited with code -6: Failed"
 
 
 def test_a_failed_play_gives_the_sites_own_reason(host, monkeypatch):
