@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-23
+
+**Theme:** A simpler window, with other layouts to choose from.
+
 ### Added
 
 - **A new, simpler window: one step at a time** (SNAT-0133)
