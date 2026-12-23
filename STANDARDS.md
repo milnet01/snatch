@@ -658,6 +658,10 @@ this project probes are `deno`, `node`, `quickjs` and `bun`, and the bundled
 `qjs` is passed as `quickjs:<path>` — `scripts/fetch-binaries.sh` and
 `pyinstaller.spec` both ship it on the strength of that mechanism working.
 
+The player needs the runtimes too, because mpv runs yt-dlp itself. mpv keeps one
+value per yt-dlp option, so `_write_ytdlp_conf` puts them in a temporary file
+passed as `--config-locations`, removed when the player stops.
+
 ### 12.3 Cookie Strategy
 
 Priority order, as `cookies.get_cookie_args` implements it:

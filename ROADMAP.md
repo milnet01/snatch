@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=138 -->
+<!-- ants-roadmap-id-high-water: SNAT=140 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4081,7 +4081,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: fix.
   Source: in-session-2026-10-30.
 
-- 🚧 [SNAT-0133] **New look, step 1: a Settings window and the "One step at a time" layout.**
+- ✅ [SNAT-0133] **New look, step 1: a Settings window and the "One step at a time" layout.**
   The user decided on 2026-12-23 to build all three mocked-up layouts and
   let people choose between them in Settings. Mockups, on this PC only:
   .hearth/mockups/main-window/a-one-step-at-a-time.html and
@@ -4093,9 +4093,9 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Offer the Layout choice in Settings only once a second layout exists.
   Built in 0d1653a and aa8d106. "One step at a time" is now the default window. The old window is not removed: Settings offers it as Classic (SNAT-0134).
 
-  Waiting-on: user (May the old window be deleted?, 2026-12-23). Recommendation: yes, once you have used the new one for a week or so. It is a second window to keep working with every change.
+  User, 2026-12-23: delete the old window later (SNAT-0140).
 
-  Waiting-on: user (Release this now?, 2026-12-23). Recommendation: try the new window first, then release it as 1.6.0. If you would rather wait with the new window, release the SNAT-0136 fix alone as 1.5.2, because 1.5.1 saves small 360p files on YouTube when you press Best. The README and picture for the new window wait on the branch readme-new-window.
+  User, 2026-12-23: release it now, as 1.6.0.
   **Layman:** A simpler main window that asks one plain question, with rarely used options moved into Settings.
   Kind: implement.
   Source: user-2026-12-23.
@@ -4153,6 +4153,24 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: fix.
   Source: in-session-2026-12-23.
   Lanes: downloads.
+
+- ✅ [SNAT-0139] **The preview player shows nothing when a browser is selected for sign-in.**
+  With browser cookies YouTube makes yt-dlp solve a JavaScript challenge. The
+  download command named the runtimes (--js-runtimes) and the player did not,
+  so mpv exited and the panel went back to "No video loaded". The player now
+  passes them in an options file, shows "Loading…" while it waits, and says so
+  when a video cannot be played.
+  **Layman:** Pressing Play on a search result now plays it when Snatch uses your browser sign-in.
+  Kind: fix.
+  Source: user-2026-12-23.
+  Lanes: player.
+
+- 💭 [SNAT-0140] **Delete the Classic window.**
+  User, 2026-12-23: later. It stays in Settings, under Layout, in 1.6.0.
+  **Layman:** Remove the old window once nobody misses it, so there is one less window to keep working.
+  Kind: refactor.
+  Source: user-2026-12-23.
+  Lanes: ui.
 
 ## Review fixes (2026-11-23)
 

@@ -18,6 +18,7 @@ the tests run wherever the suite does.
 """
 
 import os
+import shlex
 import shutil
 import stat
 
@@ -78,6 +79,10 @@ class _Host(PlayerMixin):
         self.player_update_id = None
         self.player_paused = False
         self._user_seeking = False
+        self._cached_runtimes = []
+
+    def _ensure_runtime_cache(self):
+        pass
 
     @staticmethod
     def _is_valid_url(url):
@@ -224,3 +229,53 @@ def test_a_selected_browser_wins_over_cookies_txt(host, tmp_path):
 
     passed = [a for a in _FakePopen.last_cmd if "cookies" in a]
     assert passed == ["--ytdl-raw-options-append=cookies-from-browser=firefox"]
+
+
+def test_the_player_gets_every_javascript_runtime(host):
+    """YouTube offers a signed-in viewer no video without one.
+
+    Downloads passed --js-runtimes and the player did not, so with a browser
+    selected for cookies nothing played. mpv keeps one value per option, so
+    the runtimes go in a file that yt-dlp reads.
+    """
+    host._cached_runtimes = ["quickjs:/opt/my apps/qjs", "node"]
+
+    host._play_in_mpv("https://example.com/v.mp4")
+
+    option = "--ytdl-raw-options-append=config-locations="
+    conf, = [a[len(option):] for a in _FakePopen.last_cmd if a.startswith(option)]
+    with open(conf, encoding="utf-8") as f:
+        given = shlex.split(f.read(), comments=True)
+    assert given == ["--remote-components", "ejs:github",
+                     "--js-runtimes", "quickjs:/opt/my apps/qjs",
+                     "--js-runtimes", "node"]
+
+    host._stop_player()
+    assert not os.path.exists(conf)
+
+
+def test_a_starting_video_says_loading(host):
+    host._play_in_mpv("https://example.com/v.mp4")
+    assert host.player_time_var.get() == "Loading…"
+    host._apply_player_state(1.0, 10.0, host.mpv_process)
+    assert host.player_time_var.get() == "0:01 / 0:10"
+
+
+@pytest.mark.parametrize("notice", ["poll", "late reply"])
+@pytest.mark.parametrize("code, failed", [(2, True), (0, False)])
+def test_a_video_that_will_not_play_says_so(host, monkeypatch, notice, code, failed):
+    """The panel went back to "No video loaded", as if nothing was clicked."""
+    shown = []
+    monkeypatch.setattr(host.player_status_label, "config",
+                        lambda **kw: shown.append(kw.get("text")), raising=False)
+    host._play_in_mpv("https://example.com/v.mp4")
+    proc = host.mpv_process
+    monkeypatch.setattr(proc, "poll", lambda: code, raising=False)
+
+    if notice == "poll":
+        host._update_player_state()
+    else:
+        host._apply_player_state(None, None, proc)
+
+    assert host.mpv_process is None
+    assert ("could not be played" in shown[-1]) is failed

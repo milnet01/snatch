@@ -3,6 +3,7 @@
 import itertools
 import os
 import json
+import shlex
 import shutil
 import socket
 import subprocess
@@ -64,7 +65,8 @@ class PlayerMixin:
     play_pause_btn, fullscreen_btn, now_playing_var, player_time_var,
     seek_var, volume_var, cookies_file_var, browser_var, mpv_process,
     mpv_socket_path, player_update_id, player_paused, _user_seeking,
-    _is_valid_url(), cancel_download() and _play_search_result().
+    _is_valid_url(), cancel_download(), _play_search_result(),
+    _ensure_runtime_cache() and _cached_runtimes.
     """
 
     POLL_PLAYING_MS = 500
@@ -81,6 +83,8 @@ class PlayerMixin:
     # Ids for IPC requests. next() on a count is atomic under the GIL, and
     # commands are sent from several worker threads.
     _request_ids = itertools.count(1)
+    # The yt-dlp options file of the running player, if any.
+    _mpv_ytdlp_conf = None
 
     def _make_ipc_socket_dir(self):
         """Make the private socket folder; the mpv arguments that use it.
@@ -114,7 +118,7 @@ class PlayerMixin:
         return [f"--input-ipc-server={self.mpv_socket_path}"]
 
     def _remove_ipc_socket_dir(self):
-        """Remove the socket and its private directory together.
+        """Remove the socket, its private directory and the options file.
 
         The old code unlinked the socket unguarded, so a squatted path in a
         sticky /tmp raised PermissionError out of _play_in_mpv -- a traceback
@@ -125,6 +129,28 @@ class PlayerMixin:
             shutil.rmtree(socket_dir, ignore_errors=True)
             self._mpv_socket_dir = None
         self.mpv_socket_path = ""
+        conf, self._mpv_ytdlp_conf = self._mpv_ytdlp_conf, None
+        if conf:
+            try:
+                os.unlink(conf)
+            except OSError:
+                log.debug("Removing %s failed", conf, exc_info=True)
+
+    def _write_ytdlp_conf(self):
+        """Write the yt-dlp options mpv cannot pass itself; the file's path.
+
+        Without a JavaScript runtime YouTube offers a signed-in viewer no
+        video at all (STANDARDS.md 12.2). Every runtime has to be named, as
+        a download names them, because one may be too old or slow, and mpv
+        keeps a single value per yt-dlp option.
+        """
+        self._ensure_runtime_cache()
+        lines = ["# coding: utf-8", "--remote-components ejs:github"]
+        lines += [f"--js-runtimes {shlex.quote(r)}" for r in self._cached_runtimes]
+        fd, path = tempfile.mkstemp(prefix="snatch-ytdlp-", suffix=".conf")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        return path
 
     def _play_in_mpv(self, url, title=""):
         """Launch mpv embedded in the player frame"""
@@ -191,12 +217,20 @@ class PlayerMixin:
             # with no error. The append form takes one pair (SNAT-0052).
             cmd.append(f"--ytdl-raw-options-append={flag.lstrip('-')}={value}")
 
+        self._mpv_ytdlp_conf = self._write_ytdlp_conf()
+        cmd.append("--ytdl-raw-options-append=config-locations="
+                   + self._mpv_ytdlp_conf)
+
         cmd.extend(["--", url])
 
         self.player_status_label.place_forget()
         self.now_playing_var.set(title[:50] if title else "")
         self.play_pause_btn.config(text="Pause")
         self.player_paused = False
+        # Finding the video can take many seconds of black panel. The first
+        # position replaces this; with no IPC none ever comes.
+        if self._ipc_supported():
+            self.player_time_var.set("Loading…")
 
         try:
             self.mpv_process = subprocess.Popen(
@@ -210,6 +244,8 @@ class PlayerMixin:
             self._remove_ipc_socket_dir()
             self.play_pause_btn.config(text="Play")
             self.now_playing_var.set("")
+            if self._ipc_supported():
+                self.player_time_var.set("--:-- / --:--")
             if isinstance(exc, FileNotFoundError):
                 text = _no_player_message()
             else:
@@ -464,9 +500,10 @@ class PlayerMixin:
         the main thread, so a wedged mpv delays the next poll instead of
         freezing the window twice every 500 ms (SNAT-0048).
         """
-        if not self.mpv_process or self.mpv_process.poll() is not None:
-            if self.mpv_process and self.mpv_process.poll() is not None:
-                self._stop_player()
+        if not self.mpv_process:
+            return
+        if self.mpv_process.poll() is not None:
+            self._player_exited()
             return
 
         proc = self.mpv_process
@@ -477,6 +514,16 @@ class PlayerMixin:
             self.root.after(0, lambda: self._apply_player_state(pos, dur, proc))
 
         threading.Thread(target=poll, daemon=True).start()
+
+    def _player_exited(self):
+        """mpv ended by itself: reset the panel, and say so if it failed."""
+        code = self.mpv_process.poll()
+        self._stop_player()
+        if code > 0:
+            log.warning("mpv exited with code %s", code)
+            self.player_status_label.config(
+                text="This video could not be played here.\n"
+                     "You can still try to download it.")
 
     def _apply_player_state(self, pos, dur, proc=None):
         """Update the seek bar and schedule the next poll. Main thread.
@@ -489,9 +536,12 @@ class PlayerMixin:
         arrives after another player has started, would otherwise schedule
         a second permanent loop beside the new player's own (SNAT-0108).
         """
-        if not self.mpv_process or self.mpv_process.poll() is not None:
+        if not self.mpv_process:
             return
         if proc is not None and proc is not self.mpv_process:
+            return
+        if self.mpv_process.poll() is not None:
+            self._player_exited()
             return
 
         if pos is not None and dur is not None and dur > 0:

@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Search results play again when you use your browser sign-in** (SNAT-0139)
+  With a browser chosen for private videos, pressing Play on a YouTube result did nothing. It now plays, says "Loading…" while it gets ready, and tells you when a video cannot be played.
 - **"Best" now means the best the site has** (SNAT-0136)
   "Best Video+Audio", Download on the Search tab, and a queue started before you ever picked a format all fetched the best file that already had sound in it. On YouTube that is a small 640x360 copy. Snatch now fetches the best picture and the best sound and joins them.
 - **A failed download says why** (SNAT-0138)
