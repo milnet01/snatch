@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Turn the log on from Settings** (SNAT-0143)
+  Tick Keep a log, under Help, and Snatch records each search, video and
+  download, and why anything failed. It stays on until you clear the box.
+
+### Fixed
+
+- **History says "Best quality", not "best"** (SNAT-0144)
+
+- **Starting one waiting video no longer ends with "All queued downloads finished!"** (SNAT-0144)
+  It now says how many videos are still in the queue.
+
+- **Side by side: the yt-dlp version stays on one line** (SNAT-0144)
+
 ## [1.6.0] - 2026-12-23
 
 **Theme:** A simpler window, with other layouts to choose from.

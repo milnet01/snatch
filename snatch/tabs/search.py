@@ -246,6 +246,7 @@ class SearchTabMixin:
         if generation is None:
             generation = getattr(self, "_search_generation", 0)
         try:
+            log.info("Searching: %s", search_target)
             cmd = self._get_base_cmd()
             cmd.extend(self._get_cookie_args(cookie_state))
             # --flat-playlist lists the results without fully extracting every
@@ -325,6 +326,7 @@ class SearchTabMixin:
         """Populate search results treeview"""
         if self._stale_search(generation):
             return
+        log.info("The search found %d results", len(entries))
         self.is_searching = False
         self._stop_search_anim()
         self.search_results = entries
@@ -350,6 +352,7 @@ class SearchTabMixin:
     def _search_error(self, message, generation=None):
         if self._stale_search(generation):
             return
+        log.warning("The search failed: %s", message)
         self.is_searching = False
         self._stop_search_anim()
         self.search_status_var.set("Search failed")

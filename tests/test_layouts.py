@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 import snatch
-from snatch import quality
+from snatch import logging_setup, quality
 from snatch.downloader import DownloadJob, queue_row
 from snatch.layouts.plain import PlainLayout, fit_lines, picture_link
 from snatch.layouts.registry import DEFAULT_LAYOUT, LAYOUT_NAMES, LAYOUTS
@@ -530,6 +530,19 @@ def test_the_downloads_list_words_each_row(side_by_side):
     assert app.queue_tree.item(rows[0], "text") == "Sintel\n720p, 42%"
 
 
+def test_a_nightly_version_fits_the_side_column_on_one_line(side_by_side):
+    app = side_by_side
+    app.version_var.set("Ready")
+    app.root.deiconify()
+    app.root.update()
+    label = app.layout._version_label
+    one_line = label.winfo_reqheight()
+    app.version_var.set("v2026.12.22.232701")
+    app.root.update()
+    assert label.winfo_reqheight() == one_line
+    assert label.winfo_width() >= label.winfo_reqwidth()
+
+
 def test_fullscreen_hides_the_side_columns(side_by_side):
     app = side_by_side
     app._toggle_fullscreen()
@@ -593,6 +606,44 @@ def test_choosing_a_browser_drops_the_cookies_file(app):
     app.root.update()
     assert app.browser_var.get() == "firefox"
     assert window._cookies_file.cget("text") == "None chosen"
+
+
+@pytest.fixture
+def no_log_after():
+    yield
+    logging_setup.stop_logging()
+
+
+def test_the_log_is_turned_on_and_off_from_settings(app, tmp_path, no_log_after):
+    saved = tmp_path / "config.json"
+    app.open_settings()
+    box = app._settings_window._log_box
+    box.invoke()
+    assert logging_setup.is_logging()
+    assert json.loads(saved.read_text())["keep_log"] == 1
+    logging_setup.get_logger("snatch.probe").info("a step")
+    assert "a step" in (tmp_path / "snatch.log").read_text()
+    box.invoke()
+    assert not logging_setup.is_logging()
+    assert json.loads(saved.read_text())["keep_log"] == 0
+
+
+def test_a_log_that_cannot_be_written_says_so_and_stays_off(app, tmp_path):
+    app.data_dir = str(tmp_path / "missing")
+    app.open_settings()
+    app._settings_window._log_box.invoke()
+    assert app.said[-1][0] == "showerror"
+    assert app.log_var.get() == 0 and app.keep_log == 0
+
+
+def test_a_log_asked_for_by_the_environment_is_not_saved(
+        make_app, tmp_path, monkeypatch, no_log_after):
+    monkeypatch.setenv(logging_setup.LOG_ENV, "1")
+    logging_setup.configure_logging(str(tmp_path))
+    app = make_app()
+    assert app.log_var.get() == 1
+    app._save_config()
+    assert json.loads((tmp_path / "config.json").read_text())["keep_log"] == 0
 
 
 # ── Helpers, no display needed ──────────────────────────────────────
@@ -789,6 +840,14 @@ def test_waiting_and_finished_videos_are_one_list(one_list, tmp_path):
     assert listed(app) == waiting
     app.layout._pick("Finished")
     assert [row[0] for row in listed(app)] == ["Big Buck Bunny"]
+
+
+def test_a_finished_video_names_its_quality_in_words(one_list, tmp_path):
+    app = one_list
+    app._add_history_entry("Spring", URL, "best", str(tmp_path))
+    assert listed(app)[0][1].endswith(", Best quality")
+    row = app.history_tree.get_children()[0]
+    assert app.history_tree.set(row, "format") == "Best quality"
 
 
 def test_one_video_starts_alone_and_can_be_removed(one_list, tmp_path):

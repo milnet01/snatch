@@ -4203,7 +4203,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: user-2026-12-23.
   Lanes: player.
 
-- 📋 [SNAT-0143] **Turn the log on from Settings.**
+- ✅ [SNAT-0143] **Turn the log on from Settings.**
   The log needs SNATCH_LOG=1 before Snatch starts, which nobody starting it
   from the menu can do. Settings already says where the log is. Asked for by
   the user after SNAT-0142: "Maybe we should add logging to show what is
@@ -4213,7 +4213,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: user-2026-12-23.
   Lanes: settings, logging.
 
-- 📋 [SNAT-0144] **Fix three small wording and layout faults seen in 1.6.0.**
+- ✅ [SNAT-0144] **Fix three small wording and layout faults seen in 1.6.0.**
   Seen while taking pictures of the released 1.6.0:
   - A finished queue row reads "Finished <date>, best": history stores the
     choice's internal word, not "Best quality".

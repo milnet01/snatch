@@ -202,11 +202,15 @@ it, you may be missing `ffmpeg`.
 issue](https://github.com/milnet01/snatch/issues) and say what you clicked and
 what happened.
 
-**Getting a log to attach.** Snatch normally records nothing. Start it with
-`SNATCH_LOG=1` and it writes `snatch.log` next to your settings (the same
-folder as `config.json` — see *Where Snatch keeps your files*), noting what
-failed and why. Nothing else about the app changes. **Settings → Show the log**
-shows exactly where the file is and opens its folder.
+**Getting a log to attach.** Snatch normally records nothing. Open **Settings** and
+tick **Keep a log: Record what Snatch does**, then do again what went wrong.
+Snatch writes `snatch.log` next to your settings (the same folder as
+`config.json` — see *Where Snatch keeps your files*), noting each search,
+video and download, and what failed and why. **Settings → Show the log** shows
+exactly where the file is and opens its folder. The box stays ticked until you
+clear it.
+
+If Snatch will not open at all, start it with the log already on:
 
 ```
 SNATCH_LOG=1 ./Snatch-x86_64.AppImage      # Linux
@@ -214,7 +218,8 @@ set SNATCH_LOG=1 && Snatch.exe             # Windows, from a cmd window
 ```
 
 The file is readable only by you and is capped in size, but it does contain
-the links you downloaded — skim it before attaching it to an issue.
+the links you used, private ones included, and the words you searched for —
+read it before attaching it to an issue.
 
 ---
 

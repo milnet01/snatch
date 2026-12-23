@@ -16,6 +16,7 @@ import stat
 
 import pytest
 
+from snatch import __main__ as snatch_main
 from snatch import logging_setup
 
 
@@ -115,3 +116,30 @@ def test_unwritable_directory_does_not_raise(tmp_path, monkeypatch):
     monkeypatch.setenv(logging_setup.LOG_ENV, "1")
 
     assert logging_setup.configure_logging(str(tmp_path / "does" / "not" / "exist")) is False
+
+
+@pytest.mark.parametrize("env,saved,expected", [
+    (None, 1, True), (None, 0, False), ("", 1, True),
+    ("0", 1, False), ("1", 0, True)])
+def test_the_saved_setting_decides_unless_the_environment_does(
+        tmp_path, monkeypatch, env, saved, expected):
+    if env is not None:
+        monkeypatch.setenv(logging_setup.LOG_ENV, env)
+    assert logging_setup.configure_logging(str(tmp_path), saved) is expected
+    assert logging_setup.is_logging() is expected
+
+
+@pytest.mark.parametrize("config,expected", [
+    ('{"keep_log": 1}', True), ('{"keep_log": 0}', False), ("{}", False),
+    ('{"keep_log": [1]}', False), ("[1]", False), ("not json", False)])
+def test_start_up_reads_the_saved_setting(tmp_path, config, expected):
+    (tmp_path / "config.json").write_text(config, encoding="utf-8")
+    assert snatch_main.keeps_log(str(tmp_path)) is expected
+
+
+def test_turning_the_log_off_stops_writing(tmp_path):
+    assert logging_setup.start_logging(str(tmp_path)) is True
+    logging_setup.stop_logging()
+    logging_setup.get_logger("snatch.probe").warning("after")
+    text = (tmp_path / logging_setup.LOG_FILENAME).read_text(encoding="utf-8")
+    assert "after" not in text

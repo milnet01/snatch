@@ -174,6 +174,14 @@ class SettingsWindow(tk.Toplevel):
                               lambda: app._show_donate_menu(donate),
                               "Link.TButton")
 
+        cell = self._row(grid, "Keep a log")
+        self._log_box = ttk.Checkbutton(
+            cell, text="Record what Snatch does", variable=app.log_var,
+            command=app._toggle_log, style="Option.TCheckbutton")
+        self._log_box.pack(side=tk.LEFT)
+        self._hint(cell, "For looking into a problem. It lists the links "
+                         "you use.")
+
         cell = self._row(grid, "yt-dlp, the downloader")
         ttk.Label(cell, textvariable=app.version_var,
                   style="Page.TLabel").pack(side=tk.LEFT)

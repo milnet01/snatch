@@ -1,11 +1,24 @@
 """Entry point for running as: python -m snatch"""
 
+import os
 import sys
 
 from . import HAS_DND
 from .logging_setup import configure_logging
 from .platform_utils import (app_data_dir, restore_child_library_path,
                              use_system_ca_bundle)
+from .utils import read_json_file, toggle_value
+
+
+def keeps_log(data_dir):
+    """Whether config.json asks for a log.
+
+    Read here as well as in SnatchApp, which is built too late to record a
+    failure during start-up.
+    """
+    saved = read_json_file(os.path.join(data_dir, "config.json"))
+    return (isinstance(saved, dict)
+            and toggle_value(saved.get("keep_log"), 0) == 1)
 
 
 def main():
@@ -19,7 +32,8 @@ def main():
         sys.exit(run(sys.argv[2] if len(sys.argv) > 2 else None))
 
     # Before anything else, so a failure during startup is recorded too.
-    configure_logging(app_data_dir())
+    data_dir = app_data_dir()
+    configure_logging(data_dir, keeps_log(data_dir))
     if HAS_DND:
         from tkinterdnd2 import TkinterDnD
         root = TkinterDnD.Tk(className="Snatch")

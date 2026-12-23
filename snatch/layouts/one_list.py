@@ -513,6 +513,7 @@ class OneListLayout(PlainLayout):
         # history.json can be edited by hand, so nothing is sure to be text.
         date, title, kind, path = (str(entry.get(name) or "") for name in
                                    ("date", "title", "format", "path"))
+        kind = choice_title(kind)  # "best" is stored as that one word
         detail = f"Finished {date}".strip()
         actions = []
         if path:

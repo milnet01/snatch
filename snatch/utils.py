@@ -88,6 +88,20 @@ def read_json_file(path, set_aside_if_damaged=False):
         return None
 
 
+def toggle_value(value, default):
+    """A saved on/off setting as 0 or 1.
+
+    config.json is meant to be hand-editable, and a hand-written "yes" or
+    null in an IntVar raises TclError at start-up (SNAT-0110). Anything that
+    is not clearly 0 or 1 falls back to `default`.
+    """
+    if isinstance(value, bool):
+        return int(value)
+    if value in (0, 1):
+        return int(value)
+    return default
+
+
 def fsync_directory(directory):
     """Best effort: make a rename inside `directory` survive a crash.
 

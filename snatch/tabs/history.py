@@ -6,6 +6,7 @@ from tkinter import messagebox
 from datetime import datetime
 
 from ..layouts.base import Layout
+from ..quality import choice_title
 from ..utils import clear_treeview, read_json_file, write_private_json
 from ..utils import open_or_report
 
@@ -83,7 +84,9 @@ class HistoryTabMixin:
             self.history_tree.insert("", tk.END, values=(
                 entry.get("date", ""),
                 entry.get("title", ""),
-                entry.get("format", ""),
+                # "best" is stored as that one word. Edited by hand, it may
+                # not be text at all.
+                choice_title(str(entry.get("format") or "")),
                 entry.get("path", ""),
             ))
         self.layout.history_changed()

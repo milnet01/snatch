@@ -16,7 +16,12 @@ from ..theme import THEMES
 from ..utils import speed_label
 from ..widgets import labelled_menu
 
+# The left column's least width, its margins, and the longest version it must
+# hold on one line, a nightly one, whose width depends on the PC's fonts.
 SIDEBAR_PX = 170
+SIDEBAR_MARGINS_PX = 40
+LONGEST_VERSION = "v0000.00.00.000000"
+LABEL_EDGES_PX = 4  # a label is this much wider than its words
 DOWNLOADS_PX = 300
 MARGIN_PX = 24
 # Where the disclaimer wraps until the page's real width is known.
@@ -59,7 +64,12 @@ class SideBySideLayout(PlainLayout):
             frame.grid(row=0, column=at, rowspan=3, sticky=tk.NS)
             return frame
 
-        sidebar = column("Side.TFrame", SIDEBAR_PX, 0)
+        self._side_room = max(
+            SIDEBAR_PX - SIDEBAR_MARGINS_PX,
+            tkfont.Font(font=BODY).measure(LONGEST_VERSION)
+            + LABEL_EDGES_PX)
+        sidebar = column("Side.TFrame",
+                         self._side_room + SIDEBAR_MARGINS_PX, 0)
         self._build_sidebar(sidebar)
         # Made before the pages: loading the queue and history writes to it.
         downloads = column("Footer.TFrame", DOWNLOADS_PX, 2)
@@ -100,8 +110,10 @@ class SideBySideLayout(PlainLayout):
         donate.pack(anchor=tk.W)
         ttk.Label(end, text="yt-dlp", style="Side.TLabel").pack(anchor=tk.W,
                                                                pady=(8, 0))
-        ttk.Label(end, textvariable=app.version_var, style="Side.TLabel",
-                  wraplength=SIDEBAR_PX - 40).pack(anchor=tk.W)
+        self._version_label = ttk.Label(
+            end, textvariable=app.version_var, style="Side.TLabel",
+            wraplength=self._side_room)
+        self._version_label.pack(anchor=tk.W)
 
     # ── The downloads ────────────────────────────────────────────────
 

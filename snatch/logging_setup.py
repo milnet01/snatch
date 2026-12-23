@@ -9,7 +9,8 @@ dialog left no trace at all.
 
 Off by default is the whole point: the item required no change to anything
 a user sees. Unconfigured, the package logger holds a NullHandler and every
-call site costs a discarded record. Set SNATCH_LOG to turn it on.
+call site costs a discarded record. Settings turns it on, now and for later
+starts (SNAT-0143). SNATCH_LOG, when set, decides for one start instead:
 
     SNATCH_LOG=1 python3 snatch.py        # everything, DEBUG and up
     SNATCH_LOG=warning python3 snatch.py  # only what went wrong
@@ -24,10 +25,13 @@ import contextlib
 import logging
 import logging.handlers
 import os
+import platform
+
+from . import __version__
 
 # Environment variable that enables logging, and the values that do not.
 LOG_ENV = "SNATCH_LOG"
-_OFF_VALUES = frozenset({"", "0", "false", "off", "no"})
+_OFF_VALUES = frozenset({"0", "false", "off", "no"})
 
 LOGGER_NAME = "snatch"
 LOG_FILENAME = "snatch.log"
@@ -70,11 +74,8 @@ class _PrivateRotatingFileHandler(logging.handlers.RotatingFileHandler):
         return stream
 
 
-def _resolve_level(raw):
+def _resolve_level(value):
     """Map the environment value to a level, or None for "stay off"."""
-    if raw is None:
-        return None
-    value = raw.strip()
     if value.lower() in _OFF_VALUES:
         return None
     named = logging.getLevelName(value.upper())
@@ -83,19 +84,33 @@ def _resolve_level(raw):
     return named if isinstance(named, int) else logging.DEBUG
 
 
-def configure_logging(data_dir):
-    """Install the log file handler if SNATCH_LOG asks for it.
+def configure_logging(data_dir, keep_log=False):
+    """Start the log if SNATCH_LOG, or else the saved setting, asks for it.
 
-    Returns True when logging is on. Never raises: a diagnostic must not be
-    the reason the app fails to start, so an unwritable directory turns
-    logging off rather than propagating.
+    `keep_log` is the saved setting. Returns True when logging is on.
     """
-    level = _resolve_level(os.environ.get(LOG_ENV))
-    if level is None:
-        return False
+    asked = os.environ.get(LOG_ENV, "").strip()
+    level = _resolve_level(asked) if asked else (
+        logging.DEBUG if keep_log else None)
+    return level is not None and start_logging(data_dir, level)
 
-    logger = logging.getLogger(LOGGER_NAME)
-    if any(isinstance(h, _PrivateRotatingFileHandler) for h in logger.handlers):
+
+def _file_handlers():
+    return [h for h in logging.getLogger(LOGGER_NAME).handlers
+            if isinstance(h, _PrivateRotatingFileHandler)]
+
+
+def is_logging():
+    return bool(_file_handlers())
+
+
+def start_logging(data_dir, level=logging.DEBUG):
+    """Install the log file handler. Returns True when logging is on.
+
+    Never raises: a diagnostic must not be the reason the app fails to start,
+    so an unwritable directory leaves logging off rather than propagating.
+    """
+    if is_logging():
         # Already configured. Stacking a second handler would double every
         # line rather than add anything.
         return True
@@ -111,13 +126,25 @@ def configure_logging(data_dir):
         return False
 
     handler.setFormatter(logging.Formatter(_LOG_FORMAT))
+    logger = logging.getLogger(LOGGER_NAME)
     logger.addHandler(handler)
     logger.setLevel(level)
+    logger.info("Log started: Snatch %s, Python %s, %s", __version__,
+                platform.python_version(), platform.platform())
     return True
 
 
+def stop_logging():
+    """Close the log file. What it already holds stays."""
+    logger = logging.getLogger(LOGGER_NAME)
+    for handler in _file_handlers():
+        logger.removeHandler(handler)
+        handler.close()
+    logger.setLevel(logging.NOTSET)
+
+
 def log_path(data_dir):
-    """Where configure_logging writes the log for `data_dir`."""
+    """Where the log for `data_dir` is written."""
     return os.path.join(data_dir, LOG_FILENAME)
 
 
@@ -131,16 +158,14 @@ def describe_log(data_dir):
     directory exists, because the handler just opened a file in it.
     """
     path = log_path(data_dir)
-    logger = logging.getLogger(LOGGER_NAME)
-    if not any(isinstance(h, _PrivateRotatingFileHandler)
-               for h in logger.handlers):
-        return (f"Diagnostic logging is off.\n\n"
-                f"To turn it on, start Snatch with {LOG_ENV}=1 set in its "
-                f"environment. The log is then written to:\n{path}", None)
+    if not is_logging():
+        return (f"The log is off.\n\n"
+                f"To turn it on, open Settings and tick the box beside "
+                f"Keep a log. The log is then written to:\n{path}", None)
     if os.path.isfile(path) and os.path.getsize(path) > 0:
-        return (f"Snatch's diagnostic log is at:\n{path}", data_dir)
-    return (f"Diagnostic logging is on. Nothing has been recorded yet; "
-            f"the log will be written to:\n{path}", data_dir)
+        return (f"The log is at:\n{path}", data_dir)
+    return (f"The log is on. Nothing has been recorded yet; "
+            f"it will be written to:\n{path}", data_dir)
 
 
 def get_logger(name):

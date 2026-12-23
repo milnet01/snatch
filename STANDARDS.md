@@ -313,8 +313,8 @@ the registry: a file left out of it is not caught.
 - `history.json` — download history
 - Temp cookie DB copies — made inside a `tempfile.mkdtemp` directory (§5.5),
   removed with it after reading
-- `snatch.log` — diagnostic log, off unless `SNATCH_LOG` is set. It is appended and
-  rotated, so it cannot go through the whole-file helper:
+- `snatch.log` — diagnostic log, off unless Settings (`keep_log` in `config.json`)
+  or `SNATCH_LOG` turns it on. It is appended and rotated, so it cannot go through the whole-file helper:
   `logging_setup._PrivateRotatingFileHandler` creates each file `0o600` and
   re-applies `0o600` on every open, a rollover's new file included. A new appended or streamed private file follows
   that pattern

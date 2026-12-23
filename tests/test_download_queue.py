@@ -363,3 +363,28 @@ def test_a_finished_queue_runs_nothing_twice(host):
     host.started.clear()
     host._process_queue()
     assert host.started == []
+
+
+@pytest.mark.parametrize("others,status,said", [
+    (1, "Pending", "1 video is still in the queue."),
+    (2, "Pending", "2 videos are still in the queue."),
+    (1, "Failed", "1 video is still in the queue.")])
+def test_one_row_started_alone_does_not_claim_the_whole_queue(
+        host, others, status, said):
+    host.download_queue = rows(*URLS[:others + 1])
+    for row in host.download_queue[1:]:
+        row["status"] = status
+    host._process_queue(only=host.download_queue[:1])
+    host._download_complete(host.started[0])
+    host.root.pump()
+    message = downloader.messagebox.showinfo.call_args.args[1]
+    assert said in message and "All queued" not in message
+    assert host.status_var.get() == f"Download complete! {said}"
+
+
+def test_the_whole_queue_finishing_still_says_so(host):
+    start_queue(host, *URLS[:1])
+    host._download_complete(host.started[0])
+    host.root.pump()
+    assert downloader.messagebox.showinfo.call_args.args[1] == \
+        "All queued downloads finished!"

@@ -195,7 +195,7 @@ class Layout:
         app.history_tree.heading("path", text="Path")
         app.history_tree.column("date", width=140, minwidth=100)
         app.history_tree.column("title", width=300, minwidth=150)
-        app.history_tree.column("format", width=80, minwidth=50)
+        app.history_tree.column("format", width=100, minwidth=50)
         app.history_tree.column("path", width=250, minwidth=100)
 
         app.history_tree.bind("<Double-1>", lambda e: app._history_open_file())

@@ -611,6 +611,7 @@ class DownloaderMixin:
 
     def _fetch_error(self, message):
         """Main thread: a lookup failed."""
+        log.warning("Finding the video failed: %s", message)
         self.layout.fetch_failed()
         self._end_fetch_progress()
         self.status_var.set("Error")
@@ -706,6 +707,8 @@ class DownloaderMixin:
 
             self.root.after(0, fresh(lambda: self.status_var.set("Fetching formats...")))
 
+            log.info("Finding %s, %s sign-in cookies", url,
+                     "with" if cookies_requested else "without")
             result = self._probe_formats(url, cookie_args)
 
             # A cookied probe that fails outright (Windows does this: it
@@ -714,6 +717,8 @@ class DownloaderMixin:
             # and on whether cookies were sent, so no rewording of yt-dlp's
             # errors can stop it firing.
             if result.returncode != 0 and cookie_args:
+                log.info("Finding %s again without cookies: %s", url,
+                         result.stderr)
                 self.root.after(0, fresh(lambda: self.status_var.set(
                     "Cookies failed - retrying without them...")))
                 try:
@@ -765,6 +770,8 @@ class DownloaderMixin:
             # answer actually carries video.
             if (cookie_args and not is_playlist_data(data)
                     and not self._has_video_format(data)):
+                log.info("Only sound came back, finding %s again without "
+                         "cookies", url)
                 self.root.after(0, fresh(lambda: self.status_var.set(
                     "No video formats with cookies — retrying without them...")))
                 try:
@@ -820,6 +827,7 @@ class DownloaderMixin:
                 entries = [e for e in (data.get("entries") or [])
                            if isinstance(e, dict)]
                 if entries:
+                    log.info("Found a playlist of %d videos", len(entries))
                     del data  # Free large JSON before scheduling UI updates
                     pl_title = title or "Playlist"
                     self.root.after(0, fresh(lambda entries=entries, pl_title=pl_title:
@@ -834,6 +842,7 @@ class DownloaderMixin:
                        if isinstance(f, dict)]
             del data  # Free large JSON — extracted fields are kept above
             parsed = self._parse_format_rows(formats)
+            log.info("Found %d formats", len(parsed))
 
             self.root.after(0, fresh(lambda parsed=parsed, notes=notes:
                                     self._update_format_list(parsed, notes)))
@@ -1348,6 +1357,8 @@ class DownloaderMixin:
 
     def _download_thread(self, job):
         try:
+            log.info("Downloading %s into %s, format %s", job.url,
+                     job.save_path, job.format_spec)
             job.path_file = self._make_path_file()
             cmd = self._download_cmd(job)
 
@@ -1436,9 +1447,11 @@ class DownloaderMixin:
                                self.KILL_GRACE_SEC)
 
             if job.cancelled:
+                log.info("Cancelled %s", job.url)
                 return
             job.final_path = self._read_final_path(job.path_file)
             if proc.returncode == 0:
+                log.info("Finished %s: %s", job.url, job.final_path)
                 self.root.after(0, lambda job=job: self._download_complete(job))
             else:
                 log.warning("yt-dlp exited with %s. Last output: %s",
@@ -1764,6 +1777,15 @@ class DownloaderMixin:
         rows = self._running_rows()
         done = sum(e["status"] == "Done" for e in rows)
         failed = [e for e in rows if e["status"] == "Failed"]
+        left_alone = sum(e["status"] != "Done" for e in self.download_queue)
+        if not failed and left_alone:
+            # Only some rows were started. The others wait, or failed before.
+            left = ("1 video is" if left_alone == 1
+                    else f"{left_alone} videos are") + " still in the queue."
+            self.status_var.set(f"Download complete! {left}")
+            messagebox.showinfo("Download Complete",
+                                f"Download completed successfully!\n\n{left}")
+            return
         if not failed:
             self.status_var.set("Queue complete!")
             messagebox.showinfo("Queue Complete",
@@ -1805,6 +1827,8 @@ class DownloaderMixin:
                 # would otherwise hold the queue open for ever.
                 if not save_path or not os.path.isdir(save_path):
                     entry["reason"] = "The folder to save to is not there"
+                    log.warning("Did not start %s: no folder %s",
+                                entry["url"], save_path)
                     self._set_row_status(entry, "Failed")
                     continue
                 choice = entry.get("choice")

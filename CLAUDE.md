@@ -21,7 +21,7 @@ The pre-push hook runs `scripts/local-ci.sh`, which executes the real `ci.yml` t
 source that is the repository root, so **the root holds the user's real history and settings**.
 A packaged build or distro package (marked by `snatch/INSTALLED_BY_PACKAGE`) keeps them
 elsewhere: STANDARDS.md § 14. A restored queue is Pending and never starts by itself.
-`SNATCH_LOG=1` turns on `snatch.log` in the same folder.
+`snatch.log` is in the same folder, turned on in Settings or with `SNATCH_LOG=1`.
 
 ## Releasing
 

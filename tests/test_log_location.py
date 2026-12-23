@@ -1,6 +1,6 @@
 """The app can say where its diagnostic log is (SNAT-0022).
 
-Logging is off unless SNATCH_LOG is set, and even when on the file stays
+Logging is off unless Settings or SNATCH_LOG turns it on, and even then the file stays
 absent until something is written. So the description must treat "off" and
 "nothing yet" as ordinary states, never as faults, and offer to open a
 folder only when there is one to open.
@@ -35,7 +35,7 @@ def test_off_says_how_to_turn_it_on(tmp_path, monkeypatch):
     text, folder = describe_log(str(tmp_path))
 
     assert "off" in text.lower()
-    assert logging_setup.LOG_ENV in text
+    assert "Settings" in text
     assert log_path(str(tmp_path)) in text
     assert folder is None
 
@@ -65,5 +65,5 @@ def test_on_with_a_file_offers_its_folder(tmp_path, monkeypatch):
     assert log_path(str(tmp_path)) in text
     # The file-has-content half of the guard: the empty-file wording must go.
     assert "Nothing has been recorded" not in text
-    assert text.startswith("Snatch's diagnostic log is at:")
+    assert text.startswith("The log is at:")
     assert folder == str(tmp_path)

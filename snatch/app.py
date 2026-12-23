@@ -9,7 +9,7 @@ from . import HAS_DND, __version__
 from .platform_utils import app_data_dir, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles
 from .utils import (open_or_report, read_json_file, tighten_user_data_permissions,
-                    write_private_json)
+                    toggle_value, write_private_json)
 from .player import PlayerMixin
 from .version import VersionMixin
 from .downloader import DownloaderMixin
@@ -20,7 +20,8 @@ from .tabs.download import DownloadTabMixin
 from .tabs.search import SearchTabMixin
 from .tabs.media_info import MediaInfoTabMixin
 from .tabs.history import HistoryTabMixin
-from .logging_setup import describe_log, get_logger
+from .logging_setup import (describe_log, get_logger, is_logging, log_path,
+                            start_logging, stop_logging)
 from .update_installer import cleanup_stale, detect_installer
 from .instance_lock import InstanceLock
 
@@ -42,20 +43,6 @@ DISCLAIMER = (
     "endorsed by YouTube, Google, any other site it works with, or the "
     "yt-dlp project it is built on."
 )
-
-
-def toggle_value(value, default):
-    """A saved on/off setting as 0 or 1.
-
-    config.json is meant to be hand-editable, and a hand-written "yes" or
-    null in an IntVar raises TclError at start-up (SNAT-0110). Anything that
-    is not clearly 0 or 1 falls back to `default`.
-    """
-    if isinstance(value, bool):
-        return int(value)
-    if value in (0, 1):
-        return int(value)
-    return default
 
 
 class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
@@ -140,6 +127,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self.is_processing_queue = False
         self.history_file = os.path.join(self.data_dir, "history.json")
         self.queue_file = os.path.join(self.data_dir, "queue.json")
+        # What later starts do. The box shows what this one is doing, which
+        # SNATCH_LOG may have decided.
+        self.keep_log = toggle_value(saved_config.get("keep_log"), 0)
+        self.log_var = tk.IntVar(value=int(is_logging()))
         self.dismissed_app_version = saved_config.get("dismissed_app_version", "")
         # A distro package asks once ever to fetch yt-dlp (SNAT-0028).
         self.ytdlp_offer_shown = saved_config.get("ytdlp_offer_shown") is True
@@ -308,6 +299,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             "speed_limit": self.speed_limit_var.get(),
             "fragments": self.fragments_var.get(),
             "queue_at_once": self.queue_at_once_var.get(),
+            "keep_log": self.keep_log,
             "dismissed_app_version": self.dismissed_app_version,
             "ytdlp_offer_shown": self.ytdlp_offer_shown,
             "theme": self.theme_var.get(),
@@ -377,13 +369,26 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         menu.tk_popup(button.winfo_rootx(),
                       button.winfo_rooty() + button.winfo_height())
 
+    def _toggle_log(self):
+        """Start or stop the log, now and for later starts."""
+        if not self.log_var.get():
+            stop_logging()
+        elif not start_logging(self.data_dir):
+            self.log_var.set(0)
+            messagebox.showerror("The log", "The log could not be started. "
+                                 "Snatch cannot write to:\n"
+                                 f"{log_path(self.data_dir)}")
+            return
+        self.keep_log = self.log_var.get()
+        self._save_config()
+
     def _show_log_location(self):
         """Tell the user where the diagnostic log is, and offer its folder."""
         text, folder = describe_log(self.data_dir)
         if folder is None:
-            messagebox.showinfo("Diagnostic log", text)
+            messagebox.showinfo("The log", text)
             return
-        if messagebox.askyesno("Diagnostic log", f"{text}\n\nOpen this folder?"):
+        if messagebox.askyesno("The log", f"{text}\n\nOpen this folder?"):
             open_or_report(folder, "the folder")
 
     def _change_theme(self):
