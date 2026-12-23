@@ -51,7 +51,7 @@ check() {
         echo "  ok       $path ($label)"
     else
         echo "  DRIFTED  $path ($label) does not carry $version" >&2
-        grep -nE "${pattern%\"*}" "$path" | head -3 >&2 || true
+        grep -nE "${pattern%%"$vre"*}" "$path" | head -3 >&2 || true
         fail=1
     fi
 }

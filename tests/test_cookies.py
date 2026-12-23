@@ -82,10 +82,13 @@ def test_any_profile_with_a_database_is_the_last_resort(home):
     assert find_firefox_cookies_db() == str(only / "cookies.sqlite")
 
 
-def test_the_xdg_style_location_is_searched_too(home):
-    found = _profile(home, "x.default", base=".config/mozilla/firefox")
-    _ini(home, "[Profile0]\nPath=x.default\nDefault=1\n",
-         base=".config/mozilla/firefox")
+@pytest.mark.parametrize("base", [
+    ".config/mozilla/firefox", "snap/firefox/common/.mozilla/firefox",
+    ".var/app/org.mozilla.firefox/config/mozilla/firefox",
+    "Library/Application Support/Firefox", "AppData/Roaming/Mozilla/Firefox"])
+def test_the_other_places_are_searched_too(home, base):
+    found = _profile(home, "x.default", base=base)
+    _ini(home, "[Profile0]\nPath=x.default\nDefault=1\n", base=base)
     assert find_firefox_cookies_db() == str(found / "cookies.sqlite")
 
 
@@ -174,6 +177,18 @@ def test_the_netscape_file_holds_only_google_and_youtube_cookies(
                            "1900000000", "SID", "s1"]
     assert body["PREF"][:4] == ["youtube.com", "FALSE", "/", "FALSE"]
     assert body["NID"][2] == "/x"
+
+
+def test_a_newer_firefoxs_milliseconds_become_seconds(
+        firefox, tmp_path, scratch_tmp):
+    conn = sqlite3.connect(firefox)
+    conn.execute("PRAGMA user_version = 16")
+    conn.execute("UPDATE moz_cookies SET expiry = expiry * 1000 + 5")
+    conn.commit()
+    conn.close()
+    out = tmp_path / "cookies.txt"
+    extract_browser_cookies("firefox", str(out))
+    assert "\t1900000000\tSID\t" in out.read_text(encoding="utf-8")
 
 
 def test_the_cookie_file_is_owner_only_even_over_a_loose_one(

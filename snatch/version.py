@@ -324,6 +324,8 @@ class VersionMixin:
                 self.ytdlp_current_version = result.stdout.strip()
                 self.root.after(0, lambda: self.version_var.set(f"v{self.ytdlp_current_version}"))
             else:
+                log.warning("yt-dlp --version exited with %s: %s",
+                            result.returncode, (result.stderr or "")[-300:])
                 self.root.after(0, lambda: self.version_var.set("Version unknown"))
                 self.root.after(0, self._check_failed)
                 return
@@ -569,8 +571,11 @@ class VersionMixin:
                                     text=True, timeout=YTDLP_PROBE_TIMEOUT,
                                     **no_window_kwargs())
         except (OSError, subprocess.SubprocessError):
+            log.warning("%s did not run", path, exc_info=True)
             return None
         if result.returncode != 0:
+            log.warning("%s --version exited with %s: %s", path,
+                        result.returncode, (result.stderr or "")[-300:])
             return None
         return result.stdout.strip() or None
 

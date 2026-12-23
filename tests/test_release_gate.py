@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -25,6 +26,21 @@ def test_a_tag_that_is_not_the_programs_version_is_refused():
 
 def test_a_published_releases_files_are_not_replaced():
     assert CI.index("isDraft") < CI.index("uses: softprops/action-gh-release")
+
+
+def test_the_version_check_shows_the_line_it_found(tmp_path):
+    for path in ("snatch/__init__.py", "pyinstaller.spec", "CHANGELOG.md",
+                 "packaging/obs/_service", "scripts/check-version-drift.sh",
+                 "scripts/changelog-section.sh"):
+        copy = tmp_path / path
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / path, copy)
+    version_file = tmp_path / "snatch/__init__.py"
+    version_file.write_text('__version__ = "99.0.0"\n', encoding="utf-8")
+    done = subprocess.run([str(tmp_path / "scripts/check-version-drift.sh")],
+                          capture_output=True, text=True, timeout=30)
+    assert done.returncode == 1
+    assert re.search(r'^\d+:.*"CFBundleVersion": "\d', done.stderr, re.M)
 
 
 def test_the_window_tests_have_a_display_on_ci():

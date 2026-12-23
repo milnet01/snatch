@@ -4386,10 +4386,10 @@ and application work. IDs are allocated from `.roadmap-counter`.
 - 📋 [SNAT-0156] **Smaller faults from the 2026-12-23 code review.**
   - Fixed on 2026-12-24: two batches (0ccbf60, 0ce822f) and the documents
     (969f84f).
-  - Left in the app, each rare: A9 A22 A30 A33 A48 A49 A50 A51 A52 A56 A58 A59
-    B33 C23.
-  - Left in scripts and packaging: C20 C30 C31 C32 C33 C35 C36 C38 C41 C42 C43
-    C49 C50 C53 C55. Decide C18 and C19 with SNAT-0157.
+  - A third batch the same day: A9 A22 A56 C23 C38 C41.
+  - Left in the app, each rare: A30 A33 A48 A49 A50 A51 A52 A58 A59 B33.
+  - Left in scripts and packaging: C20 C30 C31 C32 C33 C35 C36 C42 C43 C49 C50
+    C53 C55. Decide C18 and C19 with SNAT-0157.
   - Need a Windows run: A7 A29 B22 C13 C24 C25 C26 C52 C54. Need a Mac: A36 A37
     B12 C51.
   - The codes are rows of checked-A, checked-B and checked-C, counted from 0.

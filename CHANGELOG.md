@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Snatch refuses a save folder that yt-dlp would misread, instead of saving elsewhere.** (SNAT-0156)
+
+- **Refresh Cookies finds Firefox installed as a Flatpak or Snap, and gets expiry dates right.** (SNAT-0156)
+
 - **Changing layout or theme during a download keeps showing how far it is.** (SNAT-0156)
 
 - **One box, one list: buttons no longer blink, and Change stays in view beside a long folder name.** (SNAT-0156)

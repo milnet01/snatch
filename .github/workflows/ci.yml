@@ -27,7 +27,11 @@ permissions:
 # cancelled one could leave it half-attached. On main a cancelled run would
 # hide which commit broke the build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # The commit is in it too for a push: GitHub drops a waiting run when a third
+  # joins its group, whatever cancel-in-progress says.
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{
+    github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

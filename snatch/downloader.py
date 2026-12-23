@@ -153,6 +153,17 @@ def quality_words(entry):
     return entry["picked"]["label"] if entry.get("picked") else ""
 
 
+def folder_fault(path):
+    """Why no video can be saved in `path`, or None."""
+    if not path or not os.path.isdir(path):
+        return "The folder to save to is not there"
+    if os.path.expandvars(path) != path:
+        # yt-dlp would put the variable's value there, and save elsewhere.
+        return ("yt-dlp reads part of this folder's name as a system "
+                "variable. Choose a folder without $ or % in its name")
+    return None
+
+
 def queue_row(url, title, choice=None, picked=None):
     """A new, Pending queue row; the title is bounded, since a site sent it.
 
@@ -1413,8 +1424,9 @@ class DownloaderMixin:
         if not save_path:
             messagebox.showwarning("Warning", "Please select a save location")
             return
-        if not os.path.isdir(save_path):
-            messagebox.showerror("Error", "Save location does not exist")
+        fault = folder_fault(save_path)
+        if fault:
+            messagebox.showerror("Error", f"{fault}:\n{save_path}")
             return
 
         self.progress_var.set(0)
@@ -2018,10 +2030,11 @@ class DownloaderMixin:
             for entry in chosen:
                 # Marked Failed, not left waiting: a row that cannot start
                 # would otherwise hold the queue open for ever.
-                if not save_path or not os.path.isdir(save_path):
-                    entry["reason"] = "The folder to save to is not there"
-                    log.warning("Did not start %s: no folder %s",
-                                entry["url"], save_path)
+                fault = folder_fault(save_path)
+                if fault:
+                    entry["reason"] = fault
+                    log.warning("Did not start %s: %s: %s",
+                                entry["url"], fault, save_path)
                     self._row_ended(entry, "Failed")
                     continue
                 choice = entry.get("choice")

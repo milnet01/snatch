@@ -17,9 +17,23 @@ BROWSERS = ["none", "firefox", "chrome", "chromium", "brave", "edge", "opera",
             "vivaldi"]
 
 
+# Where Firefox keeps profiles.ini: on Linux, as a Flatpak and as a Snap, on a
+# Mac, and on Windows.
+FIREFOX_FOLDERS = (
+    "~/.mozilla/firefox", "~/.config/mozilla/firefox",
+    "~/.var/app/org.mozilla.firefox/config/mozilla/firefox",
+    "~/.var/app/org.mozilla.firefox/.mozilla/firefox",
+    "~/snap/firefox/common/.mozilla/firefox",
+    "~/Library/Application Support/Firefox",
+    "~/AppData/Roaming/Mozilla/Firefox")
+# From this version of its database on, Firefox writes expiry times in
+# milliseconds; a cookies.txt holds seconds.
+FIREFOX_MS_SCHEMA = 16
+
+
 def find_firefox_cookies_db():
     """Find Firefox's cookies.sqlite by reading profiles.ini"""
-    for base in ["~/.mozilla/firefox", "~/.config/mozilla/firefox"]:
+    for base in FIREFOX_FOLDERS:
         profiles_ini = os.path.expanduser(os.path.join(base, "profiles.ini"))
         if not os.path.isfile(profiles_ini):
             continue
@@ -96,6 +110,7 @@ def extract_browser_cookies(browser, cookies_out):
 
                 # Read cookies from the copy
                 with contextlib.closing(sqlite3.connect(tmp_path)) as conn:
+                    schema, = conn.execute("PRAGMA user_version").fetchone()
                     rows = conn.execute(
                         "SELECT host, name, value, path, expiry, isSecure, isHttpOnly "
                         "FROM moz_cookies WHERE host IN ('youtube.com', 'google.com') "
@@ -112,6 +127,8 @@ def extract_browser_cookies(browser, cookies_out):
                     f.write("# Netscape HTTP Cookie File\n")
                     f.write("# Extracted from Firefox by Snatch\n\n")
                     for host, name, value, path, expiry, secure, _httponly in rows:
+                        if schema >= FIREFOX_MS_SCHEMA and expiry:
+                            expiry //= 1000
                         domain_flag = "TRUE" if host.startswith(".") else "FALSE"
                         secure_flag = "TRUE" if secure else "FALSE"
                         f.write(f"{host}\t{domain_flag}\t{path}\t{secure_flag}\t{expiry}\t{name}\t{value}\n")

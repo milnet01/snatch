@@ -163,6 +163,22 @@ def test_a_download_that_cannot_start_fails_its_row(make_app, monkeypatch):
     assert row["status"] == "Failed" and not app.active_jobs
 
 
+def test_a_folder_yt_dlp_would_misread_is_refused(
+        make_app, monkeypatch, tmp_path):
+    box = MagicMock()
+    monkeypatch.setattr(downloader, "messagebox", box)
+    folder = tmp_path / "a$HOME"
+    folder.mkdir()
+    app = make_app()
+    app._spawn_worker = MagicMock()
+    app.url_var.set(URL)
+    app.save_path_var.set(str(folder))
+    app._start_download("best")
+    app._spawn_worker.assert_not_called()
+    assert "system variable" in box.showerror.call_args[0][1]
+    assert downloader.folder_fault(str(tmp_path)) is None
+
+
 def test_a_playlist_may_not_hold_a_search(make_app, monkeypatch):
     monkeypatch.setattr(downloader, "messagebox", MagicMock())
     app = make_app()
