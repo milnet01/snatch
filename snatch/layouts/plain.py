@@ -16,7 +16,7 @@ from ..logging_setup import get_logger
 from ..platform_utils import find_mpv
 from ..quality import choice_title, held_back_text, is_choice
 from ..tabs.search import (DURATION_CHOICES, RESULT_COUNTS, SEARCH_CATEGORIES,
-                           SORT_CHOICES, UPLOADED_BUCKETS)
+                           SORT_CHOICES, UPLOADED_BUCKETS, is_playlist_row)
 from ..theme import get_theme
 from ..widgets import attach_context_menu
 
@@ -581,18 +581,24 @@ class PlainLayout(Layout):
         wanted = self._images_wanted = object()
         if not HAS_PIL:
             return
-        links = [(str(i), picture_link(entry))
-                 for i, entry in enumerate(self.app.search_results, 1)]
-        threading.Thread(target=self._pictures_thread, args=(wanted, links),
+        rows = [(str(i), entry)
+                for i, entry in enumerate(self.app.search_results, 1)]
+        # Last, because each needs a lookup of its own first.
+        rows.sort(key=lambda row: is_playlist_row(row[1]))
+        threading.Thread(target=self._pictures_thread,
+                         args=(wanted, rows, self.app._cookie_state()),
                          daemon=True).start()
 
-    def _pictures_thread(self, wanted, links):
-        for iid, link in links:
+    def _pictures_thread(self, wanted, rows, cookie_state):
+        for iid, entry in rows:
             if wanted is not self._images_wanted:
                 return
-            if not link:
-                continue
             try:
+                if is_playlist_row(entry) and not picture_link(entry):
+                    self.app._playlist_pictures(entry, cookie_state)
+                link = picture_link(entry)
+                if not link:
+                    continue
                 picture = self.app._fetch_thumbnail(link)
                 picture.thumbnail(RESULT_PICTURE_PX)
             except Exception:

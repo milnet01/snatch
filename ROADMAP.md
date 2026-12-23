@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=140 -->
+<!-- ants-roadmap-id-high-water: SNAT=142 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4171,6 +4171,25 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: refactor.
   Source: user-2026-12-23.
   Lanes: ui.
+
+- ✅ [SNAT-0141] **Show a picture for each playlist in the search results.**
+  YouTube's search rows name no picture for a playlist. Its own page does, at
+  about 3 s each, so those are fetched after the videos' pictures.
+  **Layman:** Playlists in the search results now show a picture, like the videos do.
+  Kind: enhancement.
+  Source: user-2026-12-23.
+  Lanes: search.
+
+- 🚧 [SNAT-0142] **A search result failed to play once on 1.6.0, cause unknown.**
+  Seen by the user on 2026-12-23 at 10:07 on "Be the Batman Trailer", with
+  Firefox cookies. Not reproduced in 23 plays of it and its neighbours: with
+  and without a display, beside a date lookup, and through the whole window on
+  a busy PC. The player threw the reason away. It now shows it and logs it
+  (SNATCH_LOG=1), so the next failure names itself.
+  **Layman:** One video would not play once. Snatch now shows the reason, so we can fix it if it happens again.
+  Kind: investigate.
+  Source: user-2026-12-23.
+  Lanes: player.
 
 ## Review fixes (2026-11-23)
 

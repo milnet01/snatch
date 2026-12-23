@@ -5,8 +5,11 @@ These build the real window, so they need a display and skip without one.
 
 import ast
 import json
+import subprocess
+import threading
 import tkinter as tk
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,6 +18,7 @@ from snatch import quality
 from snatch.downloader import DownloadJob, queue_row
 from snatch.layouts.plain import PlainLayout, fit_lines, picture_link
 from snatch.layouts.registry import DEFAULT_LAYOUT, LAYOUT_NAMES, LAYOUTS
+from snatch.tabs import search as search_tab
 
 URL = "https://example.invalid/watch"
 FORMATS = [
@@ -377,6 +381,40 @@ def test_a_second_search_does_not_point_at_the_first_ones_pictures(app):
     app._display_search_results([{"title": "b"}])
     assert tuple(app.search_tree.item("1", "image")) == (
         str(app.layout._no_picture),)
+
+
+def test_a_playlist_gets_its_picture_after_the_videos(app, monkeypatch):
+    """A search names no picture for a playlist, so its page is asked."""
+    Image = pytest.importorskip("PIL.Image")
+    link = "https://i.example/%s"
+    video = {"title": "v", "url": URL, "thumbnails": [{"url": link % "video"}]}
+    playlist = {"title": "p", "ie_key": "YoutubeTab",
+                "url": "https://www.youtube.com/playlist?list=PL1"}
+    asked, fetched = [], []
+
+    def run(cmd, **kwargs):
+        asked.append(cmd[-1])
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(
+            {"thumbnails": [{"url": link % "playlist", "width": 336}]}), "")
+
+    def fetch(url):
+        fetched.append(url)
+        return Image.new("RGB", (336, 188))
+
+    monkeypatch.setattr(search_tab.subprocess, "run", run)
+    app._fetch_thumbnail = fetch
+    layout = app.layout
+    started = []
+    monkeypatch.setattr(threading, "Thread", lambda target, args, daemon:
+                        started.append(args) or SimpleNamespace(start=lambda: None))
+    app._display_search_results([playlist, video])
+    layout._pictures_thread(*started[-1])
+    layout._pictures_thread(*started[-1])  # drawn again: not asked again
+
+    assert fetched[:2] == [link % "video", link % "playlist"]
+    assert asked == [playlist["url"]]
+    app.root.update()
+    assert set(layout._result_images) == {"1", "2"}
 
 
 def test_without_ffmpeg_sound_only_says_what_is_missing(one_step, monkeypatch):

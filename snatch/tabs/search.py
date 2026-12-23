@@ -26,6 +26,8 @@ MEDIUM_MAX_SEC = 20 * 60
 # One full extraction, run for the single row a user clicks: measured 4.1 s
 # on 2026-09-03. This bounds one that has stopped answering.
 DATE_FETCH_TIMEOUT_SEC = 60
+# One playlist's page, asked for its picture; normally about 3 s.
+PLAYLIST_PICTURE_TIMEOUT_SEC = 30
 
 # What the search page's menus offer. The code matches on these labels.
 SEARCH_CATEGORIES = ("Any", "Trailer", "Gameplay", "Review", "Walkthrough")
@@ -104,7 +106,7 @@ def _entry_url(entry):
     return url
 
 
-def _is_playlist(entry):
+def is_playlist_row(entry):
     """A flat search row that is a playlist or channel tab, not a video."""
     return entry.get("ie_key") == "YoutubeTab"
 
@@ -330,7 +332,7 @@ class SearchTabMixin:
 
         for i, entry in enumerate(entries, 1):
             title = entry.get("title") or "Unknown"
-            if _is_playlist(entry):
+            if is_playlist_row(entry):
                 # The flat search gives a playlist no channel, duration or
                 # views, and "?" in all three read as a fault (SNAT-0077).
                 values = (i, title, "", "Playlist", "", "")
@@ -415,7 +417,7 @@ class SearchTabMixin:
         4 s a video, so it is paid only for a row someone clicks. Playlists
         are skipped: extracting one reads every video in it.
         """
-        if _is_playlist(entry) or entry.get("upload_date") or entry.get("_date_pending"):
+        if is_playlist_row(entry) or entry.get("upload_date") or entry.get("_date_pending"):
             return
         if idx >= len(self.search_results) or self.search_results[idx] is not entry:
             return  # the rows were replaced while this waited
@@ -471,6 +473,23 @@ class SearchTabMixin:
             self.search_tree.set(str(idx + 1), "uploaded",
                                  _format_upload_date(entry["upload_date"]) or "unknown")
             self.layout.result_dated(str(idx + 1))
+
+    def _playlist_pictures(self, entry, cookie_state):
+        """Give a playlist's row its pictures. Worker thread.
+
+        A flat search names none for a playlist, so this asks for its page:
+        about 3 s each, measured 2026-12-23.
+        """
+        url = _entry_url(entry)
+        if not url.startswith(("http://", "https://")):
+            return
+        cmd = self._get_base_cmd()
+        cmd.extend(self._get_cookie_args(cookie_state))
+        cmd.extend(["-J", "--flat-playlist", "--playlist-end", "1", "--", url])
+        done = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=PLAYLIST_PICTURE_TIMEOUT_SEC,
+                              **no_window_kwargs())
+        entry["thumbnails"] = json.loads(done.stdout).get("thumbnails")
 
     def _get_selected_search_url(self):
         """URL and title of the selected search result.
