@@ -28,7 +28,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/https-curl.sh"
 # and is run before building a release: the app offers the user an update
 # only when the latest is newer than the copy in use, so a release that
 # bundles anything older asks the user to download on first launch.
-YTDLP_VERSION="${YTDLP_VERSION:-2026.12.18.232715}"
+YTDLP_VERSION="${YTDLP_VERSION:-2026.12.22.232701}"
 YTDLP_REPO="${YTDLP_REPO:-yt-dlp/yt-dlp-nightly-builds}"
 # One source for all three platforms, so there is one pin to bump.
 FFMPEG_STATIC_TAG="${FFMPEG_STATIC_TAG:-b6.1.1}"
@@ -78,9 +78,9 @@ MPV_MIRROR_REPO="${MPV_MIRROR_REPO:-milnet01/snatch}"
 digest_for() {
     case "$1" in
         # yt-dlp ${YTDLP_VERSION}
-        yt-dlp)                 echo b43bcfe4fd430f7439fb9ad2bc01d5d0ea70846683166c22a9ccf5603f880d3b ;;
-        yt-dlp_macos)           echo a0ef3577f302b383eb9f05843118c04cd62adf8720d671d1b5bb5c7b4f2b4b72 ;;
-        yt-dlp.exe)             echo a43298ed80e0b3217a8a67a8e2d71a9672075d6c23b48435f8a62a14d1253134 ;;
+        yt-dlp)                 echo 0ff7c5242a763017ed2315728a914b25b539d315ff56abb783f419fef262531c ;;
+        yt-dlp_macos)           echo 4644e988fec3fd28ecfa35ecce5de937f970897a6d0c74b078218e39ff24407a ;;
+        yt-dlp.exe)             echo 4b1ee1933a06ab33b66fc363910fcbee28ec4781bb8b980ad8b0436c548849db ;;
         # ffmpeg-static ${FFMPEG_STATIC_TAG}
         ffmpeg-linux-x64)       echo e7e7fb30477f717e6f55f9180a70386c62677ef8a4d4d1a5d948f4098aa3eb99 ;;
         ffprobe-linux-x64)      echo 4f231a1960d83e403d08f7971e271707bec278a9ae18e21b8b5b03186668450d ;;

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The bundled yt-dlp is newer**
+  Downloads of Snatch now come with yt-dlp nightly 2026.12.22.232701.
 - **The old window is still available** (SNAT-0133)
   Choose Classic in Settings, under Layout.
 - **A download shows its title, percent and time left** (SNAT-0133)
