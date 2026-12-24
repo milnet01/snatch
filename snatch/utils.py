@@ -284,7 +284,7 @@ def choose_path(root, on_path, fallback, **dialog):
         if path:
             on_path(path)
 
-    if not shutil.which("zenity"):
+    if is_windows() or not shutil.which("zenity"):
         ask_here()
         return
     if getattr(root, "_choosing_path", False):

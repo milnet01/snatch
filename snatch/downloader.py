@@ -317,8 +317,11 @@ def _taskkill_tree(proc):
     leaves its ffmpeg running (SNAT-0105). `taskkill /T` walks the tree
     while the parent still exists, so it runs before any terminate().
     """
+    # By full path: by name, Windows looks beside Snatch.exe first.
+    taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                            "System32", "taskkill.exe")
     try:
-        done = subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+        done = subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)],
                               capture_output=True, timeout=TASKKILL_TIMEOUT_SEC,
                               **no_window_kwargs())
     except (OSError, subprocess.SubprocessError):

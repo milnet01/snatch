@@ -93,6 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- **On Windows, Snatch no longer runs a program planted in its current folder in place of a system one.** (SNAT-0156)
+
 - **An error message no longer names the folder your browser keeps its cookies in.** (SNAT-0156)
 
 - **Only JPEG, PNG, WebP and GIF pictures are opened as thumbnails.** (SNAT-0148)

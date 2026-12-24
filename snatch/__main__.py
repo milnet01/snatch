@@ -5,8 +5,8 @@ import sys
 
 from . import HAS_DND
 from .logging_setup import configure_logging, get_logger
-from .platform_utils import (app_data_dir, restore_child_library_path,
-                             use_system_ca_bundle)
+from .platform_utils import (app_data_dir, is_windows,
+                             restore_child_library_path, use_system_ca_bundle)
 from .utils import read_json_file, toggle_value
 
 log = get_logger(__name__)
@@ -48,6 +48,10 @@ def make_root():
 
 
 def main():
+    if is_windows():
+        # Programs are not looked up in the current folder, which may hold
+        # downloads.
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     restore_child_library_path()
     use_system_ca_bundle()
 

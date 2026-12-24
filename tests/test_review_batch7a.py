@@ -4,6 +4,7 @@ No display, no network, no real Windows: the platform is mocked.
 """
 
 import ast
+import os
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -110,13 +111,40 @@ def test_windows_stop_kills_the_whole_tree(monkeypatch):
     monkeypatch.setattr(platform_utils, "is_windows", lambda: True)
     monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", 0x08000000,
                         raising=False)
+    monkeypatch.setenv("SystemRoot", "D:\\Win")
     proc = MagicMock(pid=4321)
     downloader._signal_tree(proc, 15, proc.terminate)
     argv = run.call_args[0][0]
-    assert argv[0] == "taskkill" and argv[1:] == ["/T", "/F", "/PID", "4321"]
+    assert argv[0] == os.path.join("D:\\Win", "System32", "taskkill.exe")
+    assert argv[1:] == ["/T", "/F", "/PID", "4321"]
     assert run.call_args[1]["timeout"] > 0
     assert run.call_args[1]["creationflags"] == 0x08000000
     proc.terminate.assert_not_called()
+
+
+def test_windows_never_runs_a_zenity_it_finds(monkeypatch):
+    from snatch import utils
+    monkeypatch.setattr(utils, "is_windows", lambda: True)
+    monkeypatch.setattr(utils.shutil, "which", lambda name: "zenity.exe")
+    ran = MagicMock(return_value="")
+    monkeypatch.setattr(utils, "zenity_file_dialog", ran)
+    chosen = MagicMock()
+    utils.choose_path(MagicMock(_choosing_path=False), chosen, lambda: "C:/v")
+    chosen.assert_called_once_with("C:/v")
+    ran.assert_not_called()
+
+
+def test_windows_does_not_look_for_programs_in_the_current_folder(monkeypatch):
+    from snatch import __main__ as entry, selftest
+    monkeypatch.setattr(entry, "is_windows", lambda: True, raising=False)
+    monkeypatch.setattr(entry, "restore_child_library_path", lambda: None)
+    monkeypatch.setattr(entry, "use_system_ca_bundle", lambda: None)
+    monkeypatch.setattr(entry.sys, "argv", ["snatch", "--selftest"])
+    monkeypatch.setattr(selftest, "run", lambda report: 0)
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")
+    with pytest.raises(SystemExit):
+        entry.main()
+    assert os.environ["NoDefaultCurrentDirectoryInExePath"] == "1"
 
 
 def test_windows_stop_falls_back_when_taskkill_is_missing(monkeypatch):
