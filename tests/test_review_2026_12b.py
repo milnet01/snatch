@@ -2,10 +2,10 @@
 
 import json
 import os
+import select
 import subprocess
 import sys
 import threading
-import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -174,13 +174,9 @@ def test_a_helper_that_outlives_its_leader_is_stopped():
     lines = {leader.stdout.readline().strip(), leader.stdout.readline().strip()}
     pid = int((lines - {"ready"}).pop())
     stop_processes([leader], 0.5, 1)
-    for _ in range(40):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.05)
-    else:
+    # The pipe closes when the last of the two is gone. The helper's pid can
+    # outlive it: nothing reaps an orphan in the gate's container.
+    if not select.select([leader.stdout], [], [], 2)[0]:
         os.kill(pid, 9)
         pytest.fail("the helper is still running")
 

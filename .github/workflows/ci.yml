@@ -110,9 +110,11 @@ jobs:
       # which import tkinter at module level, so this job needs python3-tk --
       # actions/setup-python does not bundle _tkinter. The window tests need a
       # display, which Xvfb gives; conftest.py fails them here without one.
+      # The self-test loads the drag-and-drop library, which needs the libx*.
       - name: Tests
         run: |
-          scripts/apt-install.sh python3-tk xvfb xauth
+          scripts/apt-install.sh python3-tk xvfb xauth \
+            libxcursor1 libxrandr2 libxinerama1 libxi6 libxss1
           xvfb-run -a -s "-screen 0 1280x1000x24" python -m pytest
 
       - name: Shell lint
