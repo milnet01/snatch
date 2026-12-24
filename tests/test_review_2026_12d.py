@@ -271,3 +271,85 @@ def _all(widget):
     yield widget
     for child in widget.winfo_children():
         yield from _all(child)
+
+
+# -- Found by the readability review ---------------------------------------
+
+def _mark(app, format_id, **fmt):
+    app.formats = [{"format_id": format_id, "video_only": False,
+                    "resolution": "720p", "ext": "mp4", **fmt}]
+    app.format_tree = MagicMock()
+    app.format_tree.selection.return_value = ["row"]
+    app.format_tree.set.side_effect = lambda row, column: str(
+        app.formats[0][column])
+
+
+@pytest.mark.parametrize("fmt,spec,merge", [
+    ({}, "best*[format_id=mp4]", False),
+    ({"video_only": True}, "best*[format_id=mp4]+bestaudio", True)])
+def test_download_selected_means_the_marked_row(make_app, fmt, spec, merge):
+    app = make_app()
+    _mark(app, "mp4", **fmt)
+    app._start_download = MagicMock()
+    app.download_selected()
+    app._start_download.assert_called_once_with(spec, merge=merge)
+    assert app.last_download_format == "720p mp4"
+    assert (app.preferred_resolution, app.preferred_ext) == ("720p", "mp4")
+
+
+@pytest.mark.parametrize("size,ext,begins,merge", [
+    ("audio only", "m4a", "bestaudio[ext=m4a]/bestaudio/", False),
+    ("1080p", "mp4", "bestvideo[height<=1080][ext=mp4]+", True),
+    ("1920x1080", "mp4", "bestvideo[height<=1080][ext=mp4]+", True)])
+def test_a_remembered_format_is_asked_for_again(size, ext, begins, merge):
+    host = SimpleNamespace(preferred_resolution=size, preferred_ext=ext)
+    spec, joins = DownloaderMixin._preferred_format_spec(host)
+    assert spec.startswith(begins) and joins is merge
+
+
+def test_side_by_side_says_why_a_download_stopped(make_app):
+    app = make_app(layout="side_by_side")
+    app.root.deiconify()
+    entry = queue_row(LINK, "Film")
+    app.download_queue = [entry]
+    app._refresh_queue_tree()
+    app.root.update()
+    entry["reason"] = "ERROR: Disk full"
+    app._row_ended(entry, "Failed")
+    assert ": Disk" in app.queue_tree.item(str(id(entry)), "text")
+
+
+def test_one_step_leaves_no_buttons_beside_a_fullscreen_video(make_app):
+    app = make_app(layout="one_step")
+    app.notebook.select(app.search_tab)
+    app.root.deiconify()
+    app.root.update()
+
+    def shown():
+        return {w.cget("text") for w in _all(app.layout._search_page)
+                if w.winfo_class() == "TButton" and w.winfo_ismapped()}
+    before = shown()
+    assert {"Choose quality", "Add to queue"} <= before
+    app._toggle_fullscreen()
+    app.root.update()
+    assert not {"Choose quality", "Add to queue"} & shown()
+    app._toggle_fullscreen()
+    app.root.update()
+    assert shown() == before
+
+
+def test_two_troubles_at_the_start_are_both_told(make_app, monkeypatch):
+    from snatch import app as app_module
+    monkeypatch.setattr(app_module, "unread_files", lambda: ["config.json"])
+    monkeypatch.setattr(app_module, "set_aside_files", ["/x/history.json.bad"])
+    said = make_app().status_var.get()
+    assert "history.json.bad" in said and "config.json" in said
+
+
+def test_a_full_disk_is_an_update_error(monkeypatch, tmp_path):
+    from snatch import self_update
+    monkeypatch.setattr(self_update, "_snatch_expected_digest", lambda offer: "0")
+    monkeypatch.setattr(self_update.tempfile, "mkstemp",
+                        MagicMock(side_effect=OSError("no space")))
+    with pytest.raises(self_update.UpdateDownloadError):
+        self_update.download_verified(None, str(tmp_path), None, None)

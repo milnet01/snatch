@@ -596,7 +596,7 @@ class PlayerMixin:
     def _player_exited(self):
         """mpv ended by itself: reset the panel, and say so if it failed."""
         # Here because downloader imports layouts.base, which imports this.
-        from .downloader import failure_reason
+        from .downloader import NO_REASON, failure_reason
         code = self.mpv_process.poll()
         errors = self._mpv_errors()
         self._stop_player()
@@ -604,7 +604,7 @@ class PlayerMixin:
         if code != 0:
             log.warning("mpv exited with code %s: %s", code, " | ".join(errors))
             reason = failure_reason(errors)
-            if reason == "Download failed":  # it found no reason to give
+            if reason == NO_REASON:
                 reason = "You can still try to download it."
             self.player_status_label.config(
                 text=f"This video could not be played here.\n{reason}")

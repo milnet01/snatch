@@ -695,9 +695,9 @@ class VersionMixin:
             self._set_ytdlp_button(f"Update to {self.ytdlp_latest_version}", tk.NORMAL)
             self.status_var.set("Update may not have applied")
             messagebox.showwarning("Update Warning",
-                                   "The download finished but the version did not change.\n\n"
-                                   "Snatch is still working — this usually means the\n"
-                                   "newest yt-dlp is the one you already had.")
+                                   "The download finished, but yt-dlp is still version "
+                                   f"{old_version}.\n\nIt still works. The newer one may "
+                                   "not be out yet, so try again later.")
 
     def _update_failed(self, message):
         """Handle failed update"""

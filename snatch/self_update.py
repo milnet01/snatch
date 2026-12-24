@@ -24,6 +24,7 @@ from cryptography.exceptions import InvalidSignature
 from . import __version__
 from .downloader import DownloaderMixin
 from .logging_setup import get_logger
+from .update_installer import TEMP_PREFIX
 from .update_key import public_key
 from .version import (UPDATE_CHECK_TIMEOUT_SEC, YTDLP_CHUNK_BYTES,
                       _open_https, newer_app_version, tag_version,
@@ -278,7 +279,10 @@ def download_verified(offer, target_dir, on_progress, cancelled):
     except _NETWORK_ERRORS as exc:
         raise UpdateDownloadError(str(exc)) from exc
 
-    fd, temp_path = tempfile.mkstemp(prefix=".snatch-update-", dir=target_dir)
+    try:
+        fd, temp_path = tempfile.mkstemp(prefix=TEMP_PREFIX, dir=target_dir)
+    except OSError as exc:
+        raise UpdateDownloadError(str(exc)) from exc
     verified = False
     try:
         with os.fdopen(fd, "wb") as out:

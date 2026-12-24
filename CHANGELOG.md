@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Side by side says why a download stopped, and One step at a time leaves only the video in full screen.** (SNAT-0167)
+
+- **A format picked by hand, or remembered for the queue, is the one that is downloaded.** (SNAT-0167)
+
 - **One link that needs a sign-in no longer turns your sign-in off for every other video.** (SNAT-0164)
 
 - **A playlist download says when some of its videos were in the folder already.** (SNAT-0164)

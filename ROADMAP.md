@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=166 -->
+<!-- ants-roadmap-id-high-water: SNAT=168 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4473,10 +4473,12 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Priority: 3 — Weak tests, not faults in the app.
   Lanes: tests.
 
-- 📋 [SNAT-0163] **Finish the December review: readability, and a second look at the fixes.**
+- ✅ [SNAT-0163] **Finish the December review: readability, and a second look at the fixes.**
   - The second look at the fixes is done, 2026-12-24: SNAT-0164 to SNAT-0166. Left: review-readability.
   - What was left out: not-reviewed.md in the folder below.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: both reviews ran in full. Fixes: SNAT-0164, SNAT-0167.
+  Left: SNAT-0165, SNAT-0168.
   **Layman:** Have fresh eyes check that the code is easy to follow, and that the December repairs broke nothing.
   Kind: chore.
   Source: review-code-2026-12-23.
@@ -4518,6 +4520,30 @@ and application work. IDs are allocated from `.roadmap-counter`.
   **Layman:** Some words on coloured buttons are readable but not strong. Making them stronger changes how the buttons look.
   Kind: chore.
   Source: review-code-2026-12-24.
+  Priority: 3 — Small, or rare.
+  Lanes: app.
+
+- ✅ [SNAT-0167] **Faults the readability review found.**
+  - Download selected, and the format remembered for the queue, now ask for the marked row. The rule is in one place.
+  - Side by side gives the reason on a stopped row. One step hides its buttons in full screen. Two start-up warnings are both shown.
+  - Rows: docs/reviews/local/review-readability-2026-12-24/ (this PC only).
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: tests in test_review_2026_12d.py seen red on 5341d11.
+  **Layman:** Someone reading the code afresh found a few real faults. Those are mended.
+  Kind: fix.
+  Source: review-readability-2026-12-24.
+  Priority: 2 — A fault a user will meet.
+  Lanes: app.
+
+- 📋 [SNAT-0168] **Make the code easier for a stranger to change.**
+  - Correct the comments the review found false or missing: about 40 rows, comments only.
+  - Split _fetch_formats_thread and _download_thread in downloader.py.
+  - One copy each of: the download-and-check loop, the page names, the Full HD limit, the web-link test, the theme menu.
+  - Move the seek bar's press handler to player.py. Remove the unused Dark.TCheckbutton style (STANDARDS.md 3.3 names it).
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Tidy the code so the next person to change it does not go wrong. Nothing changes on screen.
+  Kind: refactor.
+  Source: review-readability-2026-12-24.
   Priority: 3 — Small, or rare.
   Lanes: app.
 

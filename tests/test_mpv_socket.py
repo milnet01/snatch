@@ -115,7 +115,7 @@ def host(monkeypatch):
     monkeypatch.setattr(player, "is_windows", lambda: False)
     h = _Host()
     yield h
-    h._stop_player()
+    h._stop_player(blocking=True)
 
 
 def test_the_socket_lives_in_a_private_directory(host):
@@ -170,7 +170,7 @@ def test_stopping_survives_a_directory_that_cannot_be_removed(host):
     host._play_in_mpv("https://example.com/v.mp4")
     host._mpv_socket_dir = "/proc/1/definitely-not-removable"
 
-    host._stop_player()  # must not raise
+    host._stop_player(blocking=True)  # must not raise
 
     assert host._mpv_socket_dir is None
 
@@ -191,7 +191,7 @@ def test_stopping_survives_a_directory_that_exists_but_cannot_be_removed(
         real = host._mpv_socket_dir
         host._mpv_socket_dir = str(stuck)
 
-        host._stop_player()  # must not raise
+        host._stop_player(blocking=True)  # must not raise
 
         assert stuck.exists(), "the fixture was not actually unremovable"
         assert host._mpv_socket_dir is None
@@ -260,7 +260,7 @@ def test_the_player_gets_every_javascript_runtime(host):
                      "--js-runtimes", "quickjs:/opt/my apps/qjs",
                      "--js-runtimes", "node"]
 
-    host._stop_player()
+    host._stop_player(blocking=True)
     assert not os.path.exists(conf)
 
 
@@ -335,4 +335,5 @@ def test_a_failed_play_gives_the_sites_own_reason(host, monkeypatch):
     host._update_player_state()
 
     assert shown[-1].endswith("\nThis video is private")
+    host._stop_player(blocking=True)  # wait for the files to go
     assert not os.path.exists(mpv_log)

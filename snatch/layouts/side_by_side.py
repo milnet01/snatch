@@ -185,6 +185,9 @@ class SideBySideLayout(PlainLayout):
             if quality_words(entry):
                 details.insert(0, quality_words(entry))
             details = ", ".join(details)
+            if entry.get("reason"):
+                details = f"{details}: {entry['reason'].removeprefix('ERROR: ')}"
+                details = fit_lines(details, room, self._queue_font.measure, 1)[0]
             text = "\n".join(title + [details[0].upper() + details[1:]])
             if tree.item(iid, "text") != text:
                 tree.item(iid, text=text)

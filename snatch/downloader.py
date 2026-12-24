@@ -24,8 +24,8 @@ from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
 from .layouts.base import Layout
-from .quality import (best_spec, choice_title, exactly, history_label,
-                      is_choice, job_args)
+from .quality import (SOUND_ONLY, best_spec, choice_title, exactly,
+                      history_label, is_choice, job_args)
 from .version import _open_https
 from .utils import read_json_file, write_private_json
 
@@ -61,6 +61,8 @@ QUEUE_TITLE_CHARS = 300
 # The most of yt-dlp's own words an error message repeats.
 ERROR_CHARS = 500
 FAILURE_REASON_CHARS = 200
+# What failure_reason returns when yt-dlp gave none; its callers test for it.
+NO_REASON = "Download failed"
 # Parts of yt-dlp errors that are the same trouble on every site.
 KNOWN_FAILURES = (
     ("No space left on device",
@@ -192,7 +194,7 @@ def failure_reason(lines):
     # An error about cookies can name the path of the browser's cookie store
     # (STANDARDS.md 5.2).
     if not reason or "cookie" in reason.lower():
-        return "Download failed"
+        return NO_REASON
     return reason[:FAILURE_REASON_CHARS]
 
 
@@ -239,7 +241,7 @@ def nothing_found_reason(stderr):
                     ("No video formats found!",
                      "Requested format is not available"))]
     reason = failure_reason(warnings)
-    return "" if reason == "Download failed" else reason
+    return "" if reason == NO_REASON else reason
 
 
 def stream_codecs(fmt):
@@ -1089,7 +1091,7 @@ class DownloaderMixin:
                 resolution = f"{width}x{height}"
             else:
                 resolution = fmt.get("resolution") or (
-                    "audio only" if vcodec == "none" else "Unknown")
+                    SOUND_ONLY if vcodec == "none" else "Unknown")
 
             # `or`, not a .get() default: yt-dlp sends "fps": null for an
             # audio stream, and the table printed it as "None" (SNAT-0076).
@@ -1313,16 +1315,17 @@ class DownloaderMixin:
         resolves per video. Returns (format_spec, merge), falling back to
         (best_spec(), False) when nothing usable is stored.
         """
-        height = None
-        if self.preferred_resolution and "x" in self.preferred_resolution:
-            try:
-                height = int(self.preferred_resolution.split("x")[1])
-            except ValueError:
-                height = None
+        # As the format table words it: "1920x1080", or "1080p" from a site
+        # that gives no width.
+        size = re.fullmatch(r"(?:\d+x)?(\d+)p?", self.preferred_resolution or "")
+        height = int(size[1]) if size else None
 
         ext = self.preferred_ext
         if not ext or not ext.isalnum():
             ext = None
+        if self.preferred_resolution == SOUND_ONLY:
+            wanted = f"bestaudio[ext={ext}]/" if ext else ""
+            return f"{wanted}bestaudio/best", False
 
         if height is None and ext is None:
             return best_spec(), False
@@ -1382,36 +1385,13 @@ class DownloaderMixin:
     def download_selected(self):
         if self._refuse_if_busy():
             return
-        selection = self.format_tree.selection()
-        if not selection:
+        picked = self.picked_format()
+        if picked is None:
             messagebox.showwarning("Warning", "Please select a format to download")
             return
-
-        format_id = self.format_tree.set(selection[0], "format_id")
-
-        fmt_data = None
-        for fmt in self.formats:
-            if str(fmt["format_id"]) == format_id:
-                fmt_data = fmt
-                break
-
-        is_video_only = fmt_data and fmt_data.get("video_only", False)
-        merge_on = self.merge_audio_var.get() == 1
-
-        if fmt_data:
-            self.preferred_resolution = fmt_data.get("resolution", "")
-            self.preferred_ext = fmt_data.get("ext", "")
-            self.last_download_format = f"{fmt_data.get('resolution', '')} {fmt_data.get('ext', '')}"
-
-        if is_video_only and merge_on:
-            format_spec = f"{format_id}+bestaudio"
-            self.status_var.set(f"Downloading {format_id} + best audio (merging)...")
-            self._start_download(format_spec, merge=True)
-        elif is_video_only and not merge_on:
-            self.status_var.set(f"Downloading {format_id} (video only, no audio merge)")
-            self._start_download(format_id)
-        else:
-            self._start_download(format_id)
+        self.remember_selected_format()
+        self.last_download_format = picked["label"]
+        self._start_download(picked["format_spec"], merge=picked["merge"])
 
     def quick_download(self, format_spec, audio_only=False, merge=False,
                        label=None):

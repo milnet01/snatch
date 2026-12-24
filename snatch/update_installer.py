@@ -222,17 +222,14 @@ def cleanup_stale(installer):
         log.debug("Could not list %s", folder, exc_info=True)
         return
     for entry in entries:
-        if entry.name.startswith(TEMP_PREFIX):
-            try:
-                if now - entry.stat().st_mtime < STALE_TEMP_AGE_SEC:
-                    continue
-            except OSError:
-                continue
-        elif entry.name not in leftovers:
-            continue
-        if not entry.is_file(follow_symlinks=False):
+        if not (entry.name.startswith(TEMP_PREFIX) or entry.name in leftovers):
             continue
         try:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            age = now - entry.stat(follow_symlinks=False).st_mtime
+            if entry.name not in leftovers and age < STALE_TEMP_AGE_SEC:
+                continue
             os.unlink(entry.path)
         except OSError:
             log.debug("Left %s for next time", entry.path, exc_info=True)
@@ -243,13 +240,14 @@ def install_and_relaunch(app, installer, temp_path):
 
     Returns False when the user chose to keep a running download, having
     deleted the update. Raises UpdateInstallError when the swap failed; the
-    app then carries on as it was. Otherwise it does not return.
+    app then carries on, but its downloads and player have been stopped.
+    Otherwise it does not return.
     """
     if not app._confirm_close():
         discard(temp_path)
         return False
     # Saves config and queue.json, and clears nothing, so a failed install
-    # leaves the app usable. Nothing writes either file after this (INV-10).
+    # leaves the app usable. After a swap nothing writes either file (INV-10).
     app._shutdown_state()
     installer.install(temp_path)
     # The new copy starts as this one exits and must be able to take the

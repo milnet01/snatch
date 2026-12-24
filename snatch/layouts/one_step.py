@@ -252,11 +252,13 @@ class OneStepLayout(PlainLayout):
 
         right = ttk.Frame(page)
         right.grid(row=2, column=1, sticky=tk.NSEW)
-        self._build_search_actions(right).pack(side=tk.BOTTOM, fill=tk.X,
-                                               pady=(14, 0))
-        self._search_status(right).pack(side=tk.BOTTOM, anchor=tk.W,
-                                        pady=(10, 0))
+        self._below_player = ttk.Frame(right)
+        self._below_player.pack(side=tk.BOTTOM, fill=tk.X)
+        self._search_status(self._below_player).pack(anchor=tk.W, pady=(10, 0))
+        self._build_search_actions(self._below_player).pack(fill=tk.X,
+                                                            pady=(14, 0))
         self.build_player(right)
+        self._player_side = right
         self._search_page = page
         self._beside_player = (line, filters, results)
 
@@ -265,6 +267,12 @@ class OneStepLayout(PlainLayout):
         for widget in (self._header, self._footer, self._disclaimer,
                        *self._beside_player):
             widget.grid_remove() if on else widget.grid()
+        if on:
+            self._below_player.pack_forget()
+        else:
+            # Before the player, or a small window would cut it off.
+            self._below_player.pack(side=tk.BOTTOM, fill=tk.X,
+                                    before=self._player_side.pack_slaves()[0])
         page = self._search_page
         page.columnconfigure(0, weight=0 if on else 20,
                              uniform="" if on else "half")

@@ -38,6 +38,10 @@ _PLAIN_ID_RE = re.compile(r"[\w.-]+")
 _WORD_ID_RE = re.compile(r"[a-z]+|3gp|mp[34]|m4a")
 
 
+# How the format table words a row without a picture.
+SOUND_ONLY = "audio only"
+
+
 def exactly(format_id):
     """The yt-dlp selector for this one format and nothing else."""
     return (f"best*[format_id={format_id}]" if _WORD_ID_RE.fullmatch(format_id)
@@ -90,7 +94,7 @@ def best_spec():
 
 
 def _has_picture(row):
-    return not row["audio_only"] and row["resolution"] != "audio only"
+    return not row["audio_only"] and row["resolution"] != SOUND_ONLY
 
 
 def _plays_anywhere(row):

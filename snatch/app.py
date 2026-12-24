@@ -225,15 +225,18 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._refresh_queue_tree()
             self.status_var.set(f"Restored {len(self.download_queue)} queued videos. "
                                 "They wait until you start the queue.")
+        trouble = []
         if set_aside_files:
             names = ", ".join(map(os.path.basename, set_aside_files))
-            self.status_var.set("A damaged data file was put aside, not "
-                                f"deleted: {names}")
+            trouble.append("A damaged data file was put aside, not "
+                           f"deleted: {names}.")
             set_aside_files.clear()
         if unread_files():
-            self.status_var.set(
+            trouble.append(
                 f"Could not read {', '.join(unread_files())}, so changes are "
                 "not saved there. Start Snatch again to retry.")
+        if trouble:  # in place of what the queue said above
+            self.status_var.set(" ".join(trouble))
         self.check_js_runtime()
 
         # Drag & drop support
