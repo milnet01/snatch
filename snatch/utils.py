@@ -26,8 +26,8 @@ def atomic_private_write(path):
 
     Used for config.json, cookies.txt, history.json and queue.json. The content
     goes to a fresh temp file whose mode is set explicitly, and os.replace
-    installs that inode, so the 0o600 holds whatever mode an existing target had (the mode
-    argument of os.open applies only when a file is created).
+    installs that inode, so the 0o600 holds whatever mode an existing target
+    had (the mode argument of os.open applies only when a file is created).
 
     Nothing is destroyed until a complete file is ready to take its place, so
     a failure part-way (disk full, quota) leaves the old file, not a

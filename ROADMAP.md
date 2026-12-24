@@ -4536,7 +4536,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Lanes: app.
 
 - 📋 [SNAT-0168] **Make the code easier for a stranger to change.**
-  - Correct the comments the review found false or missing: about 40 rows, comments only.
+  - The false and missing comments were corrected on 2026-12-24. No reason was found for two: why One list has no 480p for playlists, and why only YouTube and Google cookies are taken from Firefox.
   - Split _fetch_formats_thread and _download_thread in downloader.py.
   - One copy each of: the download-and-check loop, the page names, the Full HD limit, the web-link test, the theme menu.
   - Move the seek bar's press handler to player.py. Remove the unused Dark.TCheckbutton style (STANDARDS.md 3.3 names it).

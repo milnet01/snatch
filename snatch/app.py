@@ -215,7 +215,6 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                                                     "snatch.lock"))
         self.queue_locked_out = not self.queue_lock.acquire()
         self._load_queue()
-        # One status line: each message here replaces the one before it.
         if self.queue_locked_out:
             why = ("Snatch cannot write to its own folder, so it"
                    if self.queue_lock.unusable

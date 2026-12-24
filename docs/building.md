@@ -250,9 +250,9 @@ the release page instead of updating themselves.
   (type2-runtime `20251108`, appimagetool `1.9.1`), with a per-arch SHA-256 in
   `build-linux.sh`. Both used to track `continuous` — this entry previously
   said the runtime was the only unpinned thing, and `appimagetool` was
-  unpinned too. To move a pin, change the version, run the build, and replace
-  the digest with the one the mismatch message prints. An architecture with no
-  recorded digest exits rather than skipping the check.
+  unpinned too. To move a pin, change the version, delete the cached file, run
+  the build, and replace the digest with the one the mismatch message prints.
+  An architecture with no recorded digest exits rather than skipping the check.
 - **`appimagetool` will hang forever** if left to download that runtime
   itself — observed blocked in a futex at 0% CPU with no output. `build-linux.sh`
   fetches it up front and passes `--runtime-file` so a network problem fails
