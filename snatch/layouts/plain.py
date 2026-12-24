@@ -5,6 +5,7 @@ qualities, and show search results as pictures with two lines of text. This
 module holds those parts; each layout places them.
 """
 
+import bisect
 import threading
 import tkinter as tk
 from tkinter import font as tkfont
@@ -47,11 +48,13 @@ def fit_lines(text, width, measure, max_lines):
     """
     lines, words = [], []
     for word in text.split():
-        # A title may be one long word, as in Japanese.
-        while measure(word) > width and len(word) > 1:
-            size = len(word)
-            while size > 1 and measure(word[:size]) > width:
-                size -= 1
+        # A title may be one long word, as in Japanese. Each piece fills a
+        # line, so what comes after the last line is left whole.
+        for _ in range(max_lines):
+            if len(word) < 2 or measure(word) <= width:
+                break
+            size = bisect.bisect_right(range(1, len(word)), width,
+                                       key=lambda n: measure(word[:n])) or 1
             words.append(word[:size])
             word = word[size:]
         if word:

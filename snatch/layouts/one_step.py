@@ -65,7 +65,7 @@ class ChoiceRow(tk.Frame):
                            else "Choice.TRadiobutton")
         ink = theme.FG if self.available else theme.FG_DIM
         self._title.config(bg=ground, fg=ink)
-        self._text.config(bg=ground, fg=theme.FG_DIM)
+        self._text.config(bg=ground, fg=theme.FG if chosen else theme.FG_DIM)
         self._size.config(bg=ground, fg=ink)
 
 

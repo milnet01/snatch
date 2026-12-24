@@ -38,6 +38,12 @@ _PLAIN_ID_RE = re.compile(r"[\w.-]+")
 _WORD_ID_RE = re.compile(r"[a-z]+|3gp|mp[34]|m4a")
 
 
+def exactly(format_id):
+    """The yt-dlp selector for this one format and nothing else."""
+    return (f"best*[format_id={format_id}]" if _WORD_ID_RE.fullmatch(format_id)
+            else format_id)
+
+
 def is_choice(value):
     return isinstance(value, str) and (
         value in CHOICES or bool(_HEIGHT_RE.fullmatch(value)))
@@ -171,8 +177,7 @@ def job_args(choice, formats=()):
         spec = _ANYWHERE_SPEC if choice == ANYWHERE else best_spec()
     ids = [str(row["format_id"]) for row in pick(choice, formats)]
     if ids and all(_PLAIN_ID_RE.fullmatch(i) for i in ids):
-        spec = "+".join(f"best*[format_id={i}]" if _WORD_ID_RE.fullmatch(i)
-                        else i for i in ids) + "/" + spec
+        spec = "+".join(map(exactly, ids)) + "/" + spec
     return {"format_spec": spec, "audio_only": choice == SOUND,
             "merge": choice == ANYWHERE}
 

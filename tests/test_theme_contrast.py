@@ -18,7 +18,8 @@ LEAST = 3.0  # to 1, the usual floor for large or bold words
 PAIRS = [("Treeview", "selected"), ("TButton", ""), ("TButton", "active"),
          ("Accent.TButton", ""), ("Accent.TButton", "active"),
          ("Go.TButton", ""), ("Go.TButton", "active"),
-         ("Quiet.TButton", "active")]
+         ("Quiet.TButton", "active"), ("PickedOn.TButton", ""),
+         ("SideNavOn.TButton", "")]
 
 
 @pytest.mark.parametrize("name", sorted(themes.THEMES))
@@ -45,6 +46,13 @@ def test_words_can_be_read_on_the_accent_colour(name):
     theme = themes.THEMES[name]
     words = themes.words_on(theme.ACCENT, theme)
     assert themes.contrast(words, theme.ACCENT) >= LEAST
+
+
+@pytest.mark.parametrize("style_name", ["TButton", "Accent.TButton"])
+def test_a_disabled_button_looks_it_under_the_pointer(make_app, style_name):
+    make_app()
+    words = ttk.Style().lookup(style_name, "foreground", ["active", "disabled"])
+    assert words == themes.get_theme().FG_DIM
 
 
 def test_contrast_runs_from_one_to_twenty_one():

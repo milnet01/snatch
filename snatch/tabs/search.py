@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from ..utils import format_duration, format_view_count, clear_treeview
 from ..cookies import run_lookup
+from ..downloader import shown_error
 from ..logging_setup import get_logger
 from ..layouts.base import Layout
 from ..quality import best_spec
@@ -273,13 +274,17 @@ class SearchTabMixin:
             # Partly failed searches still list what they found.
             if (result.returncode != 0 and cookie_args
                     and result.stdout.strip() in ("", "null")):
-                log.info("Searching again without cookies: %s", result.stderr)
-                retry = run_lookup(self._get_base_cmd(), [], query,
-                                   SEARCH_TIMEOUT_SEC)
-                if retry.returncode == 0:
-                    self._skip_cookies(search_target, cookie_args,
-                                       result.stderr)
-                result = retry
+                log.info("Searching again without cookies: %s",
+                         shown_error(result.stderr))
+                try:
+                    retry = run_lookup(self._get_base_cmd(), [], query,
+                                       SEARCH_TIMEOUT_SEC)
+                    if retry.returncode == 0:
+                        self._skip_cookies(search_target, cookie_args,
+                                           result.stderr)
+                    result = retry
+                except subprocess.TimeoutExpired:
+                    pass  # the first reason is reported below
 
             # Try parsing results even on non-zero exit (partial failures
             # like age-restricted videos still yield valid JSON output)
@@ -366,15 +371,12 @@ class SearchTabMixin:
     def _search_error(self, message, generation=None):
         if self._stale_search(generation):
             return
-        log.warning("The search failed: %s", message)
+        display = shown_error(str(message))
+        log.warning("The search failed: %s", display)
         self.is_searching = False
         self._stop_search_anim()
         self.search_status_var.set("Search failed")
-        # Show only ERROR lines; fall back to full message if none found
-        raw = str(message)
-        errors = [ln for ln in raw.splitlines() if "ERROR" in ln]
-        display = "\n".join(errors) if errors else raw
-        messagebox.showerror("Search Error", display[:500])
+        messagebox.showerror("Search Error", display)
 
     def _abandon_search(self):
         """Let a running search come to nothing."""
@@ -540,8 +542,8 @@ class SearchTabMixin:
         url, title = self._get_selected_search_url()
         if not url:
             return
-        self._queue_video(url, title, choice)
-        self.search_status_var.set("Added to the queue")
+        if self._queue_video(url, title, choice):
+            self.search_status_var.set("Added to the queue")
 
     def _load_search_to_download(self):
         """Load selected result into Download tab and fetch formats"""

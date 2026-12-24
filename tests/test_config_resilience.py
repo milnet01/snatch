@@ -21,6 +21,7 @@ import os
 
 import pytest
 
+from snatch import utils
 from snatch.app import SnatchApp
 
 
@@ -84,9 +85,13 @@ def test_an_unreadable_file_gives_an_empty_config(tmp_path):
     path.chmod(0o000)
     try:
         assert load(_Host(str(path))) == {}
+        # It may be sound, so it stays and is not saved over (SNAT-0163).
+        with pytest.raises(OSError):
+            utils.write_private_json(str(path), {"theme": "Nord"})
     finally:
-        # Moved aside whole, so the next save cannot replace it (SNAT-0147).
-        (tmp_path / "config.json.bad").chmod(0o600)
+        utils._kept_unread.discard(str(path))
+        path.chmod(0o600)
+    assert path.read_text(encoding="utf-8") == "{}"
 
 
 # ── Saved window geometry ────────────────────────────────────────────

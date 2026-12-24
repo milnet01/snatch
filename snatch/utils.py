@@ -66,11 +66,16 @@ def atomic_private_write(path):
                 pass
 
 
-# Files that could be neither read nor moved out of the way. Saving would
-# destroy what they hold, so write_private_json refuses them.
+# Files that are there and could not be read, or not be moved out of the way.
+# Saving would destroy what they hold, so write_private_json refuses them.
 _kept_unread = set()
 # Where damaged files were moved, for the window to tell the user.
 set_aside_files = []
+
+
+def unread_files():
+    """The names of the files that are not being saved, for the same use."""
+    return sorted(map(os.path.basename, _kept_unread))
 
 
 def _set_aside(path):
@@ -94,8 +99,9 @@ def read_json_file(path, set_aside_as=None):
     Never raises: the callers run during start-up, where a file that cannot
     be read must not stop the app. A missing file is normal and silent; any
     other failure is logged. `set_aside_as` is the type the file must hold,
-    list or dict: one that cannot be read, or holds something else, is renamed
-    to `<name>.bad`, so the next save cannot overwrite it.
+    list or dict: one that is damaged, or holds something else, is renamed to
+    `<name>.bad`, so the next save cannot overwrite it. One that cannot be
+    opened may be sound: it stays, and is not saved over until it is read.
     """
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -103,10 +109,17 @@ def read_json_file(path, set_aside_as=None):
         if set_aside_as and not isinstance(data, set_aside_as):
             raise ValueError(f"expected a {set_aside_as.__name__}, "
                              f"got a {type(data).__name__}")
+        _kept_unread.discard(path)
         return data
     except FileNotFoundError:
+        _kept_unread.discard(path)
         return None
-    except (OSError, ValueError, RecursionError) as exc:
+    except OSError as exc:
+        log.warning("Could not read %s: %s", path, exc)
+        if set_aside_as:
+            _kept_unread.add(path)
+        return None
+    except (ValueError, RecursionError) as exc:
         # RecursionError is absurdly deep nesting. ValueError covers JSONDecodeError and UnicodeDecodeError.
         log.warning("Could not read %s: %s", path, exc)
         if set_aside_as:

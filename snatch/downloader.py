@@ -18,14 +18,14 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 from .utils import format_duration, format_filesize, clear_treeview
-from .cookies import (cookie_source, extract_browser_cookies, get_cookie_args,
-                      run_lookup)
+from .cookies import (cookie_source, cookies_rewritten,
+                      extract_browser_cookies, get_cookie_args, run_lookup)
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
                              is_windows, install_hint, no_window_kwargs)
 from .logging_setup import get_logger
 from .layouts.base import Layout
-from .quality import (best_spec, choice_title, history_label, is_choice,
-                      job_args)
+from .quality import (best_spec, choice_title, exactly, history_label,
+                      is_choice, job_args)
 from .version import _open_https
 from .utils import read_json_file, write_private_json
 
@@ -134,7 +134,8 @@ def is_playlist_data(data):
 
 
 # What a picked format may ask yt-dlp for: one id, with or without sound.
-_PICKED_SPEC_RE = re.compile(r"[^\s/\[\]()+,]+(\+bestaudio)?")
+_PICKED_SPEC_RE = re.compile(
+    r"(best\*\[format_id=\w+\]|[^\s/\[\]()+,]+)(\+bestaudio)?")
 
 
 def is_picked(value):
@@ -201,9 +202,23 @@ def shown_error(stderr):
     Only its ERROR lines, bounded, and without the folder a browser keeps its
     cookies in (STANDARDS.md 5.2).
     """
+    return "\n".join(map(hide_cookie_path, _error_lines(stderr)))[:ERROR_CHARS]
+
+
+def _error_lines(stderr):
+    """yt-dlp's ERROR lines, or its last line when it printed none."""
     lines = [line for line in (stderr or "").splitlines() if line.strip()]
-    lines = [line for line in lines if line.startswith("ERROR:")] or lines[-1:]
-    return "\n".join(hide_cookie_path(line) for line in lines)[:ERROR_CHARS]
+    return [line for line in lines if line.startswith("ERROR:")] or lines[-1:]
+
+
+def cookies_unreadable(stderr):
+    """True if yt-dlp's errors are about reading the cookies themselves.
+
+    Its advice after a sign-in error ("Use --cookies ...") names them too.
+    DPAPI is what Windows locks Chrome's cookies with.
+    """
+    return any(re.search("cookie|DPAPI", line.split(" Use --")[0], re.I)
+               for line in _error_lines(stderr))
 
 
 def hide_cookie_path(line):
@@ -433,8 +448,10 @@ class DownloadJob:
         self.final_path = None
         # Set when yt-dlp said it could not fetch the subtitles (SNAT-0131).
         self.subtitles_skipped = False
-        # Names of files yt-dlp left alone because they were there already.
+        # Names of files yt-dlp left alone because they were there already,
+        # and whether a playlist had both those and new ones.
         self.already_there = set()
+        self.partly_there = False
 
 
 class DownloaderMixin:
@@ -455,6 +472,8 @@ class DownloaderMixin:
     # once --ignore-errors is on, and the note the user is given for it.
     SUBTITLE_WARNING = "Unable to download video subtitles"
     SUBTITLES_SKIPPED_NOTE = "The subtitles were skipped (they could not be downloaded)."
+    PARTLY_THERE_NOTE = ("Some of its videos were in the folder already, so "
+                         "they were not downloaded again.")
     HISTORY_NOT_SAVED_NOTE = "It could not be added to the history file."
     # Queue rows the current run leaves waiting (see _process_queue).
     _held_rows = ()
@@ -577,7 +596,10 @@ class DownloaderMixin:
 
     def _get_base_cmd(self):
         """Build the base yt-dlp command with JS runtime + ffmpeg detection."""
-        cmd = [find_ytdlp(), "--ignore-config", "--remote-components", "ejs:github"]
+        # Without --encoding, yt-dlp on Windows leaves out of what it prints
+        # every character the computer's own codec has no place for.
+        cmd = [find_ytdlp(), "--ignore-config", "--encoding", "utf-8",
+               "--remote-components", "ejs:github"]
         ffmpeg = find_ffmpeg()
         if ffmpeg:
             cmd.extend(["--ffmpeg-location", ffmpeg])
@@ -668,7 +690,7 @@ class DownloaderMixin:
         source = cookie_source(args)
         self._links_without_cookies = {**self._links_without_cookies,
                                        url: source}
-        if "cookie" in stderr.lower():
+        if cookies_unreadable(stderr):
             self.failed_cookie_args = source
 
     def _extract_browser_cookies(self, browser):
@@ -847,6 +869,7 @@ class DownloaderMixin:
             log.info("Finding %s, %s sign-in cookies", url,
                      "with" if cookies_requested else "without")
             result = self._probe_formats(url, cookie_args)
+            unread_note = ""
 
             # A cookied probe that fails outright (Windows does this: it
             # cannot decrypt Chromium cookie stores) is retried without
@@ -865,6 +888,8 @@ class DownloaderMixin:
                         cookie_args = []
                         notes.append(
                             self._cookie_failure_note(cookie_state[1]))
+                    elif cookies_unreadable(result.stderr):
+                        unread_note = self._cookie_failure_note(cookie_state[1])
                     # Its own failure, too, says more than the cookies' does.
                     result = retry
                 except subprocess.TimeoutExpired:
@@ -891,7 +916,8 @@ class DownloaderMixin:
                     # -- the fetch failed and no cookie source was set --
                     # which covers age gates, sign-in walls and bot checks
                     # alike and cannot rot when yt-dlp rewords an error.
-                    hint = "" if cookies_requested else SIGN_IN_HINT
+                    hint = (("\n\n" + unread_note.strip() if unread_note else "")
+                            if cookies_requested else SIGN_IN_HINT)
                     self.root.after(0, fresh(lambda e=shown_error(error_msg), h=hint:
                                     self._fetch_error(f"Error fetching formats:\n{e}{h}")))
                 return
@@ -1340,7 +1366,8 @@ class DownloaderMixin:
         if fmt is None:
             return None
         merge = fmt["video_only"] and self.merge_audio_var.get() == 1
-        return {"format_spec": f"{format_id}+bestaudio" if merge else format_id,
+        spec = exactly(format_id)
+        return {"format_spec": f"{spec}+bestaudio" if merge else spec,
                 "merge": merge,
                 "label": f"{fmt['resolution']} {fmt['ext']}"}
 
@@ -1531,6 +1558,9 @@ class DownloaderMixin:
                      job.save_path, job.format_spec)
             job.path_file = self._make_path_file()
             cmd = self._download_cmd(job)
+            cookie_args = self._get_cookie_args(
+                job.options["cookie_state"], job.url)
+            source = cookie_source(cookie_args)
 
             # Bound to a local as well as to the job: the local is this
             # thread's own handle, and cancel_download only reads job.proc.
@@ -1622,11 +1652,15 @@ class DownloaderMixin:
             if job.cancelled:
                 log.info("Cancelled %s", job.url)
                 return
+            cookies_rewritten(cookie_args, source)
             job.final_path = self._read_final_path(job.path_file)
-            # yt-dlp says the same of a part it had fetched before, so only the
-            # finished file's own name means nothing was downloaded.
+            # yt-dlp says the same of a part it had fetched before, so only a
+            # finished file's own name counts. A playlist finishes many.
             name = os.path.basename(job.final_path or "")
-            if proc.returncode == 0 and name in job.already_there:
+            finished = {os.path.basename(path) for path
+                        in self._printed_paths(job.path_file)} or {name}
+            job.partly_there = bool(finished & job.already_there)
+            if proc.returncode == 0 and finished <= job.already_there:
                 log.info("Not downloaded, the file is there: %s",
                          job.final_path)
                 self.root.after(0, lambda job=job, name=name:
@@ -1637,7 +1671,8 @@ class DownloaderMixin:
                 self.root.after(0, lambda job=job: self._download_complete(job))
             else:
                 log.warning("yt-dlp exited with %s. Last output: %s",
-                            proc.returncode, " | ".join(tail))
+                            proc.returncode,
+                            " | ".join(map(hide_cookie_path, tail)))
                 self.root.after(0, lambda job=job, reason=failure_reason(tail):
                                 self._download_failed(job, reason))
 
@@ -1673,15 +1708,19 @@ class DownloaderMixin:
             return None
 
     @staticmethod
-    def _read_final_path(path_file):
-        """The last path yt-dlp printed, if it names a file that exists."""
+    def _printed_paths(path_file):
+        """Every finished file yt-dlp printed the path of, in order."""
         if not path_file:
-            return None
+            return []
         try:
             with open(path_file, encoding="utf-8", errors="replace") as f:
-                lines = [ln.strip() for ln in f if ln.strip()]
+                return [ln.strip() for ln in f if ln.strip()]
         except OSError:
-            return None
+            return []
+
+    def _read_final_path(self, path_file):
+        """The last path yt-dlp printed, if it names a file that exists."""
+        lines = self._printed_paths(path_file)
         if lines and os.path.isfile(lines[-1]):
             return lines[-1]
         return None
@@ -1789,6 +1828,7 @@ class DownloaderMixin:
         )
         note = " ".join(text for text, applies in (
             (self.SUBTITLES_SKIPPED_NOTE, job.subtitles_skipped),
+            (self.PARTLY_THERE_NOTE, job.partly_there),
             (self.HISTORY_NOT_SAVED_NOTE, saved is False)) if applies)
 
         self.open_folder_btn.pack(side=tk.LEFT, padx=(10, 0))
@@ -1825,6 +1865,9 @@ class DownloaderMixin:
 
     def _row_ended(self, entry, status):
         """This run is done with the row, which "Clear" may take away."""
+        iid = str(id(entry))
+        if self.queue_tree.exists(iid):  # its words now give the reason
+            self.queue_tree.set(iid, "url", self.layout.queue_row_text(entry))
         self._set_row_status(entry, status)
         if not any(e is entry for e in self._ended_rows):
             self._ended_rows = [*self._ended_rows, entry]
@@ -1872,8 +1915,8 @@ class DownloaderMixin:
             return
         if choice is None and picked is None and url == self.formats_url:
             picked = self.picked_format()
-        self._queue_video(url, title or url, choice, picked)
-        self.url_var.set("")
+        if self._queue_video(url, title or url, choice, picked):
+            self.url_var.set("")
 
     def _extend_queue(self, rows):
         """Add rows, up to what a saved queue brings back; those added."""
@@ -1886,10 +1929,12 @@ class DownloaderMixin:
         return rows[:room]
 
     def _queue_video(self, url, title, choice, picked=None):
-        """Add one video, already checked, to the end of the queue."""
-        self._extend_queue([queue_row(url, title, choice, picked)])
+        """Add one video, already checked, to the end of the queue. Its row,
+        or None when the queue is full."""
+        added = self._extend_queue([queue_row(url, title, choice, picked)])
         self._refresh_queue_tree()
         self._save_queue()
+        return added[0] if added else None
 
     def _load_queue(self):
         """Restore the saved queue. Nothing here may raise, or start a download."""

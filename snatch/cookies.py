@@ -152,21 +152,36 @@ def extract_browser_cookies(browser, cookies_out):
         return None
 
 
+# Folders of the copies in use now, one copy in each.
+_copy_folders = set()
+
+
 def copy_cookies(path):
-    """A private copy of a cookies file, which the caller deletes; or None.
+    """A private copy of a cookies file, for drop_cookies later; or None.
 
     yt-dlp writes its --cookies file again as it exits. A lookup or a preview
     that ends during a download would put back the older cookies it read.
+
+    In a folder of its own (0700), so that once the folder is gone a yt-dlp
+    that outlives Snatch cannot write the copy again.
     """
-    fd, copy = tempfile.mkstemp(prefix="snatch-cookies-")  # 0600
+    folder = None
     try:
-        with os.fdopen(fd, "wb") as out, open(path, "rb") as source:
-            shutil.copyfileobj(source, out)
+        folder = tempfile.mkdtemp(prefix="snatch-cookies-")
+        _copy_folders.add(folder)
+        return shutil.copyfile(path, os.path.join(folder, "cookies.txt"))
     except OSError:
         log.warning("Could not copy the cookies file", exc_info=True)
-        os.unlink(copy)
+        if folder:
+            drop_cookies(folder)
         return None
-    return copy
+
+
+def drop_cookies(*folders):
+    """Delete these copies' folders; without any, every copy there is."""
+    for folder in folders or tuple(_copy_folders):
+        shutil.rmtree(folder, ignore_errors=True)
+        _copy_folders.discard(folder)
 
 
 @contextlib.contextmanager
@@ -180,8 +195,7 @@ def lookup_cookies(args):
         yield ["--cookies", copy] if copy else []
     finally:
         if copy:
-            with contextlib.suppress(OSError):
-                os.unlink(copy)
+            drop_cookies(os.path.dirname(copy))
 
 
 def run_lookup(base_cmd, cookie_args, query, timeout):
@@ -190,15 +204,28 @@ def run_lookup(base_cmd, cookie_args, query, timeout):
         return run_captured([*base_cmd, *own_cookies, *query], timeout)
 
 
+# The age a cookies file got from a download, and the age it had before.
+_rewritten = {}
+
+
 def cookie_source(args):
     """What identifies the cookie source `args` names: for a file, its age
     as well, so that a new file under an old name is a new source."""
     if args[:1] != ["--cookies"]:
         return list(args)
     try:
-        return [*args, os.stat(args[1]).st_mtime_ns]
+        age = os.stat(args[1]).st_mtime_ns
     except OSError:
         return list(args)
+    return [*args, _rewritten.get((args[1], age), age)]
+
+
+def cookies_rewritten(args, source):
+    """A download using `args` has ended, and yt-dlp wrote the file again.
+    It is still the `source` it was when the download began."""
+    now = cookie_source(args)
+    if now != source and len(now) == len(source) == 3:
+        _rewritten[args[1], now[2]] = source[2]
 
 
 def get_cookie_args(cookies_file, browser):

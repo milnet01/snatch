@@ -232,11 +232,12 @@ def contrast(one, other):
 
 def words_on(ground, theme, wanted=None):
     """The colour for words on `ground`: `wanted`, or the button's own, if
-    it can be read there, else whichever of the theme's colours reads best."""
-    wanted = wanted or theme.BUTTON_FG
-    if contrast(wanted, ground) >= LEAST_CONTRAST:
-        return wanted
-    return max((wanted, theme.FG, theme.BUTTON_FG, theme.BG),
+    it can be read there, else another of the theme's, else black or white."""
+    for colour in (wanted or theme.BUTTON_FG, theme.FG, theme.BUTTON_FG,
+                   theme.BG):
+        if contrast(colour, ground) >= LEAST_CONTRAST:
+            return colour
+    return max("#000000", "#ffffff",
                key=lambda colour: contrast(colour, ground))
 
 
@@ -287,19 +288,19 @@ def setup_styles(theme=None):
                    bordercolor=theme.ACCENT, focuscolor=theme.ACCENT,
                    font=("Helvetica", 9, "bold"), padding=(12, 6))
     style.map("TButton",
-              background=[("active", theme.ACCENT_HOVER), ("disabled", theme.BG_LIGHTER)],
-              foreground=[("active", words_on(theme.ACCENT_HOVER, theme)),
-                          ("disabled", theme.FG_DIM)])
+              background=[("disabled", theme.BG_LIGHTER), ("active", theme.ACCENT_HOVER)],
+              foreground=[("disabled", theme.FG_DIM),
+                          ("active", words_on(theme.ACCENT_HOVER, theme))])
 
     # Accent button (for primary actions)
     style.configure("Accent.TButton", background=theme.SUCCESS,
                    foreground=words_on(theme.SUCCESS, theme, theme.ACCENT_BUTTON_FG),
                    font=("Helvetica", 10, "bold"), padding=(15, 8))
     style.map("Accent.TButton",
-              background=[("active", theme.ACCENT_BUTTON_HOVER), ("disabled", theme.BG_LIGHTER)],
-              foreground=[("active", words_on(theme.ACCENT_BUTTON_HOVER, theme,
-                                              theme.ACCENT_BUTTON_FG)),
-                          ("disabled", theme.FG_DIM)])
+              background=[("disabled", theme.BG_LIGHTER), ("active", theme.ACCENT_BUTTON_HOVER)],
+              foreground=[("disabled", theme.FG_DIM),
+                          ("active", words_on(theme.ACCENT_BUTTON_HOVER, theme,
+                                              theme.ACCENT_BUTTON_FG))])
 
     # Small button style
     style.configure("Small.TButton", padding=(8, 4), font=("Helvetica", 8))
@@ -423,14 +424,15 @@ def _setup_plain_styles(style, theme):
     button("NavOn.TButton", theme.BG, theme.FG, theme.BG_LIGHTER,
            font=("Helvetica", 11, "bold"))
 
-    button("PickedOn.TButton", theme.BG_LIGHTER, theme.FG, theme.BG_LIGHTER,
+    chosen = words_on(theme.BG_LIGHTER, theme, theme.FG)
+    button("PickedOn.TButton", theme.BG_LIGHTER, chosen, theme.BG_LIGHTER,
            font=("Helvetica", 11, "bold"), border=theme.BORDER)
     button("Footer.Link.TButton", theme.BG_LIGHT, theme.FG, theme.BG_LIGHTER,
            font=("Helvetica", 11, "underline"), padding=(4, 3))
     # A column of page names, darker than the page.
     button("SideNav.TButton", theme.ENTRY_BG, theme.FG_DIM, theme.BG_LIGHT,
            padding=(10, 9))
-    button("SideNavOn.TButton", theme.BG_LIGHTER, theme.FG, theme.BG_LIGHTER,
+    button("SideNavOn.TButton", theme.BG_LIGHTER, chosen, theme.BG_LIGHTER,
            font=("Helvetica", 11, "bold"), padding=(10, 9))
     for name in ("SideNav.TButton", "SideNavOn.TButton"):
         style.configure(name, anchor="w", width=0)

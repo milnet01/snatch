@@ -10,10 +10,10 @@ from .platform_utils import app_data_dir, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles, words_on
 from .utils import (open_or_report, read_json_file, set_aside_files,
                     text_value, tighten_user_data_permissions, toggle_value,
-                    write_private_json)
+                    unread_files, write_private_json)
 from .player import PlayerMixin
 from .version import VersionMixin
-from .cookies import BROWSERS
+from .cookies import BROWSERS, drop_cookies
 from .downloader import SPEED_LIMITS, DownloaderMixin
 from .layouts.registry import DEFAULT_LAYOUT, LAYOUTS
 from .quality import BEST, is_choice
@@ -230,6 +230,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self.status_var.set("A damaged data file was put aside, not "
                                 f"deleted: {names}")
             set_aside_files.clear()
+        if unread_files():
+            self.status_var.set(
+                f"Could not read {', '.join(unread_files())}, so changes are "
+                "not saved there. Start Snatch again to retry.")
         self.check_js_runtime()
 
         # Drag & drop support
@@ -587,6 +591,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         if self.is_downloading:
             self.cancel_download()
         self._stop_player(blocking=True)
+        # A lookup still running would leave its copy of the sign-in cookies.
+        drop_cookies()
         self._stop_search_anim()
         self._save_config()
         self._save_queue()

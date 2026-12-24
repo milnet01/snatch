@@ -13,7 +13,7 @@ import threading
 
 from .theme import get_theme
 from .utils import format_duration
-from .cookies import copy_cookies, get_cookie_args
+from .cookies import copy_cookies, drop_cookies, get_cookie_args
 from .platform_utils import (open_path, no_window_kwargs, is_windows,
                              is_macos, find_mpv, find_ytdlp, install_hint)
 from .logging_setup import get_logger
@@ -91,6 +91,10 @@ class PlayerMixin:
     _mpv_log = None
     # The running player's own copy of the cookies file.
     _mpv_cookies = None
+    # Threads ending a player, which closing the window waits for. Longer than
+    # stop_processes takes, taskkill's own limit on Windows included.
+    _stopping = ()
+    STOP_WAIT_SEC = 30
     # Whether the window is fullscreen, and its geometry from before it was.
     _fullscreen = False
     _windowed_geometry = None
@@ -131,25 +135,31 @@ class PlayerMixin:
         self.mpv_socket_path = os.path.join(self._mpv_socket_dir, "ipc")
         return [f"--input-ipc-server={self.mpv_socket_path}"]
 
-    def _remove_ipc_socket_dir(self):
-        """Remove the socket, its private directory and the options file.
+    def _forget_player_files(self):
+        """Forget the files of this player. The function that deletes them.
 
-        The old code unlinked the socket unguarded, so a squatted path in a
-        sticky /tmp raised PermissionError out of _play_in_mpv -- a traceback
-        and no player. rmtree(ignore_errors) cannot (SNAT-0052).
+        Apart, because Windows cannot delete a file that mpv still has open.
+        rmtree(ignore_errors) does not raise on a squatted path in a sticky
+        /tmp, which once left no player at all (SNAT-0052).
         """
         socket_dir = getattr(self, "_mpv_socket_dir", None)
-        if socket_dir:
-            shutil.rmtree(socket_dir, ignore_errors=True)
-            self._mpv_socket_dir = None
+        cookies = self._mpv_cookies
+        used = self._mpv_ytdlp_conf, self._mpv_log
+        self._mpv_socket_dir = None
         self.mpv_socket_path = ""
-        used = self._mpv_ytdlp_conf, self._mpv_log, self._mpv_cookies
         self._mpv_ytdlp_conf = self._mpv_log = self._mpv_cookies = None
-        for path in filter(None, used):
-            try:
-                os.unlink(path)
-            except OSError:
-                log.debug("Removing %s failed", path, exc_info=True)
+
+        def delete():
+            if socket_dir:
+                shutil.rmtree(socket_dir, ignore_errors=True)
+            if cookies:
+                drop_cookies(os.path.dirname(cookies))
+            for path in filter(None, used):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    log.debug("Removing %s failed", path, exc_info=True)
+        return delete
 
     def _mpv_errors(self):
         """The error lines of the running player's log, without their tags."""
@@ -177,6 +187,7 @@ class PlayerMixin:
         lines = ["# coding: utf-8", "--remote-components ejs:github"]
         lines += [f"--js-runtimes {shlex.quote(r)}" for r in self._cached_runtimes]
         fd, path = tempfile.mkstemp(prefix="snatch-ytdlp-", suffix=".conf")
+        self._mpv_ytdlp_conf = path  # before the write, which may fail
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         return path
@@ -222,13 +233,13 @@ class PlayerMixin:
 
         try:
             ipc_args = self._make_ipc_socket_dir()
-            self._mpv_ytdlp_conf = self._write_ytdlp_conf()
+            self._write_ytdlp_conf()
             fd, self._mpv_log = tempfile.mkstemp(prefix="snatch-mpv-",
                                                  suffix=".log")
             os.close(fd)
         except OSError as exc:  # a full or read-only temporary folder
             log.warning("Could not prepare the player", exc_info=True)
-            self._remove_ipc_socket_dir()
+            self._forget_player_files()()
             self._show_player_message(f"Could not start the player:\n{exc}")
             return
 
@@ -310,7 +321,7 @@ class PlayerMixin:
             # nothing will use the socket directory, and the controls go
             # back to where they were.
             log.warning("Could not start mpv", exc_info=True)
-            self._remove_ipc_socket_dir()
+            self._forget_player_files()()
             self.play_pause_btn.config(text="Play")
             self.now_playing_var.set("")
             if self._ipc_supported():
@@ -473,7 +484,8 @@ class PlayerMixin:
 
         Asking, waiting and insisting happen on a worker: that is up to
         3 + 2 s, and more on Windows. `blocking=True` waits here, for the
-        app's own shutdown, where a daemon thread would be cut off.
+        app's own shutdown, where a daemon thread would be cut off: for this
+        player, and for any stopped just before.
         """
         if self.player_update_id:
             self.root.after_cancel(self.player_update_id)
@@ -487,17 +499,25 @@ class PlayerMixin:
 
         proc = self.mpv_process
         self.mpv_process = None
-        if proc:
+        delete_files = self._forget_player_files()
+
+        def stop():
             # Here because downloader imports layouts.base, which imports this.
             from .downloader import stop_processes
-            stop = ([proc], self.TERMINATE_GRACE_SEC, self.KILL_GRACE_SEC)
-            if blocking:
-                stop_processes(*stop)
-            else:
-                threading.Thread(target=stop_processes, args=stop,
-                                 daemon=True).start()
+            stop_processes([proc], self.TERMINATE_GRACE_SEC,
+                           self.KILL_GRACE_SEC)
+            delete_files()
 
-        self._remove_ipc_socket_dir()
+        if proc:
+            stopping = threading.Thread(target=stop, daemon=True)
+            stopping.start()
+            self._stopping = [t for t in self._stopping if t.is_alive()]
+            self._stopping.append(stopping)
+        else:
+            delete_files()
+        if blocking:
+            for thread in self._stopping:
+                thread.join(self.STOP_WAIT_SEC)
 
         self.player_paused = False
         self.play_pause_btn.config(text="Play")

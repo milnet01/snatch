@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **One link that needs a sign-in no longer turns your sign-in off for every other video.** (SNAT-0164)
+
+- **A playlist download says when some of its videos were in the folder already.** (SNAT-0164)
+  On Windows, this now also works for titles with characters such as Japanese.
+
+- **A history or settings file that cannot be opened for a moment is left alone, and not saved over.** (SNAT-0164)
+
+- **Every window names the format you picked from the full list, and a stopped video says why at once.** (SNAT-0164)
+
 - **Snatch refuses a save folder that yt-dlp would misread, instead of saving elsewhere.** (SNAT-0156)
 
 - **Refresh Cookies finds Firefox installed as a Flatpak or Snap, and gets expiry dates right.** (SNAT-0156)
@@ -92,6 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Side by side: the yt-dlp version stays on one line** (SNAT-0144)
 
 ### Security
+
+- **Closing Snatch during a search or lookup no longer leaves a copy of your sign-in cookies behind.** (SNAT-0164)
 
 - **On Windows, Snatch no longer runs a program planted in its current folder in place of a system one.** (SNAT-0156)
 

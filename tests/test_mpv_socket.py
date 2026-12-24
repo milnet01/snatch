@@ -158,7 +158,7 @@ def test_stopping_removes_the_directory(host):
     host._play_in_mpv("https://example.com/v.mp4")
     directory = host._mpv_socket_dir
 
-    host._stop_player()
+    host._stop_player(blocking=True)
 
     assert not os.path.exists(directory)
     assert host.mpv_socket_path == ""
@@ -219,7 +219,7 @@ def test_the_cookie_path_is_passed_as_a_single_pair(host, tmp_path):
     assert copy != str(cookies)
     with open(copy, encoding="utf-8") as f:
         assert f.read() == "# netscape"
-    host._stop_player()
+    host._stop_player(blocking=True)
     assert not os.path.exists(copy) and cookies.exists()
 
 

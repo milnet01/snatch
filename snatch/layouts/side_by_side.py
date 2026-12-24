@@ -9,7 +9,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from .plain import BODY, FROM_LIST, PlainLayout, fit_lines
-from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS
+from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS, quality_words
 from ..quality import (ANYWHERE, BEST, SOUND, choice_title, describe, heights,
                        nearest_choice, not_offered_text)
 from ..theme import THEMES
@@ -182,8 +182,8 @@ class SideBySideLayout(PlainLayout):
                               self._queue_font.measure, 1)
             state = entry["status"]
             details = [STATUS_WORDS.get(state, state.lower())]
-            if entry.get("choice"):
-                details.insert(0, choice_title(entry["choice"]))
+            if quality_words(entry):
+                details.insert(0, quality_words(entry))
             details = ", ".join(details)
             text = "\n".join(title + [details[0].upper() + details[1:]])
             if tree.item(iid, "text") != text:

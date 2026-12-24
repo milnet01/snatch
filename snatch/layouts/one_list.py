@@ -10,7 +10,8 @@ import tkinter as tk
 from tkinter import ttk
 
 from .plain import BIG_ENTRY, BODY, FROM_LIST, PlainLayout
-from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS, progress_text
+from ..downloader import (QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS, progress_text,
+                          quality_words)
 from ..quality import (ANYWHERE, BEST, SOUND, choice_title, describe, heights,
                        nearest_choice)
 from ..theme import THEMES, get_theme
@@ -307,8 +308,9 @@ class OneListLayout(PlainLayout):
         url, formats = self._found_url, app.formats
         if app._refuse_if_busy() or not app._url_is_usable(url, ""):
             return
-        app._queue_video(url, app.video_title or url, choice)
-        entry = app.download_queue[-1]
+        entry = app._queue_video(url, app.video_title or url, choice)
+        if entry is None:
+            return
         entry["formats"] = formats  # so the sizes shown are the ones fetched
         app.url_var.set("")
         app._process_queue(only=[entry])
@@ -506,8 +508,8 @@ class OneListLayout(PlainLayout):
         status = entry["status"]
         running = next((job for job in app.active_jobs
                         if job.entry is entry), None)
-        choice = entry.get("choice")
-        quality = f", {choice_title(choice)}" if choice else ""
+        words = quality_words(entry)
+        quality = f", {words}" if words else ""
         start = lambda: app._process_queue(only=[entry])  # noqa: E731
         remove = ("Remove", lambda: app._remove_from_queue([entry]))
         busy = app.is_downloading or app.is_processing_queue

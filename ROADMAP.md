@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=163 -->
+<!-- ants-roadmap-id-high-water: SNAT=166 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4387,7 +4387,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   - Fixed on 2026-12-24: two batches (0ccbf60, 0ce822f) and the documents
     (969f84f).
   - A third batch the same day: A9 A22 A30 A56 C23 C38 C41.
-  - Left in the app, each rare: A33 A48 A49 A50 A51 A52 A58 A59 B33.
+  - Left in the app, each rare: A33 A50 A51 A52 A58 A59 B33.
   - Left in scripts and packaging: C20 C30 C31 C32 C33 C35 C36 C42 C43 C49 C50
     C53 C55. Decide C18 and C19 with SNAT-0157.
   - Need a Windows run: A7 A29 B22 C13 C24 C25 C26 C52 C54. Need a Mac: A36 A37
@@ -4474,12 +4474,50 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Lanes: tests.
 
 - 📋 [SNAT-0163] **Finish the December review: readability, and a second look at the fixes.**
-  - Run review-readability, then review-code --since (the tag review-code-last is at the commit already reviewed).
+  - The second look at the fixes is done, 2026-12-24: SNAT-0164 to SNAT-0166. Left: review-readability.
   - What was left out: not-reviewed.md in the folder below.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
   **Layman:** Have fresh eyes check that the code is easy to follow, and that the December repairs broke nothing.
   Kind: chore.
   Source: review-code-2026-12-23.
+  Priority: 3 — Small, or rare.
+  Lanes: app.
+
+- ✅ [SNAT-0164] **Faults the second review found in the December repairs.**
+  - Cookies: a copy left behind at close, sign-in turned off by one link, a link forgotten after a download.
+  - Data files that fail to open once stay in place. A playlist is judged by all its files. mpv is waited for (rows A48 and A49).
+  - Rows and checks: docs/reviews/local/review-code-2026-12-24/ (this PC only).
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-24: tests in test_review_2026_12d.py seen red on 63deca2.
+  **Layman:** A second look at the repairs found some that caused a new fault or did only half the job. Those are mended.
+  Kind: fix.
+  Source: review-code-2026-12-24.
+  Priority: 2 — A fault a user will meet.
+  Lanes: app.
+
+- 📋 [SNAT-0165] **Rare faults left from the 2026-12-24 review.**
+  - On Windows with Python 3.10 or 3.11, run from source, programs are still looked up in the current folder.
+  - An older Snatch open beside a newer one can save the same queue. Two windows finishing at once can drop a History entry.
+  - History rows of the wrong kind are dropped without a .bad copy. A file set aside after start-up is not announced.
+  - The file picker stays open after Snatch closes, and an odd folder name can stop it or be altered.
+  - An unreadable cookies file is dropped for a lookup without a word. An old Firefox folder wins over the live Snap or Flatpak one.
+  - A second try after a stranded Windows update gives the wrong message. A backup named snatch.exe.old is still deleted. The AppImage deletes a yt-dlp the distro package shares.
+  - A channel link without @ or /c/ is not understood. "Nothing was downloaded" is said even when subtitles were.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Small things from the second review that few people will ever meet.
+  Kind: fix.
+  Source: review-code-2026-12-24.
+  Priority: 3 — Small, or rare.
+  Lanes: app.
+
+- 💭 [SNAT-0166] **Decide: how readable words on coloured buttons and rows must be.**
+  - Waiting-on: user (Should every word on a coloured button or selected row reach a contrast of 4.5 to 1?, 2026-12-24).
+  - Recommendation: yes. The floor is 3 to 1 now, meant for large words. In the Dark theme the red buttons and selected rows measure 3.83.
+  - The change is LEAST_CONTRAST in theme.py, used for plain buttons too. White words on the red buttons would turn black in Dark, and other themes change alike. Show a picture first.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** Some words on coloured buttons are readable but not strong. Making them stronger changes how the buttons look.
+  Kind: chore.
+  Source: review-code-2026-12-24.
   Priority: 3 — Small, or rare.
   Lanes: app.
 
