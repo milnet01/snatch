@@ -20,8 +20,9 @@ cd "$REPO_ROOT"
 # `[ ! -s "$runtime" ]` -- non-emptiness -- so once a file landed it was
 # trusted forever, whatever it was.
 #
-# To move a pin: change the version, run the build, and replace the digest
-# with the one the mismatch message prints. Do not delete the check.
+# To move a pin: change the version, delete the cached file (appimagetool, or
+# .cache/runtime-<arch>), run the build, and replace the digest with the one the
+# mismatch message prints. Do not delete the check.
 APPIMAGETOOL_VERSION="${APPIMAGETOOL_VERSION:-1.9.1}"
 TYPE2_RUNTIME_VERSION="${TYPE2_RUNTIME_VERSION:-20251108}"
 [ "$(uname -s)" = "Linux" ] || { echo "build-linux.sh must run on Linux" >&2; exit 1; }

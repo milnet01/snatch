@@ -157,6 +157,7 @@ def pick(choice, formats):
                          and _short_side(row) == _height(choice)],
                         _plays_anywhere, bool)
         sound = _last(sounds, bool)
+        # Other sound inside an MP4 may not play on an old device.
         if picture and _plays_anywhere(picture):
             sound = plain_sound or sound
     if picture is None:

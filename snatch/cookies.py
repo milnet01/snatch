@@ -224,6 +224,7 @@ def cookies_rewritten(args, source):
     """A download using `args` has ended, and yt-dlp wrote the file again.
     It is still the `source` it was when the download began."""
     now = cookie_source(args)
+    # Three parts: cookie_source could read the file's age both times.
     if now != source and len(now) == len(source) == 3:
         _rewritten[args[1], now[2]] = source[2]
 

@@ -146,15 +146,9 @@ esac
 echo "==> fetching binaries for $uname_s/$uname_m (ffmpeg: $ffmpeg_slug)"
 mkdir -p "$BIN_DIR"
 
-# The cache is keyed on the source URL, not the destination filename: the
-# filename carries no version, so a bump would silently reuse the old binary.
-# CI never sees a stale cache (a fresh checkout has no bin/), so this only
-# matters to a maintainer re-running locally. URL stamps do that
-# and were then superseded by the content check below, which catches a pin
-# change and a tampered file alike; the last stamp reader went with SNAT-0065.
 # True when $1 already exists with the SHA-256 $2 -- the cache is keyed on
-# CONTENT, so a tampered or truncated cached file is re-fetched rather than
-# trusted because a stamp file happens to agree.
+# CONTENT, since the filename carries no version: after a pin change, or if the
+# file was tampered with or truncated, it is fetched again.
 cached_ok() {
     [ -s "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]
 }

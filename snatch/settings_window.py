@@ -204,6 +204,7 @@ class SettingsWindow(tk.Toplevel):
         self._layout_changed = True
         self.app.change_layout(self._layout_name.get())
 
+    # The browse methods refresh this window themselves, once a path is chosen.
     def _change_folder(self):
         self.app.browse_folder()
 

@@ -85,6 +85,7 @@ class SideBySideLayout(PlainLayout):
             row=2, column=1, pady=(4, 8))
         pages.bind("<Configure>", lambda e: self._disclaimer.config(
             wraplength=max(e.width - 2 * MARGIN_PX, 100)))
+        # build_search_page, run by _build_notebook, made this list.
         self._around_player += [sidebar, downloads, status, self._disclaimer]
 
     def _build_sidebar(self, parent):
@@ -296,6 +297,7 @@ class SideBySideLayout(PlainLayout):
             tree.selection_set(choice)
             tree.see(choice)
         named = choice not in (BEST, FROM_LIST)
+        # A playlist keeps show_playlist's "Download selected".
         if not self.app.playlist_entries:
             self.app.download_btn.config(
                 text=f"Download {choice_title(choice).lower()}"

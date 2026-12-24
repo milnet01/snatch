@@ -168,7 +168,7 @@ def _check_icon():
 
 
 def _check_private_write():
-    # The exact path config.json, history.json and cookies.txt take.
+    # The write that config.json, history.json, queue.json and cookies.txt take.
     directory = tempfile.mkdtemp(prefix="snatch-selftest-")
     try:
         target = os.path.join(directory, "config.json")
@@ -198,7 +198,7 @@ def _check_package_data():
 
 def _check_update_signature():
     # A build whose cryptography lost its native module would refuse every
-    # update as unverifiable, and nothing else would notice (INV-12).
+    # update as unverifiable, and nothing else would notice (SNAT-0038 INV-12).
     from .update_key import public_key
     public_key().verify(base64.b64decode(SELFTEST_SIGNATURE, validate=True),
                         SELFTEST_MANIFEST)

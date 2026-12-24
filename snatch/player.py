@@ -67,7 +67,7 @@ class PlayerMixin:
     play_pause_btn, fullscreen_btn, now_playing_var, player_time_var,
     seek_var, volume_var, cookies_file_var, browser_var, mpv_process,
     mpv_socket_path, player_update_id, player_paused, _user_seeking,
-    _is_valid_url(), cancel_download(), _play_search_result(),
+    layout, _bind_escape(), _is_valid_url(), _play_search_result(),
     _ensure_runtime_cache() and _cached_runtimes.
     """
 
@@ -136,7 +136,7 @@ class PlayerMixin:
         return [f"--input-ipc-server={self.mpv_socket_path}"]
 
     def _forget_player_files(self):
-        """Forget the files of this player. The function that deletes them.
+        """Forget this player's files and return the function that deletes them.
 
         Apart, because Windows cannot delete a file that mpv still has open.
         rmtree(ignore_errors) does not raise on a squatted path in a sticky
@@ -379,8 +379,8 @@ class PlayerMixin:
 
         Reaching Windows means a named-pipe client rather than AF_UNIX, which
         is a feature and not this fix. Where this is False, the player
-        controls are disabled with a visible reason (see the player
-        controls in tabs/search.py).
+        controls are disabled with a visible reason (see
+        Layout.build_player in layouts/base.py).
         """
         return not is_windows() and hasattr(socket, "AF_UNIX")
 

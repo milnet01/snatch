@@ -101,6 +101,8 @@ class DownloadTabMixin:
         if self.refresh_cookies_btn.winfo_exists():
             self.refresh_cookies_btn.config(state=tk.NORMAL)
         if extracted:
+            # A selected browser beats this file (STANDARDS.md 12.3), so it
+            # is used once the browser is "none".
             self.cookies_file_var.set(extracted)
             self.status_var.set("Cookies refreshed from browser")
         else:

@@ -132,9 +132,9 @@ else:
     )
 
 # ── macOS .app bundle ─────────────────────────────────────────────────
-# Only meaningful on darwin; the workflow wraps this in a .dmg. The bundle is
-# unsigned and un-notarised, so Gatekeeper blocks a first double-click —
-# README documents the Open Anyway step.
+# Only meaningful on darwin; scripts/build-macos.sh wraps this in a .dmg. The
+# bundle is unsigned and un-notarised, so Gatekeeper blocks a first
+# double-click — README documents the Open Anyway step.
 if IS_MACOS:
     app = BUNDLE(
         app_target,

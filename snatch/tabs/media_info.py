@@ -1,4 +1,4 @@
-"""Media Info tab UI and ffprobe integration"""
+"""Media Info tab logic and ffprobe integration"""
 
 import os
 import subprocess

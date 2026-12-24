@@ -24,9 +24,9 @@ ZENITY_DIALOG_TIMEOUT_SEC = 300
 def atomic_private_write(path):
     """Write `path` atomically, owner-only (0o600), yielding a text handle.
 
-    Used for config.json, cookies.txt and history.json. The content goes to a
-    fresh temp file whose mode is set explicitly, and os.replace installs that
-    inode, so the 0o600 holds whatever mode an existing target had (the mode
+    Used for config.json, cookies.txt, history.json and queue.json. The content
+    goes to a fresh temp file whose mode is set explicitly, and os.replace
+    installs that inode, so the 0o600 holds whatever mode an existing target had (the mode
     argument of os.open applies only when a file is created).
 
     Nothing is destroyed until a complete file is ready to take its place, so
@@ -354,6 +354,8 @@ def open_or_report(path, what="the location"):
     it refuses to start, and each caller used to let that pass silently or
     handle it alone (SNAT-0106 follow-up). Returns True when it was opened.
     """
+    # Imported here: selftest.py imports this module and must still start where
+    # tkinter is broken, and a test can replace platform_utils.open_path.
     from tkinter import messagebox
     from .platform_utils import open_path
     try:

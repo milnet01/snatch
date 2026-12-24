@@ -92,8 +92,8 @@ jobs:
 
       # F821 and friends are what actually catch the SNAT-0041 shape: a name
       # called inside a method with no import for it. compileall parses it and
-      # the import check above imports the module fine -- the NameError only
-      # fires when that widget is built. Measured 2026-09-02 by reproducing the
+      # the import check in build-linux imports the module fine -- the NameError
+      # only fires when that widget is built. Measured 2026-09-02 by reproducing the
       # bug: both missed it, `ruff --select F821` found it.
       #
       # Deliberately NOT the whole F family. F401 fires on the tkinterdnd2
@@ -323,8 +323,8 @@ jobs:
       # a download can be checked against what this job published. Hashed
       # from each file's own directory so the names in the file are bare,
       # which is what `sha256sum -c` matches against in a downloads folder.
-      # Three assets, matching PLATFORM_ASSETS in scripts/sign-release.py;
-      # change both together.
+      # The files: list below and PLATFORM_ASSETS in scripts/sign-release.py
+      # name the same set; change all three together.
       - name: Write SHA256SUMS
         run: |
           for f in artifacts/snatch-linux/Snatch-*.AppImage \

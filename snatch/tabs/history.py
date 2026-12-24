@@ -1,4 +1,4 @@
-"""History tab UI and download history management"""
+"""History tab logic and download history management"""
 
 import os
 import tkinter as tk
@@ -31,12 +31,8 @@ class HistoryTabMixin:
         """Load history from cache or JSON file"""
         if self._history_cache is not None:
             return self._history_cache
-        # Nothing here may raise. _load_history_into_tree calls this from
-        # _create_history_tab, which runs inside SnatchApp.__init__ — so an
-        # unreadable or malformed history.json used to stop the app launching
-        # at all, with no UI route to repair it. Only FileNotFoundError and
-        # JSONDecodeError were caught; PermissionError, UnicodeDecodeError,
-        # IsADirectoryError and valid-but-wrong-shaped JSON all escaped.
+        # Nothing here may raise: this also runs inside SnatchApp.__init__, where
+        # a bad history.json must not stop the app launching.
         self._history_cache = []
         data = read_json_file(self.history_file, set_aside_as=list)
         self._history_cache = [e for e in data or [] if isinstance(e, dict)]
@@ -45,10 +41,8 @@ class HistoryTabMixin:
     def _save_history(self, history):
         """Save history to disk, then update the cache. False if it failed.
 
-        The order matters: the cache used to be assigned first, so a failed
-        write left memory and disk disagreeing and the user looking at a
-        healthy list that was not saved. And the failure was swallowed
-        entirely, so both callers reported success.
+        In that order, so a failed write does not leave the cache showing
+        what the disk lacks.
         """
         try:
             write_private_json(self.history_file, history)

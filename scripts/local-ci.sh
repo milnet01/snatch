@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Local CI gate — run this before every push.
 #
-# It does NOT re-describe the pipeline. It lints and then EXECUTES
-# .github/workflows/ci.yml itself, via `act`, so it cannot drift away from
-# what GitHub will run. A hand-written mirror of a pipeline goes green on a
-# pipeline that will fail; that is the failure mode this avoids.
+# It lints, then EXECUTES .github/workflows/ci.yml itself via `act`, so that
+# part cannot drift away from what GitHub will run. A hand-written mirror of a
+# pipeline goes green on a pipeline that will fail.
+#
+# The lint steps are such a mirror, kept by hand and covering only part of the
+# static-checks job: ruff, pip-audit, zizmor and the tests are among what
+# --lint leaves out.
 #
 # What it can and cannot do is stated plainly at the end. `act` runs Linux
 # containers, so the Windows and macOS jobs are NOT executed here — no tool on

@@ -378,7 +378,9 @@ def _group_lives(group):
 
 def stop_processes(procs, terminate_grace_sec, kill_grace_sec,
                    clock=time.monotonic):
-    """Ask every process to stop, then insist. Called on the main thread.
+    """Ask every process to stop, then insist: yt-dlp's, or the player's.
+
+    May run on a worker thread, so it must not touch Tk.
 
     The deadlines are shared, so the window waits no longer for three
     processes than for one. On POSIX the signal goes to the process group,
@@ -435,6 +437,7 @@ class DownloadJob:
         self.format_spec = format_spec
         self.options = options
         self.audio_only = audio_only
+        # Only forces an MP4 container (--merge-output-format mp4).
         self.merge = merge
         self.history_title = history_title
         self.history_format = history_format
@@ -502,12 +505,12 @@ class DownloaderMixin:
     PROBE_TIMEOUT_SEC = 60
     # One HTTPS GET for the preview image, on a worker thread.
     THUMBNAIL_TIMEOUT_SEC = 10
-    # Cancellation ladder: ask, then insist. The download itself is
-    # deliberately unbounded -- its duration is the user's file size --
-    # so these two are what actually bound it (CLAUDE.md).
     # True in a copy that found another running copy holding queue.json's
     # lock: it neither restores nor saves the queue (SNAT-0105).
     queue_locked_out = False
+    # Cancellation ladder: ask, then insist. The download itself is
+    # deliberately unbounded -- its duration is the user's file size --
+    # so these two are what actually bound it.
     TERMINATE_GRACE_SEC = 3
     KILL_GRACE_SEC = 2
     # How long a worker waits for yt-dlp to exit once its output has closed.
@@ -1418,7 +1421,7 @@ class DownloaderMixin:
 
     def _start_download(self, format_spec, audio_only=False, merge=False):
         # The disabled download_btn is not the control it looks like:
-        # app.py binds <Control-d> to download_selected regardless of widget
+        # app.py binds <Control-d> to layout.download regardless of widget
         # state, and the Quick Select buttons are never stored on self and so
         # are never disabled. Without this guard a second download would run
         # alongside the first and fight over the progress bar. The queue
@@ -1771,6 +1774,7 @@ class DownloaderMixin:
         self._last_queue_draw = now
         running = [job for job in self.active_jobs if job.entry is not None]
         for job in running:
+            # Draws the percentage _job_progress stored without drawing it.
             self._set_row_status(job.entry, job.entry["status"])
         rows = self._running_rows()
         percent = queue_percent(rows,

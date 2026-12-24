@@ -131,6 +131,7 @@ class OneListLayout(PlainLayout):
         self._build_notebook(pages, MARGIN_PX)
         self._build_disclaimer(parent, app.DISCLAIMER_WRAP_PX).grid(
             row=3, column=0, pady=6)
+        # build_search_page, run by _build_notebook, made this list.
         self._around_player += [header, tools, footer, self._disclaimer]
 
     def _build_header(self, parent):
@@ -479,7 +480,8 @@ class OneListLayout(PlainLayout):
         """(key, title, actions, state) for each video the filter keeps."""
         app = self.app
         items = []
-        # It stops every download, and keeps waiting ones from starting.
+        # Cancel stops every download and keeps waiting ones from starting, so
+        # it says "all" when that is more than one download.
         alone = len(app.active_jobs) < 2 and not (
             app.is_processing_queue
             and any(e["status"] == "Pending" for e in app._running_rows()))

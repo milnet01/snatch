@@ -32,8 +32,8 @@ def main(require_bundled=False):
     # These run UNCONDITIONALLY, not behind `if pu.is_frozen():`: sys.frozen
     # is set only inside a PyInstaller bundle, and every caller (see the
     # module docstring) runs this as a plain script before PyInstaller.
-    # Each build script fetches the bundled binaries first, so by the time
-    # this runs they are on disk.
+    # Each build script fetches the bundled binaries before running this;
+    # scripts/local-ci.sh does not, so only --require-bundled may demand them.
     assert os.path.isdir(pu.app_data_dir()), \
         f"app_data_dir must exist: {pu.app_data_dir()}"
 

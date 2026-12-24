@@ -251,7 +251,7 @@ def install_and_relaunch(app, installer, temp_path):
     app._shutdown_state()
     installer.install(temp_path)
     # The new copy starts as this one exits and must be able to take the
-    # queue lock (SNAT-0105).
+    # queue lock (SNAT-0105). getattr: a test's stand-in app has none.
     lock = getattr(app, "queue_lock", None)
     if lock is not None:
         lock.release()

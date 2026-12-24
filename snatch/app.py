@@ -215,6 +215,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                                                     "snatch.lock"))
         self.queue_locked_out = not self.queue_lock.acquire()
         self._load_queue()
+        # One status line: each message here replaces the one before it.
         if self.queue_locked_out:
             why = ("Snatch cannot write to its own folder, so it"
                    if self.queue_lock.unusable
@@ -304,12 +305,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
 
     def _load_config(self):
         """Load saved settings from config file"""
-        # Nothing here may raise. This runs inside SnatchApp.__init__ before
-        # any window exists, so an unreadable or malformed config.json stopped
-        # the app launching at all, with no UI route to repair it. Only
-        # FileNotFoundError and JSONDecodeError were caught; PermissionError,
-        # IsADirectoryError, UnicodeDecodeError and valid-but-wrong-shaped
-        # JSON all escaped. Same fix history.json took in _load_history.
+        # Nothing here may raise: this runs inside SnatchApp.__init__, where
+        # a bad config.json must not stop the app launching.
         data = read_json_file(self.config_file, set_aside_as=dict)
         return data or {}
 
@@ -464,7 +461,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         self._settings_window = SettingsWindow(self)
 
     def _rebuild_window(self):
-        """Destroy every widget and build them again, for a change of theme.
+        """Destroy every widget and build them again: new theme or layout.
 
         Running downloads and the queue carry on. A video that was found, and
         the search results, are dropped with the widgets that showed them.

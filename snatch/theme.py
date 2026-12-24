@@ -26,6 +26,7 @@ class DarkTheme:
     SUBTITLE_ON = "#66bbff"
     SPONSORBLOCK_ON = "#2ecc71"
     KNOB = "#ffffff"
+    # Words and hover of Accent.TButton, which sits on SUCCESS, not ACCENT.
     ACCENT_BUTTON_FG = "#000000"
     ACCENT_BUTTON_HOVER = "#6ee6b8"
 
@@ -362,7 +363,7 @@ def setup_styles(theme=None):
               fieldbackground=[("readonly", theme.ENTRY_BG)],
               foreground=[("readonly", theme.FG)])
 
-    # Checkbutton style for dark theme
+    # Checkbutton style
     style.configure("Dark.TCheckbutton",
                    background=theme.BG,
                    foreground=theme.FG,
@@ -371,7 +372,7 @@ def setup_styles(theme=None):
               background=[("active", theme.BG)],
               foreground=[("active", theme.FG)])
 
-    # Radiobutton style for dark theme
+    # Radiobutton style
     style.configure("Dark.TRadiobutton",
                    background=theme.BG,
                    foreground=theme.FG,
@@ -382,7 +383,7 @@ def setup_styles(theme=None):
 
     _setup_plain_styles(style, theme)
 
-    # Scale style for dark theme
+    # Scale style
     style.configure("TScale",
                    background=theme.BG,
                    troughcolor=theme.BG_LIGHT)
@@ -404,6 +405,7 @@ def _setup_plain_styles(style, theme):
         # clam draws a light and a dark edge; one colour makes them flat.
         style.configure(name, background=background, foreground=foreground,
                         bordercolor=border, lightcolor=background,
+                        # The keyboard focus ring borrows VIDEO_ONLY.
                         darkcolor=background, focuscolor=theme.VIDEO_ONLY,
                         font=font, padding=padding)
         style.map(name,

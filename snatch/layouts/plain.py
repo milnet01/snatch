@@ -1,7 +1,7 @@
 """What the layouts built around plain choices share.
 
-OneStepLayout and the layouts after it look a video up, offer it in plain
-qualities, and show search results as pictures with two lines of text. This
+Every layout but Classic looks a video up, offers it in plain
+qualities, and shows search results as pictures with two lines of text. This
 module holds those parts; each layout places them.
 """
 
@@ -478,7 +478,10 @@ class PlainLayout(Layout):
         app._add_to_queue(choice, app.video_title, picked)
 
     def search_choice(self):
-        """The quality a search result is queued in."""
+        """The remembered quality as this layout can show it.
+
+        A search result, or a link not looked up, is queued in it.
+        """
         return self.app.quality
 
     # ── Search page ──────────────────────────────────────────────────

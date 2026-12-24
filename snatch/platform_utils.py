@@ -149,7 +149,8 @@ def is_package_install():
 
 
 def app_data_dir():
-    """Directory for user data (config.json, history.json, cookies.txt, downloads).
+    """Directory for user data (config.json, history.json, queue.json,
+    cookies.txt, downloads).
 
     Frozen Windows .exe: the directory containing the .exe, so the app stays
     portable — copy the .exe and its data travels with it.

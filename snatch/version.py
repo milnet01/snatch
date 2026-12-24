@@ -26,6 +26,7 @@ log = get_logger(__name__)
 # `yt-dlp --version` is a local exec that answers immediately or not at all.
 VERSION_PROBE_TIMEOUT_SEC = 10
 # One HTTPS round-trip to the GitHub releases API, on a background thread.
+# Also the per-read timeout of Snatch's own update downloads.
 UPDATE_CHECK_TIMEOUT_SEC = 10
 
 # yt-dlp's NIGHTLY channel, matching scripts/fetch-binaries.sh.
@@ -210,7 +211,8 @@ class VersionMixin:
     Expects the host class to have: root, version_var, status_var,
     ytdlp_update_btn, app_update_btn, ytdlp_current_version, ytdlp_latest_version,
     available_app_version, dismissed_app_version, app_update_offer,
-    update_installer, ytdlp_offer_shown, _update_dialog and _save_config().
+    update_installer, ytdlp_offer_shown, layout, _update_dialog and
+    _save_config().
     """
 
     def check_app_update(self):
@@ -501,12 +503,8 @@ class VersionMixin:
         if newer:
             self._prompt_update()
         elif updated_ytdlp_path():
-            # is_frozen() dropped here for the same reason as in
-            # _refresh_idle_button: fetched copies now live under
-            # bin/updated/ from source too, so there is a bundled copy to
-            # revert to on both paths. The two guards must agree — this one
-            # decides whether the click does anything, the other whether the
-            # button is even offered.
+            # Must match the guard in _refresh_idle_button: that one decides
+            # whether the button is offered, this one what a click does.
             self._prompt_revert()
 
     def _prompt_update(self):

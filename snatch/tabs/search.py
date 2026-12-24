@@ -1,4 +1,4 @@
-"""Search tab UI and YouTube search logic"""
+"""YouTube search logic for the Search tab"""
 
 import base64
 import json
@@ -246,8 +246,8 @@ class SearchTabMixin:
                        cookie_state, generation=None):
         """Run yt-dlp search in background.
 
-        `generation` is the token _search issued. Clearing the search or
-        starting another bumps it, and a result that arrives under an older
+        `generation` is the token _perform_search issued. Clearing the search
+        or starting another bumps it, and a result that arrives under an older
         one is dropped on the main thread (SNAT-0107).
         """
         if generation is None:
