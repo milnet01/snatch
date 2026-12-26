@@ -146,7 +146,7 @@ def test_a_file_that_cannot_be_opened_once_is_kept(tmp_path, monkeypatch, unread
 def test_a_playlist_is_judged_by_all_its_files(
         host, tmp_path, monkeypatch, there, failed, noted):
     paths = tmp_path / "paths"
-    paths.write_text(f"{tmp_path / 'A.mp4'}\n{tmp_path / 'B.mp4'}\n")
+    paths.write_text(f"NAxNA {tmp_path / 'A.mp4'}\nNAxNA {tmp_path / 'B.mp4'}\n")
     (tmp_path / "B.mp4").write_text("")
     monkeypatch.setattr(downloader.subprocess, "Popen", lambda cmd, **kw: FakeProc(
         [f"[download] {tmp_path / name} has already been downloaded\n"

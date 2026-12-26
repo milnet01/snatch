@@ -18,16 +18,17 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 from .utils import format_duration, format_filesize, clear_treeview
-from .cookies import (cookie_source, cookies_rewritten,
-                      extract_browser_cookies, get_cookie_args, run_lookup)
-from .platform_utils import (find_ytdlp, find_ffmpeg, find_jsruntime,
-                             is_windows, install_hint, no_window_kwargs)
+from .cookies import (cookie_source, cookies_rewritten, get_cookie_args,
+                      run_lookup)
+from .platform_utils import (find_ytdlp, find_ffmpeg, find_ffprobe,
+                             find_jsruntime, is_windows, install_hint,
+                             no_window_kwargs)
 from .logging_setup import get_logger
 from .layouts.base import Layout
 from .quality import (SOUND_ONLY, best_spec, choice_title, exactly,
                       history_label, is_choice, job_args)
 from .version import _open_https
-from .utils import read_json_file, write_private_json
+from .utils import read_json_file, run_captured, write_private_json
 
 log = get_logger(__name__)
 
@@ -50,6 +51,9 @@ OUTPUT_TEMPLATE = "%(title).180B.%(ext)s"
 # Two videos with one title would write one file. yt-dlp's lock does not stop
 # that: sanitize_open falls back to a plain open, and never locks on Windows.
 PARALLEL_OUTPUT_TEMPLATE = "%(title).180B [%(id)s].%(ext)s"
+# What yt-dlp prints for each finished file: its picture size, then its path.
+FINISHED_FILE_TEMPLATE = "%(width)sx%(height)s %(filepath)s"
+FILE_SIZE_CHECK_TIMEOUT_SEC = 30
 # yt-dlp output lines never shown in the status bar. [Cookies] lines can name
 # the browser's cookie-store path (STANDARDS.md 5.2).
 STATUS_HIDDEN_PREFIXES = ("[debug]", "[Cookies]")
@@ -426,6 +430,27 @@ def is_single_video_link(url):
     return "v" in query or (host == "youtu.be" and len(parts.path) > 1)
 
 
+def short_side(size):
+    """The shorter side of a "1920x1080", which names its quality; or None."""
+    sides = re.fullmatch(r"(\d+)x(\d+)", size)
+    return min(map(int, sides.groups())) if sides else None
+
+
+def file_short_side(path):
+    """The shorter side of the picture in a video file, or None."""
+    try:
+        found = run_captured(
+            [find_ffprobe(), "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x",
+             "--", os.path.realpath(path)], FILE_SIZE_CHECK_TIMEOUT_SEC)
+    except (OSError, subprocess.SubprocessError):
+        log.warning("Could not read the picture size of a file", exc_info=True)
+        return None
+    # A file in a transport stream lists its picture more than once.
+    lines = found.stdout.split()
+    return short_side(lines[0]) if lines else None
+
+
 class DownloadJob:
     """One running download. `entry` is its queue row, or None if single."""
 
@@ -457,6 +482,9 @@ class DownloadJob:
         # and whether a playlist had both those and new ones.
         self.already_there = set()
         self.partly_there = False
+        # "1080p" once the plain name turned out to be taken by a file of
+        # another quality (SNAT-0159); it then goes into the file name.
+        self.quality_in_name = ""
 
 
 class DownloaderMixin:
@@ -697,14 +725,6 @@ class DownloaderMixin:
                                        url: source}
         if cookies_unreadable(stderr):
             self.failed_cookie_args = source
-
-    def _extract_browser_cookies(self, browser):
-        """Write `browser`'s cookies to cookies.txt; its path, or None.
-
-        Blocking (a database copy and query) and Tk-free, so it runs on a
-        worker thread; the caller sets cookies_file_var on the main thread.
-        """
-        return extract_browser_cookies(browser, self.cookies_path)
 
     def check_js_runtime(self):
         """Warn only if NO JavaScript runtime is available at all.
@@ -1485,6 +1505,9 @@ class DownloaderMixin:
         options = job.options
         template = (PARALLEL_OUTPUT_TEMPLATE if options["parallel"]
                     else OUTPUT_TEMPLATE)
+        if job.quality_in_name:
+            template = template.replace(
+                ".%(ext)s", f" ({job.quality_in_name}).%(ext)s")
 
         cmd = self._get_base_cmd()
         cmd.extend(self._get_cookie_args(options["cookie_state"], job.url))
@@ -1529,136 +1552,23 @@ class DownloaderMixin:
         # progress text does not give reliably. --print-to-file, unlike
         # --print, does not imply --quiet, so the progress lines stay.
         if job.path_file:
-            cmd.extend(["--print-to-file", "after_move:filepath",
+            cmd.extend(["--print-to-file",
+                        "after_move:" + FINISHED_FILE_TEMPLATE,
                         job.path_file])
 
         cmd.extend(["--", job.url])
         return cmd
 
     def _download_thread(self, job):
+        """Worker: download a job, then hand the result to the main thread."""
         try:
-            log.info("Downloading %s into %s, format %s", job.url,
-                     job.save_path, job.format_spec)
-            job.path_file = self._make_path_file()
-            cmd = self._download_cmd(job)
-            cookie_args = self._get_cookie_args(
-                job.options["cookie_state"], job.url)
-            source = cookie_source(cookie_args)
-
-            # Bound to a local as well as to the job: the local is this
-            # thread's own handle, and cancel_download only reads job.proc.
-            # A session of its own, so cancelling can stop yt-dlp's ffmpeg
-            # children with it (SNAT-0105). utf-8 with replacement: the
-            # locale's codec can raise on a title, which killed the reader.
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                bufsize=1,
-                **self._new_session_kwargs(),
-                **no_window_kwargs()
-            )
-            job.proc = proc
-            # A cancel that ran before job.proc was set could not reach this
-            # process, so it is honoured here, with the kill step.
-            if job.cancelled:
-                stop_processes([proc], self.TERMINATE_GRACE_SEC,
-                               self.KILL_GRACE_SEC)
-
-            try:
-                # Throttle UI updates to avoid flooding the event loop
-                last_ui_update = 0
-                pending_progress = None
-                pending_status = None
-                tail = collections.deque(maxlen=self.FAILURE_TAIL_LINES)
-
-                for line in proc.stdout:
-                    if job.cancelled:
-                        break
-
-                    line = line.strip()
-                    if line:
-                        tail.append(line)
-                        if self.SUBTITLE_WARNING in line:
-                            job.subtitles_skipped = True
-                        there = ALREADY_THERE_RE.fullmatch(line)
-                        if there:
-                            job.already_there.add(os.path.basename(there[1]))
-
-                    progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
-                    if progress_match:
-                        pending_progress = float(progress_match.group(1))
-                        eta_match = re.search(r'\bETA (\d+(?::\d+){1,2})\b', line)
-                        job.eta = eta_match.group(1) if eta_match else None
-
-                    if "[Merger]" in line or "[ExtractAudio]" in line:
-                        self.root.after(0, lambda job=job: self._job_merging(job))
-                        last_ui_update = time.monotonic()
-                        pending_progress = None
-                        pending_status = None
-                        continue
-
-                    if line and not line.startswith(STATUS_HIDDEN_PREFIXES):
-                        pending_status = hide_cookie_path(line)[:80]
-
-                    # Flush pending updates at most every PROGRESS_THROTTLE_SEC
-                    now = time.monotonic()
-                    if (pending_progress is not None or pending_status is not None) and now - last_ui_update >= self.PROGRESS_THROTTLE_SEC:
-                        self._flush_job_updates(job, pending_progress, pending_status)
-                        pending_progress = None
-                        pending_status = None
-                        last_ui_update = now
-
-                # Flush any remaining updates -- but not on the cancel path,
-                # where they would land after cancel_download had written
-                # "Download cancelled" and zeroed the bar.
-                if not job.cancelled:
-                    self._flush_job_updates(job, pending_progress, pending_status)
-            finally:
-                # Always close the stdout pipe to release the file descriptor
-                try:
-                    proc.stdout.close()
-                except Exception:
-                    log.debug("Closing the yt-dlp stdout pipe failed",
-                              exc_info=True)
-
-            try:
-                proc.wait(timeout=self.EXIT_WAIT_SEC)
-            except subprocess.TimeoutExpired:
-                log.warning("yt-dlp did not exit after closing its output")
-                stop_processes([proc], self.TERMINATE_GRACE_SEC,
-                               self.KILL_GRACE_SEC)
-
-            if job.cancelled:
+            ended = self._run_download(job)
+            if ended and self._other_quality_is_there(job, ended[0]):
+                ended = self._run_download(job)
+            if ended is None:
                 log.info("Cancelled %s", job.url)
                 return
-            cookies_rewritten(cookie_args, source)
-            job.final_path = self._read_final_path(job.path_file)
-            # yt-dlp says the same of a part it had fetched before, so only a
-            # finished file's own name counts. A playlist finishes many.
-            name = os.path.basename(job.final_path or "")
-            finished = {os.path.basename(path) for path
-                        in self._printed_paths(job.path_file)} or {name}
-            job.partly_there = bool(finished & job.already_there)
-            if proc.returncode == 0 and finished <= job.already_there:
-                log.info("Not downloaded, the file is there: %s",
-                         job.final_path)
-                self.root.after(0, lambda job=job, name=name:
-                                self._download_failed(
-                                    job, ALREADY_THERE_TEXT.format(name)))
-            elif proc.returncode == 0:
-                log.info("Finished %s: %s", job.url, job.final_path)
-                self.root.after(0, lambda job=job: self._download_complete(job))
-            else:
-                log.warning("yt-dlp exited with %s. Last output: %s",
-                            proc.returncode,
-                            " | ".join(map(hide_cookie_path, tail)))
-                self.root.after(0, lambda job=job, reason=failure_reason(tail):
-                                self._download_failed(job, reason))
-
+            self._report_ended(job, *ended)
         except Exception as e:
             log.exception("Download failed")
             # Whatever went wrong, do not leave yt-dlp running unseen.
@@ -1670,6 +1580,165 @@ class DownloaderMixin:
                             self._download_failed(job, message))
         finally:
             self._remove_path_file(job.path_file)
+
+    def _finished_names(self, job):
+        """The names of the files yt-dlp finished; a playlist has many."""
+        return ({os.path.basename(path) for _size, path
+                 in self._printed_files(job.path_file)}
+                or {os.path.basename(job.final_path or "")})
+
+    def _other_quality_is_there(self, job, returncode):
+        """Whether the file already there is this video in another quality.
+
+        If so, the job is set to download again under a name with its quality.
+        Where either quality is unknown, it is taken to be the same file, or
+        each press of Download would make another copy.
+        """
+        printed = self._printed_files(job.path_file)
+        if (returncode != 0 or job.quality_in_name or job.audio_only
+                or len(printed) != 1 or not job.final_path
+                or not self._finished_names(job) <= job.already_there):
+            return False
+        wanted = short_side(printed[0][0])
+        there = file_short_side(job.final_path) if wanted else None
+        if there is None or there == wanted:
+            return False
+        log.info("%s is there in %sp; saving %sp beside it", job.final_path,
+                 there, wanted)
+        job.quality_in_name = f"{wanted}p"
+        return True
+
+    def _run_download(self, job):
+        """Run yt-dlp for a job until it ends.
+
+        Returns its exit code and last lines, or None if it was cancelled.
+        """
+        self._remove_path_file(job.path_file)
+        job.path_file = job.final_path = None
+        job.already_there = set()
+        log.info("Downloading %s into %s, format %s", job.url,
+                 job.save_path, job.format_spec)
+        job.path_file = self._make_path_file()
+        cmd = self._download_cmd(job)
+        cookie_args = self._get_cookie_args(
+            job.options["cookie_state"], job.url)
+        source = cookie_source(cookie_args)
+
+        # Bound to a local as well as to the job: the local is this
+        # thread's own handle, and cancel_download only reads job.proc.
+        # A session of its own, so cancelling can stop yt-dlp's ffmpeg
+        # children with it (SNAT-0105). utf-8 with replacement: the
+        # locale's codec can raise on a title, which killed the reader.
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            **self._new_session_kwargs(),
+            **no_window_kwargs()
+        )
+        job.proc = proc
+        # A cancel that ran before job.proc was set could not reach this
+        # process, so it is honoured here, with the kill step.
+        if job.cancelled:
+            stop_processes([proc], self.TERMINATE_GRACE_SEC,
+                           self.KILL_GRACE_SEC)
+
+        try:
+            # Throttle UI updates to avoid flooding the event loop
+            last_ui_update = 0
+            pending_progress = None
+            pending_status = None
+            tail = collections.deque(maxlen=self.FAILURE_TAIL_LINES)
+
+            for line in proc.stdout:
+                if job.cancelled:
+                    break
+
+                line = line.strip()
+                if line:
+                    tail.append(line)
+                    if self.SUBTITLE_WARNING in line:
+                        job.subtitles_skipped = True
+                    there = ALREADY_THERE_RE.fullmatch(line)
+                    if there:
+                        job.already_there.add(os.path.basename(there[1]))
+
+                progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
+                if progress_match:
+                    pending_progress = float(progress_match.group(1))
+                    eta_match = re.search(r'\bETA (\d+(?::\d+){1,2})\b', line)
+                    job.eta = eta_match.group(1) if eta_match else None
+
+                if "[Merger]" in line or "[ExtractAudio]" in line:
+                    self.root.after(0, lambda job=job: self._job_merging(job))
+                    last_ui_update = time.monotonic()
+                    pending_progress = None
+                    pending_status = None
+                    continue
+
+                if line and not line.startswith(STATUS_HIDDEN_PREFIXES):
+                    pending_status = hide_cookie_path(line)[:80]
+
+                # Flush pending updates at most every PROGRESS_THROTTLE_SEC
+                now = time.monotonic()
+                if (pending_progress is not None or pending_status is not None) and now - last_ui_update >= self.PROGRESS_THROTTLE_SEC:
+                    self._flush_job_updates(job, pending_progress, pending_status)
+                    pending_progress = None
+                    pending_status = None
+                    last_ui_update = now
+
+            # Flush any remaining updates -- but not on the cancel path,
+            # where they would land after cancel_download had written
+            # "Download cancelled" and zeroed the bar.
+            if not job.cancelled:
+                self._flush_job_updates(job, pending_progress, pending_status)
+        finally:
+            # Always close the stdout pipe to release the file descriptor
+            try:
+                proc.stdout.close()
+            except Exception:
+                log.debug("Closing the yt-dlp stdout pipe failed",
+                          exc_info=True)
+
+        try:
+            proc.wait(timeout=self.EXIT_WAIT_SEC)
+        except subprocess.TimeoutExpired:
+            log.warning("yt-dlp did not exit after closing its output")
+            stop_processes([proc], self.TERMINATE_GRACE_SEC,
+                           self.KILL_GRACE_SEC)
+
+        if job.cancelled:
+            return None
+        cookies_rewritten(cookie_args, source)
+        job.final_path = self._read_final_path(job.path_file)
+        return proc.returncode, tail
+
+    def _report_ended(self, job, returncode, tail):
+        """Worker: hand how a download ended to the main thread."""
+        # yt-dlp says "already" of a part it had fetched before too, so
+        # only a finished file's own name counts.
+        name = os.path.basename(job.final_path or "")
+        finished = self._finished_names(job)
+        job.partly_there = bool(finished & job.already_there)
+        if returncode == 0 and finished <= job.already_there:
+            log.info("Not downloaded, the file is there: %s",
+                     job.final_path)
+            self.root.after(0, lambda job=job, name=name:
+                            self._download_failed(
+                                job, ALREADY_THERE_TEXT.format(name)))
+        elif returncode == 0:
+            log.info("Finished %s: %s", job.url, job.final_path)
+            self.root.after(0, lambda job=job: self._download_complete(job))
+        else:
+            log.warning("yt-dlp exited with %s. Last output: %s",
+                        returncode,
+                        " | ".join(map(hide_cookie_path, tail)))
+            self.root.after(0, lambda job=job, reason=failure_reason(tail):
+                            self._download_failed(job, reason))
 
     @staticmethod
     def _new_session_kwargs():
@@ -1691,21 +1760,22 @@ class DownloaderMixin:
             return None
 
     @staticmethod
-    def _printed_paths(path_file):
-        """Every finished file yt-dlp printed the path of, in order."""
+    def _printed_files(path_file):
+        """(size, path) of every file yt-dlp finished, in order."""
         if not path_file:
             return []
         try:
             with open(path_file, encoding="utf-8", errors="replace") as f:
-                return [ln.strip() for ln in f if ln.strip()]
+                return [tuple(ln.strip().split(" ", 1)) for ln in f
+                        if " " in ln.strip()]
         except OSError:
             return []
 
     def _read_final_path(self, path_file):
         """The last path yt-dlp printed, if it names a file that exists."""
-        lines = self._printed_paths(path_file)
-        if lines and os.path.isfile(lines[-1]):
-            return lines[-1]
+        printed = self._printed_files(path_file)
+        if printed and os.path.isfile(printed[-1][1]):
+            return printed[-1][1]
         return None
 
     @staticmethod

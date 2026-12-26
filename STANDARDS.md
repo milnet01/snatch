@@ -467,7 +467,7 @@ Each entry:
 ```
 
 `path` is the finished file, read from the file yt-dlp writes with
-`--print-to-file after_move:filepath`. Entries from older versions, and a
+`--print-to-file` and `FINISHED_FILE_TEMPLATE`, picture size first. Entries from older versions, and a
 download whose path was not reported, hold the save folder instead; History's
 Open File opens either, and Open Folder opens the file's folder.
 

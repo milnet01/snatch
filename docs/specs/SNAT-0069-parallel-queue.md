@@ -36,7 +36,7 @@ Made by the author and not yet put to the user. Each is cheap to change:
 
 - **Default 1, choices 1, 2, 3.** The throughput gain is unmeasured, and SNAT-0040's own measurement found a similar claim did not hold on a fast connection. The cap stays small because unbounded parallel downloads invite rate limiting.
 - **The one bar shows the whole queue.** Per-item percent goes in the queue row's Status column. No extra bars, because the Progress area has no room for them.
-- **Above 1, filenames gain the video id**: `%(title).180B [%(id)s].%(ext)s`. This removes hazard 7. At 1 they stay as they are.
+- **Above 1, filenames gain the video id**: `%(title).180B [%(id)s].%(ext)s`. This removes hazard 7. At 1 they stay as they are. In either case, a second quality of a video already there adds that quality, as in `Title (720p).mp4` (SNAT-0159).
 - **Cancel stops everything.** It ends every running download and the queue, as it does today. Per-item cancel is out of scope.
 
 ## 4. Design
@@ -128,7 +128,7 @@ Each clause names the rule its fixture isolates. Every *Breaks when* was applied
   *Test:* `tests/test_download_queue.py::test_duplicate_url_is_held`, with two rows of one URL and two free slots.
   *Breaks when:* `next_queue_entries` checks `active_urls` but not the rows chosen in the same call.
 
-- **INV-4** — Above 1, the output template contains `%(id)s`; at 1 it is exactly `%(title).180B.%(ext)s`.
+- **INV-4** — Above 1, the output template contains `%(id)s`; at 1 it is exactly `%(title).180B.%(ext)s`. A second run beside a file of another quality adds ` (720p)`, or whichever it is, before `.%(ext)s` (`tests/test_second_quality.py`).
   *Test:* `tests/test_download_queue.py::test_output_template`, on the command builder.
   *Breaks when:* the template is chosen from the menu's value and not the limit in force, so a speed limit at "At once: 3" still changes filenames.
 

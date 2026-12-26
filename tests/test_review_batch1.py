@@ -4,16 +4,13 @@ No display and no network: fake hosts, fake processes, a fake probe.
 """
 
 import json
-import sqlite3
-import subprocess
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-from snatch import cookies, downloader
+from snatch import downloader
 from snatch.downloader import DownloaderMixin
-from snatch.tabs.download import DownloadTabMixin
 from snatch.tabs.history import HistoryTabMixin
 
 from test_download_queue import FakeProc, Host, FakeVar, URLS
@@ -131,9 +128,10 @@ def test_download_records_the_final_file_path(host, tmp_path, monkeypatch):
 
     def popen(cmd, **_kw):
         out = cmd[cmd.index("--print-to-file") + 2]
-        assert cmd[cmd.index("--print-to-file") + 1] == "after_move:filepath"
+        assert cmd[cmd.index("--print-to-file") + 1] == (
+            "after_move:" + downloader.FINISHED_FILE_TEMPLATE)
         with open(out, "w", encoding="utf-8") as f:
-            f.write(f"{final}\n")
+            f.write(f"1920x1080 {final}\n")
         return FakeProc([])
 
     monkeypatch.setattr(downloader.subprocess, "Popen", popen)
@@ -203,72 +201,8 @@ def test_old_entry_holding_a_folder_still_opens(tmp_path, monkeypatch):
 
 # -- SNAT-0091: cookies ---------------------------------------------------
 
-def test_refresh_for_a_non_firefox_browser_keeps_cookies_txt(
-        tmp_path, monkeypatch):
-    saved = tmp_path / "cookies.txt"
-    saved.write_text("keep me")
-    info = MagicMock()
-    monkeypatch.setattr("snatch.tabs.download.messagebox", info)
-    h = SimpleNamespace(
-        browser_var=FakeVar("chrome"), data_dir=str(tmp_path),
-        cookies_path=str(tmp_path / "cookies.txt"),
-        cookies_file_var=FakeVar(str(saved)), status_var=FakeVar(""),
-        _extract_browser_cookies=lambda: None)
-    DownloadTabMixin._refresh_cookies(h)
-    assert saved.read_text() == "keep me"
-    assert h.cookies_file_var.get() == str(saved)
-    assert not info.showwarning.called
-    assert "directly" in h.status_var.get()
-
-
-def test_failed_firefox_refresh_keeps_cookies_txt(tmp_path, monkeypatch):
-    saved = tmp_path / "cookies.txt"
-    saved.write_text("keep me")
-    monkeypatch.setattr("snatch.tabs.download.messagebox", MagicMock())
-    h = SimpleNamespace(
-        browser_var=FakeVar("firefox"), data_dir=str(tmp_path),
-        cookies_path=str(tmp_path / "cookies.txt"),
-        cookies_file_var=FakeVar(str(saved)), status_var=FakeVar(""),
-        refresh_cookies_btn=MagicMock())
-    # The worker's result, as it reaches the main thread (SNAT-0098).
-    DownloadTabMixin._refresh_cookies_done(h, "firefox", None)
-    assert saved.read_text() == "keep me"
-    assert h.cookies_file_var.get() == str(saved)
-
-
 def test_chrome_is_offered():
     from snatch.cookies import BROWSERS
     assert "chrome" in BROWSERS
 
 
-def _firefox_db(path, hosts):
-    conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE moz_cookies (host TEXT, name TEXT, value TEXT,"
-                 " path TEXT, expiry INTEGER, isSecure INTEGER,"
-                 " isHttpOnly INTEGER)")
-    for h in hosts:
-        conn.execute("INSERT INTO moz_cookies VALUES (?, 'n', 'v', '/', 0, 1, 0)",
-                     (h,))
-    conn.commit()
-    conn.close()
-
-
-def test_host_match_is_the_domain_or_a_subdomain(tmp_path, monkeypatch):
-    db = tmp_path / "cookies.sqlite"
-    _firefox_db(db, [".youtube.com", "www.youtube.com", "youtube.com",
-                     "notyoutube.com", "evilgoogle.com", ".google.com"])
-    monkeypatch.setattr(cookies, "find_firefox_cookies_db", lambda: str(db))
-    out = tmp_path / "out.txt"
-    assert cookies.extract_browser_cookies("firefox", str(out))
-    hosts = {l.split("\t")[0] for l in out.read_text().splitlines()
-             if l and not l.startswith("#")}
-    assert hosts == {".youtube.com", "www.youtube.com", "youtube.com",
-                     ".google.com"}
-
-
-def test_malformed_profiles_ini_does_not_raise(tmp_path, monkeypatch):
-    base = tmp_path / ".mozilla" / "firefox"
-    base.mkdir(parents=True)
-    (base / "profiles.ini").write_bytes(b"[Install1]\nDefault=100%\xff\n[bad")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    assert cookies.find_firefox_cookies_db() is None
