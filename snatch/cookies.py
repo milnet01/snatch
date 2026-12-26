@@ -91,6 +91,14 @@ def cookies_rewritten(args, source):
         _rewritten[args[1], now[2]] = source[2]
 
 
+def file_unreadable(args):
+    """True if `args` names a cookies file that cannot be opened.
+
+    yt-dlp does not say so. After a download it then fails to save the file.
+    """
+    return args[:1] == ["--cookies"] and not os.access(args[1], os.R_OK)
+
+
 def get_cookie_args(cookies_file, browser):
     """Get the appropriate cookie arguments for yt-dlp."""
     # Prefer yt-dlp's built-in browser cookie handling — it decrypts properly

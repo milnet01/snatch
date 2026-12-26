@@ -1,13 +1,18 @@
 """Small faults the December reviews left over (SNAT-0165, 0171, 0172)."""
 
+import json
+import os
 import time
 from unittest.mock import MagicMock
 
 import pytest
 
-from snatch import downloader
+from snatch import downloader, player
 from snatch.downloader import queue_row
 from test_download_queue import FakeProc, Host
+from test_mpv_socket import _Host as PlayerHost
+from test_mpv_socket import _FakePopen
+from test_review_2026_12b import answer, fetch  # noqa: F401
 
 LINK = "https://example.invalid/v"
 
@@ -91,3 +96,64 @@ def test_nothing_new_is_still_called_nothing(host, tmp_path, monkeypatch, lines)
     run_again(host, tmp_path, monkeypatch, lines)
     said, = host._show_error.call_args[0]
     assert said.startswith("Nothing was downloaded")
+
+
+# -- A cookies file that cannot be read ------------------------------------
+
+COOKIES_NOTE = "Cookies could not be read, so they were skipped."
+
+
+@pytest.fixture
+def locked_cookies(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("root ignores file permissions")
+    file = tmp_path / "cookies.txt"
+    file.write_text("secret")
+    file.chmod(0o000)
+    return str(file)
+
+
+@pytest.mark.parametrize("said_by_ytdlp", [
+    answer(1, stderr="ERROR: [x] 1: Private video. Sign in"),
+    answer(stdout=json.dumps({"formats": []}),
+           stderr="WARNING: [x] 1: Private video. Sign in")])
+def test_a_failed_lookup_names_the_unread_cookies(
+        fetch, locked_cookies, said_by_ytdlp):  # noqa: F811
+    asked = []
+    fetch._probe_formats = lambda url, args: asked.append(args) or said_by_ytdlp
+    fetch._fetch_formats_thread(LINK, (locked_cookies, "none"))
+    said, = fetch.errors
+    assert "Private video" in said and said.count(COOKIES_NOTE) == 1
+    assert asked == [[]]  # asking twice without cookies helps nobody
+
+
+def test_a_lookup_that_works_names_them_too(fetch, locked_cookies):  # noqa: F811
+    fetch._probe_formats = lambda url, args: answer(stdout=json.dumps(
+        {"formats": [{"format_id": "18", "vcodec": "avc1", "ext": "mp4"}]}))
+    fetch._fetch_formats_thread(LINK, (locked_cookies, "none"))
+    _, notes = fetch._update_format_list.call_args[0]
+    assert [note.strip() for note in notes] == [COOKIES_NOTE]
+
+
+def test_the_player_names_the_unread_cookies(monkeypatch, locked_cookies):
+    monkeypatch.setattr(player.subprocess, "Popen", _FakePopen)
+    monkeypatch.setattr(player, "find_mpv", lambda: "/usr/bin/mpv")
+    monkeypatch.setattr(player, "find_ytdlp", lambda: None)
+    playing = PlayerHost()
+    playing._cookie_failure_note = Host._cookie_failure_note.__get__(playing)
+    playing.CHROMIUM_BROWSERS = Host.CHROMIUM_BROWSERS
+    playing.status_var = MagicMock()
+    playing.cookies_file_var.set(locked_cookies)
+    playing._play_in_mpv(LINK)
+    playing._stop_player(blocking=True)
+    playing.status_var.set.assert_called_once_with(COOKIES_NOTE)
+    assert not [arg for arg in _FakePopen.last_cmd if "cookies=" in arg]
+
+
+def test_a_download_leaves_unread_cookies_out(host, locked_cookies):
+    """yt-dlp fetches the video and then fails to save that file again."""
+    host._cookie_state = lambda: (locked_cookies, "none")
+    host._start_download("18")
+    assert "--cookies" not in host._download_cmd(host.started[0])
+    os.chmod(locked_cookies, 0o600)
+    assert "--cookies" in host._download_cmd(host.started[0])

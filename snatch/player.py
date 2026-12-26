@@ -285,6 +285,9 @@ class PlayerMixin:
             flag, value = cookie_args
             if flag == "--cookies":
                 value = self._mpv_cookies = copy_cookies(value)
+                if not value:
+                    self.status_var.set(
+                        self._cookie_failure_note("none").strip())
         if cookie_args and value:
             # -append rather than plain --ytdl-raw-options: that option is
             # a comma-separated key/value LIST, so a comma anywhere in the

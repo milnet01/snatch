@@ -20,8 +20,8 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 from .utils import format_duration, format_filesize, clear_treeview
-from .cookies import (cookie_source, cookies_rewritten, get_cookie_args,
-                      run_lookup)
+from .cookies import (cookie_source, cookies_rewritten, file_unreadable,
+                      get_cookie_args, run_lookup)
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_ffprobe,
                              find_jsruntime, is_windows, install_hint,
                              no_window_kwargs)
@@ -1010,13 +1010,17 @@ class DownloaderMixin:
         try:
             cookie_args = self._get_cookie_args(cookie_state, url)
             cookies_requested = bool(cookie_args)
+            unread_note = ""
+            if file_unreadable(cookie_args):
+                unread_note = self._cookie_failure_note(cookie_state[1])
+                notes.append(unread_note)
+                cookie_args = []
 
             self.root.after(0, fresh(lambda: self.status_var.set("Fetching formats...")))
 
             log.info("Finding %s, %s sign-in cookies", url,
-                     "with" if cookies_requested else "without")
+                     "with" if cookie_args else "without")
             result = self._probe_formats(url, cookie_args)
-            unread_note = ""
 
             # A cookied probe that fails outright (Windows does this: it
             # cannot decrypt Chromium cookie stores) is retried without
@@ -1643,7 +1647,9 @@ class DownloaderMixin:
                 ".%(ext)s", f" ({job.name_note}).%(ext)s")
 
         cmd = self._get_base_cmd()
-        cmd.extend(self._get_cookie_args(options["cookie_state"], job.url))
+        cookie_args = self._get_cookie_args(options["cookie_state"], job.url)
+        if not file_unreadable(cookie_args):
+            cmd.extend(cookie_args)
 
         # The folder goes through -P, not into -o: yt-dlp reads % in -o as
         # template syntax, so a folder named with one would change where the
