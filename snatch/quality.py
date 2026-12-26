@@ -250,7 +250,7 @@ def nearest_choice(choice, offered):
     sizes = [each for each in offered if each not in CHOICES]
     if choice in offered or choice in (BEST, SOUND) or not sizes:
         return choice if choice in offered else offered[0]
-    limit = 1080 if choice == ANYWHERE else _height(choice)
+    limit = FULL_HD_SHORT_SIDE if choice == ANYWHERE else _height(choice)
     if BEST in offered and limit >= UHD_SHORT_SIDE:
         return BEST
     return next((each for each in sizes if _height(each) <= limit), sizes[-1])
@@ -260,7 +260,7 @@ def without_heights(choice):
     """The one of the three plain words nearest to `choice`."""
     if choice in CHOICES:
         return choice
-    return ANYWHERE if _height(choice) <= 1080 else BEST
+    return ANYWHERE if _height(choice) <= FULL_HD_SHORT_SIDE else BEST
 
 
 def not_offered_text():
@@ -281,7 +281,8 @@ def held_back_text(formats):
 # What each choice says when the formats are not known: a playlist's videos.
 GENERAL_TEXT = {
     BEST: "The best each video has. For a big screen.",
-    ANYWHERE: "MP4, up to 1080p. For phones, TVs and older computers.",
+    ANYWHERE: (f"MP4, up to {FULL_HD_SHORT_SIDE}p. For phones, TVs and older "
+               "computers."),
     SOUND: "MP3. For music and podcasts.",
 }
 
