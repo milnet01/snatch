@@ -15,6 +15,7 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -29,7 +30,7 @@ SIGN_TIMEOUT_SEC = 60
 
 FAKE_GH = textwrap.dedent("""\
     #!/usr/bin/env python3
-    import fnmatch, os, shutil, sys
+    import fnmatch, json, os, shutil, sys
     with open(os.environ["FAKE_GH_LOG"], "a", encoding="utf-8") as log:
         log.write(" ".join(sys.argv[1:]) + "\\n")
     args = sys.argv[1:]
@@ -41,11 +42,28 @@ FAKE_GH = textwrap.dedent("""\
         for name in os.listdir(assets):
             if any(fnmatch.fnmatch(name, p) for p in patterns):
                 shutil.copy(os.path.join(assets, name), out)
+    elif args[:2] == ["release", "view"]:
+        print(json.dumps({"assets": [{"name": name} for name in
+                          os.listdir(os.environ["FAKE_GH_ASSETS"])]}))
+    elif args[:2] == ["run", "list"]:
+        print(json.dumps([{"databaseId": 7, "conclusion": "success",
+                           "headSha": os.environ["FAKE_GH_BUILT"]}]))
+    elif args[:2] == ["run", "view"] and "--log" in args:
+        with open(os.environ["FAKE_GH_SUMS"], encoding="ascii") as sums:
+            for line in sums:
+                print("release\tUNKNOWN STEP\t2026-12-23T14:55:08.31Z " + line,
+                      end="")
+    elif args[:2] == ["run", "view"]:
+        print(json.dumps({"jobs": [{"name": "build-linux", "databaseId": 8},
+                                   {"name": "release", "databaseId": 9}]}))
     elif args[:2] == ["release", "upload"]:
         for path in args[3:args.index("--repo")]:
             if not path.startswith("--"):
                 shutil.copy(path, os.environ["FAKE_GH_ASSETS"])
     """)
+# The gate's container has no git history to read a tag from.
+COMMIT = "a1" * 20
+FAKE_GIT = f"#!/bin/sh\necho {COMMIT}\n"
 
 
 def _tracked_files():
@@ -105,10 +123,18 @@ def _setup(tmp_path):
     gh = bin_dir / "gh"
     gh.write_text(FAKE_GH, encoding="utf-8")
     gh.chmod(0o755)
+    git = bin_dir / "git"
+    git.write_text(FAKE_GIT, encoding="utf-8")
+    git.chmod(0o755)
     log = tmp_path / "gh.log"
+    # What the build logged, which a later change to the draft cannot reach.
+    logged = tmp_path / "logged"
+    logged.write_bytes((tmp_path / "assets" / "SHA256SUMS").read_bytes())
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
            "SNATCH_SIGNING_KEY": str(key_file),
            "FAKE_GH_LOG": str(log),
+           "FAKE_GH_BUILT": COMMIT,
+           "FAKE_GH_SUMS": str(logged),
            "FAKE_GH_ASSETS": str(tmp_path / "assets")}
     return key, env, log
 
@@ -118,7 +144,7 @@ def test_sign_refuses_a_key_that_does_not_match(tmp_path):
     env = dict(os.environ, **env)
     done = subprocess.run([sys.executable, str(SCRIPT), "v1.4.0"], env=env,
                           check=False,
-                          capture_output=True, text=True,
+                          capture_output=True, text=True, input="v1.4.0\n",
                           timeout=SIGN_TIMEOUT_SEC)
 
     calls = log.read_text(encoding="utf-8").splitlines()
@@ -129,8 +155,8 @@ def test_sign_refuses_a_key_that_does_not_match(tmp_path):
     assert "does not match the public key committed" in done.stderr
 
 
-def test_sign_publishes_a_manifest_the_app_accepts(tmp_path, monkeypatch):
-    key, env, log = _setup(tmp_path)
+def _script(monkeypatch, key, env, answer="v1.4.0"):
+    """sign-release.py, loaded to run here and accept `key`."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     spec = importlib.util.spec_from_file_location("sign_release", SCRIPT)
@@ -138,6 +164,48 @@ def test_sign_publishes_a_manifest_the_app_accepts(tmp_path, monkeypatch):
     spec.loader.exec_module(script)
     monkeypatch.setattr(script, "public_key", key.public_key)
     monkeypatch.setattr(script.sys, "argv", ["sign-release.py", "v1.4.0"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: answer)
+    return script
+
+
+def _swap_a_build(assets):
+    """Another snatch.exe, with a SHA256SUMS that agrees with it."""
+    (assets / "snatch.exe").write_bytes(b"something else")
+    sums = (assets / "SHA256SUMS").read_text(encoding="ascii").splitlines()
+    digest = hashlib.sha256(b"something else").hexdigest()
+    (assets / "SHA256SUMS").write_text("".join(
+        f"{digest}  snatch.exe\n" if line.endswith("snatch.exe")
+        else line + "\n" for line in sums), encoding="ascii")
+
+
+@pytest.mark.parametrize("fault,said", [
+    ("swapped", "is not what GitHub's build of v1.4.0 logged"),
+    ("extra", "does not know: notes.exe"),
+    ("other commit", "found 0 finished builds"),
+    ("not confirmed", "not confirmed"),
+])
+def test_a_draft_that_is_not_the_build_is_not_signed(
+        tmp_path, monkeypatch, fault, said):
+    key, env, log = _setup(tmp_path)
+    if fault == "swapped":
+        _swap_a_build(tmp_path / "assets")
+    elif fault == "extra":
+        (tmp_path / "assets" / "notes.exe").write_bytes(b"x")
+    elif fault == "other commit":
+        env["FAKE_GH_BUILT"] = "b2" * 20
+    script = _script(monkeypatch, key, env,
+                     "" if fault == "not confirmed" else "v1.4.0")
+    with pytest.raises(SystemExit) as stopped:
+        script.main()
+    assert said in str(stopped.value)
+    assert not [c for c in log.read_text(encoding="utf-8").splitlines()
+                if c.startswith(("release upload", "release edit"))]
+    assert not (tmp_path / "assets" / "SNATCH-UPDATE").exists()
+
+
+def test_sign_publishes_a_manifest_the_app_accepts(tmp_path, monkeypatch):
+    key, env, log = _setup(tmp_path)
+    script = _script(monkeypatch, key, env)
 
     script.main()
 
@@ -149,7 +217,8 @@ def test_sign_publishes_a_manifest_the_app_accepts(tmp_path, monkeypatch):
     assert version == "1.4.0"
     assert digests["snatch.exe"] == hashlib.sha256(
         (assets / "snatch.exe").read_bytes()).hexdigest()
-    calls = log.read_text(encoding="utf-8").splitlines()
+    calls = [c for c in log.read_text(encoding="utf-8").splitlines()
+             if c.startswith("release ") and not c.startswith("release view")]
     assert [c.split()[1] for c in calls] == [
         "download", "download", "upload", "edit", "download"]
     assert "--draft=false" in calls[3]

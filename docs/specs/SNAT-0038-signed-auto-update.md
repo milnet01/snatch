@@ -37,8 +37,10 @@ button (SNAT-0028).
 ## 3. Scope decisions (agreed with the user)
 
 - **Signed on the maintainer's PC, never in CI** — the user, 2026-11-03. CI
-  publishes a draft; a local script signs and publishes it. A GitHub account
-  compromise cannot sign an update.
+  publishes a draft; a local script signs and publishes it. Someone in the
+  GitHub account cannot sign an update themselves. They could still try to get
+  the maintainer to sign theirs; §4.8's checks make that harder and cannot
+  rule it out (the user, 2026-12-26).
 - **Check at every launch, install only on request** — the user, 2026-11-03.
   The existing launch check stays on by default; nothing installs until
   "Update now".
@@ -254,13 +256,19 @@ A draft is invisible to users and to `/releases/latest`.
    backup; never suggest making a new one.
 2. Download the draft's assets with `gh release download` into a fresh
    `mkdtemp`.
-3. Check every asset against `SHA256SUMS` and check that `SHA256SUMS` lists
-   exactly the three platform assets.
-4. Write `SNATCH-UPDATE` from those lines plus the version from the tag.
-5. Sign it, then verify the signature with the committed
+3. Check that `SHA256SUMS` lists exactly the three platform assets, that the
+   draft holds no other file but the two this script makes, and that every
+   asset matches `SHA256SUMS`.
+4. Check the same checksums against the ones the `release` job printed in its
+   log. The run must be the one finished `ci.yml` push build of the commit the
+   tag names on this PC, so a tag moved on GitHub is refused.
+5. Show the checksums and ask the maintainer to type the tag. Anything else
+   stops here, with nothing signed.
+6. Write `SNATCH-UPDATE` from those lines plus the version from the tag.
+7. Sign it, then verify the signature with the committed
    `RELEASE_PUBLIC_KEY_B64`. Stop if that fails.
-6. Upload both files, then publish with `gh release edit --draft=false`.
-7. Download both files from the published release and verify them again.
+8. Upload both files, then publish with `gh release edit --draft=false`.
+9. Download both files from the published release and verify them again.
 
 `docs/building.md` § Releasing documents the two steps.
 
@@ -369,6 +377,12 @@ A draft is invisible to users and to `/releases/latest`.
   `gh release upload` or `gh release edit` call.
   *Breaks when:* the verify-before-publish step is removed.
 
+- **INV-15** — `sign-release.py` signs only files whose checksums the build of
+  this PC's own tag logged, and only after the maintainer types the tag.
+  *Test:* `tests/test_release_signing.py::test_a_draft_that_is_not_the_build_is_not_signed`,
+  with a swapped build, an extra file, a build of another commit, and no answer.
+  *Breaks when:* the draft is checked only against its own `SHA256SUMS`.
+
 ## 6. Failure modes
 
 - **Offline or rate-limited** — the launch check is silent, as now
@@ -385,6 +399,9 @@ A draft is invisible to users and to `/releases/latest`.
   `UpdateVerificationError` and nothing is installed. The dialog says so and
   offers the release page, so the user can download by hand
   (`UpdateDialog._failed`, `offer_page`).
+- **Someone in the GitHub account changes the draft** — the checksums no longer
+  match the build's log, and nothing is signed. Someone who can also change what
+  the build itself makes, for example through its caches, is not caught.
 - **Key rotation** — deliberately unsupported by this spec. INV-13 turns red
   when the key changes.
 - **Disk fills during download** — the write raises; INV-7 cleans up.
@@ -407,7 +424,7 @@ A draft is invisible to users and to `/releases/latest`.
 - `tests/test_update_installer.py` (new) — INV-8, INV-9, INV-10, INV-11.
 - `snatch --selftest`, run by every `scripts/build-*.sh` — INV-12.
 - `tests/test_update_key.py` (new) — INV-13.
-- `tests/test_release_signing.py` (new) — INV-14.
+- `tests/test_release_signing.py` (new) — INV-14, INV-15.
 
 The new files follow `tests/test_app_update_notice.py`'s
 pattern: a host class over the mixin, a `MagicMock` root whose `after` calls
