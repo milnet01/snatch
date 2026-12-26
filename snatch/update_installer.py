@@ -23,13 +23,10 @@ from pathlib import Path
 
 from .logging_setup import get_logger
 from .platform_utils import _is_writable_dir, is_frozen, is_macos, is_windows
-from .utils import fsync_directory
+from .utils import fsync_directory, retried
 
 log = get_logger(__name__)
 
-# Antivirus can hold a freshly written .exe for a moment.
-REPLACE_ATTEMPTS = 5
-REPLACE_RETRY_SEC = 0.5
 # <target>.old, then <target>.old-1 ... when an earlier one is still locked.
 OLD_NAME_ATTEMPTS = 10
 # A .snatch-update-* younger than this may be another copy's live download.
@@ -49,18 +46,6 @@ class UpdateInstallError(Exception):
     """
 
     stranded = None
-
-
-def _retried(move):
-    """Run `move` until it works; the last OSError after a few tries."""
-    for attempt in range(REPLACE_ATTEMPTS):
-        try:
-            move()
-            return
-        except OSError:
-            if attempt + 1 == REPLACE_ATTEMPTS:
-                raise
-            time.sleep(REPLACE_RETRY_SEC)
 
 
 def discard(path):
@@ -165,14 +150,14 @@ class WindowsInstaller(_Installer):
             discard(temp_path)
             raise UpdateInstallError(str(exc)) from exc
         try:
-            _retried(lambda: os.replace(temp_path, self.target))
+            retried(lambda: os.replace(temp_path, self.target))
             return
         except OSError as exc:
             failure = UpdateInstallError(str(exc))
         # INV-9: put the working copy back, so the user is never left with
         # no snatch.exe at all.
         try:
-            _retried(lambda: os.rename(moved, self.target))
+            retried(lambda: os.rename(moved, self.target))
         except OSError:
             log.exception("Could not move %s back to %s", moved, self.target)
             failure.stranded = moved

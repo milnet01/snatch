@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import threading
+import time
 
 from .logging_setup import get_logger
 from .platform_utils import (create_private_file, is_windows,
@@ -21,6 +22,9 @@ log = get_logger(__name__)
 ZENITY_DIALOG_TIMEOUT_SEC = 300
 # How long a helper program past its limit may take over each step of ending.
 STOP_GRACE_SEC = 2
+# Antivirus can hold a freshly written .exe for a moment.
+REPLACE_ATTEMPTS = 5
+REPLACE_RETRY_SEC = 0.5
 
 
 @contextlib.contextmanager
@@ -173,6 +177,18 @@ def fsync_directory(directory):
         pass
     finally:
         os.close(fd)
+
+
+def retried(move):
+    """Run `move` until it works; the last OSError after a few tries."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            move()
+            return
+        except OSError:
+            if attempt + 1 == REPLACE_ATTEMPTS:
+                raise
+            time.sleep(REPLACE_RETRY_SEC)
 
 
 def write_private_json(path, data):

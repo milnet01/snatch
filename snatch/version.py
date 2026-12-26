@@ -19,7 +19,7 @@ from .platform_utils import (_find_bundled_binary, exe_name, find_ytdlp, is_maco
                              is_package_install, is_windows,
                              updated_ytdlp_path, user_bin_dir)
 from .logging_setup import get_logger
-from .utils import fsync_directory, open_or_report, run_captured
+from .utils import fsync_directory, open_or_report, retried, run_captured
 
 log = get_logger(__name__)
 
@@ -638,7 +638,15 @@ class VersionMixin:
                 raise ValueError(
                     "the downloaded file does not run, so it was discarded")
 
-            os.replace(tmp_path, final_path)
+            try:
+                retried(lambda: os.replace(tmp_path, final_path))
+            except PermissionError as exc:
+                if not is_windows():
+                    raise
+                # Windows refuses to replace a program while it runs.
+                raise PermissionError(
+                    "The yt-dlp in use now could not be replaced. Let running "
+                    "downloads finish, then try again.") from exc
             tmp_path = None
             fsync_directory(target_dir)
             self.root.after(0, lambda: self._update_complete(new_version))

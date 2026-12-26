@@ -7,12 +7,14 @@ Ending only the launcher leaves the other holding the output pipes.
 import os
 import subprocess
 import sys
+import time
 from unittest.mock import MagicMock
 
 import pytest
 
 from snatch import downloader, utils
 from snatch import version as version_module
+from test_review_batch2 import _ytdlp_update_host
 from test_version_check_errors import _Host as VersionHost
 
 
@@ -79,3 +81,31 @@ def test_the_version_check_waits_as_long_as_the_update_does(host, monkeypatch):
     host._check_version_thread()
     host._probe_version("yt-dlp")
     assert limits == [30, 30]
+
+
+def _refused_replace(monkeypatch, times):
+    """os.replace that Windows refuses this many times, then works."""
+    real, tries = os.replace, []
+
+    def replace(src, dst):
+        tries.append(src)
+        if len(tries) <= times:
+            raise PermissionError(13, "Access is denied")
+        real(src, dst)
+    monkeypatch.setattr(version_module.os, "replace", replace)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+
+
+def test_an_update_waits_for_a_scanner_to_let_go(tmp_path, monkeypatch):
+    h = _ytdlp_update_host(monkeypatch, tmp_path)
+    _refused_replace(monkeypatch, 2)
+    h._update_ytdlp_thread()
+    assert h._update_complete.called, h._update_failed.call_args
+
+
+def test_an_update_over_a_running_ytdlp_says_what_to_do(tmp_path, monkeypatch):
+    h = _ytdlp_update_host(monkeypatch, tmp_path)
+    monkeypatch.setattr(version_module, "is_windows", lambda: True)
+    _refused_replace(monkeypatch, 99)
+    h._update_ytdlp_thread()
+    assert "downloads finish" in h._update_failed.call_args[0][0]
