@@ -20,8 +20,13 @@ never have to type a command.
 
 Grab the file for your computer from the
 **[Releases page](https://github.com/milnet01/snatch/releases/latest)**.
-Everything you need to download videos is inside that one file. You do **not**
-need to install Python, yt-dlp or ffmpeg.
+yt-dlp and ffmpeg are inside that one file, so you do **not** need to install
+them. On Windows and Mac you need nothing else.
+
+**On Linux, the AppImage also needs Python 3.11 or newer**, because yt-dlp runs
+on it. Most Linux systems from 2023 on have it. To check, type
+`python3 --version` in a terminal. Ubuntu 22.04 and Linux Mint 21 come with
+3.10, which is too old.
 
 | Your computer | File to download | How to open it |
 |---|---|---|
@@ -145,6 +150,9 @@ single list. **Classic** is the window Snatch had before.
 - **Skip sponsor segments** — optionally cuts sponsor reads out of YouTube
   videos automatically (SponsorBlock). Only sponsor reads are cut, not intros,
   outros or reminders.
+- **Two qualities of one video** — download a video again in another quality and
+  it is saved beside the first, with the quality in its name:
+  `Title (720p).mp4`.
 - **Subtitles** — download them alongside the video.
 - **Speed limit** — stop Snatch from eating your whole connection.
 - **Several at once** — download up to three queued videos together. It starts
