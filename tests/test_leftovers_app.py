@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from snatch import downloader, player
+from snatch import downloader, player, utils
 from snatch.downloader import queue_row
 from snatch.tabs.search import build_search_target
 from test_download_queue import FakeProc, Host
@@ -204,3 +204,52 @@ def test_the_channel_box_refuses_another_link(link):
 def test_a_channel_named_like_a_page_keeps_its_link():
     assert build_search_target("", "youtube.com/watchmen", 10, "Relevance",
                                "Any") == "https://www.youtube.com/watchmen/videos"
+
+
+# -- The file picker -------------------------------------------------------
+
+def wait_until(true, root):
+    """Run the window until `true()`: the picker's thread answers only then."""
+    until = time.monotonic() + 10
+
+    def look():
+        if true() or time.monotonic() > until:
+            root.quit()
+        else:
+            root.after(10, look)
+    root.after(0, look)
+    root.mainloop()
+    return true()
+
+
+@pytest.fixture
+def picking(make_app, tmp_path, monkeypatch):
+    """The window, with a stand-in zenity that never answers by itself."""
+    fake = tmp_path / "bin" / "zenity"
+    fake.parent.mkdir()
+    fake.write_text(f"#!/bin/sh\necho $$ > '{tmp_path}/pid'\nexec sleep 60\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
+    app = make_app()
+    app.asked_again = MagicMock(return_value="")
+    monkeypatch.setattr("tkinter.filedialog.askdirectory", app.asked_again)
+    return app
+
+
+def test_closing_snatch_closes_its_file_picker(picking, tmp_path):
+    pid = tmp_path / "pid"
+    picking.browse_folder()
+    assert wait_until(lambda: pid.exists() and pid.read_text(), picking.root)
+    picking._shutdown_state()
+    # Snatch can stay open, when an update fails: a picker opens again then.
+    assert wait_until(lambda: not picking.root._choosing_path, picking.root)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid.read_text()), 0)
+    picking.asked_again.assert_not_called()
+
+
+def test_a_folder_name_no_program_can_take_does_not_lock_the_picker(picking):
+    picking.save_path_var.set("/a\0b")
+    picking.browse_folder()
+    assert wait_until(lambda: picking.asked_again.called, picking.root)
+    assert picking.root._choosing_path is False

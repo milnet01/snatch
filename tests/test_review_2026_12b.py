@@ -275,9 +275,13 @@ def test_the_picker_asks_once_and_not_on_the_windows_thread(
     assert ran_on and ran_on[0] != main
 
 
-@pytest.mark.parametrize("done,expected", [
-    (answer(0, "/a\n"), "/a"), (answer(1, ""), ""), (answer(255, ""), None),
-    (PermissionError(), None)])
-def test_what_zenity_says_is_told_apart(monkeypatch, done, expected):
-    monkeypatch.setattr(subprocess, "run", MagicMock(side_effect=[done]))
+@pytest.mark.parametrize("script,mode,expected", [
+    ("echo /a", 0o755, "/a"), ("exit 1", 0o755, ""), ("exit 255", 0o755, None),
+    ("", 0o644, None)])  # may not be run
+def test_what_zenity_says_is_told_apart(
+        monkeypatch, tmp_path, script, mode, expected):
+    fake = tmp_path / "zenity"
+    fake.write_text(f"#!/bin/sh\n{script}\n")
+    fake.chmod(mode)
+    monkeypatch.setenv("PATH", str(tmp_path))
     assert utils.zenity_file_dialog(initial_dir="/", title="t") == expected

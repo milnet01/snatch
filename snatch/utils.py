@@ -424,9 +424,20 @@ def choose_path(root, on_path, fallback, **dialog):
         daemon=True).start()
 
 
+# The zenity dialogs now open, for close_dialogs.
+_open_dialogs = set()
+
+
+def close_dialogs():
+    """Close any file dialog still open: it would outlive the window."""
+    for dialog in tuple(_open_dialogs):
+        _open_dialogs.discard(dialog)
+        dialog.terminate()
+
+
 def zenity_file_dialog(*, directory=False, initial_dir="", title="", file_filter=None):
-    """Show a zenity file dialog. The path, "" if the user chose none, or
-    None if zenity could not ask."""
+    """Show a zenity file dialog. The path, "" if the user chose none or
+    close_dialogs closed it, or None if zenity could not ask."""
     cmd = ["zenity", "--file-selection", "--filename", initial_dir + "/", "--title", title]
     if directory:
         cmd.append("--directory")
@@ -434,17 +445,30 @@ def zenity_file_dialog(*, directory=False, initial_dir="", title="", file_filter
         for f in file_filter:
             cmd.extend(["--file-filter", f])
     try:
-        result = run_captured(cmd, ZENITY_DIALOG_TIMEOUT_SEC)
-    except subprocess.TimeoutExpired:
-        return ""
-    except OSError:
+        dialog = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, encoding="utf-8",
+                                  errors="replace")
+    except (OSError, ValueError):  # ValueError: a null character in the path
         log.warning("Could not run zenity", exc_info=True)
         return None
+    with dialog:  # closes its pipes
+        _open_dialogs.add(dialog)
+        try:
+            path, trouble = dialog.communicate(
+                timeout=ZENITY_DIALOG_TIMEOUT_SEC)
+        except subprocess.TimeoutExpired:
+            dialog.kill()
+            return ""
+        finally:
+            closed_by_snatch = dialog not in _open_dialogs
+            _open_dialogs.discard(dialog)
+    if closed_by_snatch:
+        return ""
     # 1 is Cancel. Anything else but 0 is zenity failing to open a window.
-    if result.returncode not in (0, 1):
-        log.warning("zenity failed: %s", result.stderr.strip())
+    if dialog.returncode not in (0, 1):
+        log.warning("zenity failed: %s", trouble.strip())
         return None
-    return result.stdout.strip() if result.returncode == 0 else ""
+    return path.strip() if dialog.returncode == 0 else ""
 
 
 def clear_treeview(tree):

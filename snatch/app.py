@@ -8,8 +8,8 @@ from tkinter import ttk, messagebox
 from . import HAS_DND, __version__
 from .platform_utils import app_data_dir, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles
-from .utils import (lower_link_scheme, open_or_report, read_json_file,
-                    set_aside_files, text_value,
+from .utils import (close_dialogs, lower_link_scheme, open_or_report,
+                    read_json_file, set_aside_files, text_value,
                     tighten_user_data_permissions, toggle_value,
                     unread_files, write_private_json)
 from .player import PlayerMixin
@@ -595,6 +595,7 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         if self.is_downloading:
             self.cancel_download()
         self._stop_player(blocking=True)
+        close_dialogs()
         # A lookup still running would leave its copy of the sign-in cookies.
         drop_cookies()
         self._stop_search_anim()
