@@ -47,10 +47,10 @@ if missing:
           f"the build will fall back to PATH at runtime.")
 
 # mpv is a DIRECTORY, not a single binary: the Windows build is mpv.exe plus a
-# set of DLLs that must sit beside it. Everything under bin/mpv/ is bundled to
-# bin/mpv/ so the layout survives into the frozen app. Absent on platforms
-# where fetch-binaries.sh does not fetch it, which is fine — the app falls back
-# to a system mpv, and to opening a browser if there is none.
+# set of DLLs that must sit beside it. Every file directly in bin/mpv/ is
+# bundled to bin/mpv/; a folder in it is left out, and named below. Absent on
+# platforms where fetch-binaries.sh does not fetch it, which is fine — the app
+# falls back to a system mpv, and to opening a browser if there is none.
 MPV_DIR = os.path.join(BIN_DIR, "mpv")
 if os.path.isdir(MPV_DIR):
     mpv_files = 0
@@ -59,6 +59,8 @@ if os.path.isdir(MPV_DIR):
         if os.path.isfile(full):
             binaries.append((full, "bin/mpv"))
             mpv_files += 1
+        else:
+            print(f"[spec] WARNING: not bundling the folder {full}")
     print(f"[spec] bundling mpv: {mpv_files} files from {MPV_DIR}")
 else:
     print("[spec] no bin/mpv/ — in-app player will need a system mpv")
