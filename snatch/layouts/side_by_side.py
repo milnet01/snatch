@@ -164,7 +164,7 @@ class SideBySideLayout(PlainLayout):
                               style="Queue.Treeview")
         app.queue_tree.bind("<Configure>", lambda e: self.queue_changed())
         app.queue_status_label = ttk.Label(parent)  # the list says it
-        self._queue_font = tkfont.Font(font=BODY)
+        self._queue_font = self._measuring_font(queue)
 
     def downloads_ended(self):
         super().downloads_ended()

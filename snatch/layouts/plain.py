@@ -132,6 +132,17 @@ class PlainLayout(Layout):
         self._result_images = {}
         self._images_wanted = None  # the search whose pictures are loading
 
+    @staticmethod
+    def _measuring_font(parent):
+        """The BODY font, for measuring text.
+
+        Tk opens a font again for every measure while no widget uses it,
+        which froze the window with a long queue. The unshown label uses it.
+        """
+        font = tkfont.Font(font=BODY)
+        tk.Label(parent, font=font)
+        return font
+
     def close(self):
         if self._url_trace is not None:
             self.app.url_var.trace_remove("write", self._url_trace)
@@ -538,6 +549,7 @@ class PlainLayout(Layout):
     def _build_results(self, parent):
         """Results as pictures with two lines of text."""
         app = self.app
+        self._result_font = self._measuring_font(parent)
         self.build_results_list(parent)
         # The columns stay, unshown: the logic keeps the upload date there.
         app.search_tree.config(show="tree", displaycolumns=(),
@@ -598,7 +610,7 @@ class PlainLayout(Layout):
         width = self._results_width or tree.winfo_reqwidth()
         # Less the picture and the tree's own indent.
         room = width - RESULT_PICTURE_PX[0] - PICTURE_GAP_PX - 30
-        measure = tkfont.Font(font=BODY).measure
+        measure = self._result_font.measure
         lines = fit_lines(values["title"], room, measure, 2)
         details = [values["duration"], values["views"] and
                    f"{values['views']} views", values["uploaded"],
