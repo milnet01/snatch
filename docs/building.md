@@ -21,7 +21,8 @@ then a local pass stops meaning anything. **When changing how a platform is
 built, change the script, not the workflow step that calls it.**
 
 Each script must run on its own platform — `build-macos.sh` refuses to run
-anywhere but macOS, and so on.
+anywhere but macOS, and so on. The Windows build needs `7z` on PATH to unpack
+mpv: GitHub's runner has it, and Git for Windows does not bring it.
 
 **Each script ends by starting what it built (SNAT-0024), through `scripts/selftest-binary.sh`.** It runs the
 artefact with `--selftest dist/selftest.txt`, which opens no window and

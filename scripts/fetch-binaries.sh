@@ -234,7 +234,7 @@ if [ "$exe_suffix" = ".exe" ]; then
     find "$BIN_DIR" -maxdepth 1 -name 'mpv-*.7z' ! -name "$MPV_WIN_ASSET" -delete
     rm -rf "$BIN_DIR/mpv"
     mkdir -p "$BIN_DIR/mpv"
-    # 7z ships with the GitHub windows runner and with Git for Windows.
+    # 7z ships with the GitHub windows runner; elsewhere install 7-Zip, on PATH.
     7z x -y -o"$BIN_DIR/mpv" "$mpv_archive" > /dev/null
     echo "    unpacked: mpv/ from $MPV_WIN_ASSET"
     [ -x "$BIN_DIR/mpv/mpv.exe" ] || { echo "mpv.exe not produced" >&2; exit 1; }
