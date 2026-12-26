@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=172 -->
+<!-- ants-roadmap-id-high-water: SNAT=173 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -1009,6 +1009,14 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: security.
   Source: release-gate-2026-12-22.
   Lanes: packaging, security.
+
+- 📋 [SNAT-0173] **The newer-distro check fails when an openSUSE server is mid-update.**
+  scripts/check-appimage-newer-distro.sh stops when zypper cannot refresh Tumbleweed's repository. Seen three times on 2026-12-26; a rerun passed each time in the end. Retry the refresh a few times with a pause, and still fail if it never works.
+  **Layman:** GitHub's build sometimes fails because a download server elsewhere is busy updating. It should wait and try again by itself.
+  Kind: fix.
+  Source: release-1.7.0-2026-12-26.
+  Priority: 3 — It turned the 1.7.0 build red three times.
+  Lanes: packaging.
 
 ## Application
 
