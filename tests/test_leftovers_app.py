@@ -323,6 +323,9 @@ def test_the_channel_box_takes_an_old_channel_link(link):
     "https://www.youtube.com/watch?v=abc", "https://youtu.be/abc",
     "youtube.com/shorts/abc", "https://www.youtube.com/playlist?list=PLx",
     "https://www.youtube.com/", "https://www.youtube.com/channel/",
+    "youtube.com/explore", "youtube.com/oops", "youtube.com/oembed?url=x",
+    "youtube.com/get_video_info?video_id=x", "youtube.com/iframe_api",
+    "youtube.com/s/player/x",
     "https://vimeo.com/somebody", "https://notyoutube.com/somebody"])
 def test_the_channel_box_refuses_another_link(link):
     with pytest.raises(ValueError, match="not a link to a YouTube channel"):

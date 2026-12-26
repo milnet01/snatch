@@ -38,15 +38,17 @@ DURATION_CHOICES = ("Any", "Short (< 4 min)", "Medium (4-20 min)",
 SORT_CHOICES = ("Relevance", "Upload Date")
 RESULT_COUNTS = ("10", "20", "50")
 
-# A link to a channel, in any of the shapes YouTube has given them.
 # YouTube's own pages. Any other single name after youtube.com/ is a channel,
-# as old links have it. From yt-dlp's list (_RESERVED_NAMES), 2026.12.12.
+# as old links have it. These are yt-dlp's list (_RESERVED_NAMES,
+# 2026.12.22.232701), "redirect", and all of "t", not only "t/terms".
 YOUTUBE_PAGES = (
-    "about", "account", "browse", "c", "channel", "clip", "e", "embed", "feed",
-    "feeds", "hashtag", "index", "live", "logout", "movies", "playlist",
-    "redirect", "results", "search", "shared", "shorts", "signin", "source",
-    "storefront", "t", "trending", "upload", "user", "v", "w", "watch",
-    "watch_popup")
+    "about", "account", "browse", "c", "channel", "clip", "e", "embed",
+    "explore", "feed", "feeds", "get_video_info", "hashtag", "iframe_api",
+    "index", "live", "logout", "movies", "oembed", "oops", "playlist",
+    "redirect", "results", "s/player", "search", "shared", "shorts", "signin",
+    "source", "storefront", "t", "trending", "upload", "user", "v", "w",
+    "watch", "watch_popup")
+# A link to a channel, in any of the shapes YouTube has given them.
 CHANNEL_LINK_RE = re.compile(
     r"(?:\A|[/.])youtube\.com/(@[^/?#\s]+|(?:channel|c|user)/[^/?#\s]+"
     rf"|(?!(?:{'|'.join(YOUTUBE_PAGES)})(?:[/?#\s]|\Z))[^@/?#\s]+)",
