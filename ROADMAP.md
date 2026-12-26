@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=171 -->
+<!-- ants-roadmap-id-high-water: SNAT=172 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4383,7 +4383,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Priority: 2 — A fault a user will meet.
   Lanes: updates, ci.
 
-- 📋 [SNAT-0156] **Smaller faults from the 2026-12-23 code review.**
+- ✅ [SNAT-0156] **Smaller faults from the 2026-12-23 code review.**
   - Fixed on 2026-12-24: two batches (0ccbf60, 0ce822f) and the documents
     (969f84f).
   - A third batch the same day: A9 A22 A30 A56 C23 C38 C41.
@@ -4394,6 +4394,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
     B12 C51.
   - The codes are rows of checked-A, checked-B and checked-C, counted from 0.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-26: the rows still left moved to SNAT-0172.
   **Layman:** A long list of small faults, each rare or minor.
   Kind: review-fix.
   Source: review-code-2026-12-23.
@@ -4593,6 +4594,18 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: fix.
   Source: review-code-2026-12-26.
   Priority: 4 — Rare.
+  Lanes: app.
+
+- 📋 [SNAT-0172] **Smaller faults left from the 2026-12-23 code review.**
+  - In the app, each rare: A33 A50 A51 A52 A58 A59 B33.
+  - In scripts and packaging: C20 C30 C31 C32 C33 C35 C36 C42 C43 C49 C50 C53 C55.
+  - Need a Windows run: A7 A29 B22 C13 C24 C25 C26 C52 C54. Need a Mac: A36 A37 B12 C51.
+  - The codes are rows of checked-A, checked-B and checked-C, counted from 0.
+  Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  **Layman:** The rare or minor faults still left from a long list.
+  Kind: review-fix.
+  Source: review-code-2026-12-23.
+  Priority: 4 — Small, or rare.
   Lanes: app.
 
 ## Review fixes (2026-11-23)

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-26
+
+**Theme:** Your saved files stay safe, and many small faults are gone.
+
 ### Added
 
 - **Turn the log on from Settings** (SNAT-0143)
