@@ -101,6 +101,21 @@ def test_nothing_new_is_still_called_nothing(host, tmp_path, monkeypatch, lines)
     assert said.startswith("Nothing was downloaded")
 
 
+@pytest.mark.parametrize("lines, saved", [
+    ([SUBTITLES, SUBTITLES, NO_SUBTITLES, THERE], True),
+    ([SUBTITLES, NO_SUBTITLES, SUBTITLES, NO_SUBTITLES, THERE], False)])
+def test_a_playlists_subtitles_are_counted(
+        host, tmp_path, monkeypatch, lines, saved):
+    """One video's subtitles arrived and another's did not."""
+    run_again(host, tmp_path, monkeypatch, lines)
+    assert host._show_error.called is not saved
+    if saved:
+        assert host.status_var.get() == (
+            "Download complete! Some subtitles were skipped (they could not "
+            "be downloaded). The others were saved. The rest was in the "
+            "folder already.")
+
+
 # -- A cookies file that cannot be read ------------------------------------
 
 COOKIES_NOTE = "Cookies could not be read, so they were skipped."

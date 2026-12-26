@@ -583,10 +583,9 @@ class DownloadJob:
         # it wrote (SNAT-0106). None until the worker has run.
         self.path_file = None
         self.final_path = None
-        # Set when yt-dlp said it could not fetch the subtitles (SNAT-0131).
-        self.subtitles_skipped = False
-        # Set when yt-dlp began to save subtitles.
-        self.subtitles_begun = False
+        # How many subtitles yt-dlp began to save, and how many of those it
+        # said it could not fetch (SNAT-0131). A playlist can have both.
+        self.subtitles_begun = self.subtitles_failed = 0
         # Set when they are all that was saved: the video was there already.
         self.only_subtitles = False
         # Names of files yt-dlp left alone because they were there already,
@@ -623,10 +622,15 @@ class DownloaderMixin:
     # once --ignore-errors is on, and the note the user is given for it.
     SUBTITLE_WARNING = "Unable to download video subtitles"
     SUBTITLES_SKIPPED_NOTE = "The subtitles were skipped (they could not be downloaded)."
+    SOME_SUBTITLES_SKIPPED_NOTE = ("Some subtitles were skipped (they could "
+                                   "not be downloaded).")
     # yt-dlp says this before it fetches one; a failure is the warning above.
     SUBTITLE_BEGUN = "[info] Writing video subtitles to:"
     ONLY_SUBTITLES_NOTE = ("The subtitles were saved. The rest was in the "
                            "folder already.")
+    # The same, after SOME_SUBTITLES_SKIPPED_NOTE.
+    ONLY_OTHER_SUBTITLES_NOTE = ("The others were saved. The rest was in the "
+                                 "folder already.")
     PARTLY_THERE_NOTE = ("Some of its videos were in the folder already, so "
                          "they were not downloaded again.")
     HISTORY_NOT_SAVED_NOTE = "It could not be added to the history file."
@@ -1826,7 +1830,7 @@ class DownloaderMixin:
         self._remove_path_file(job.path_file)
         job.path_file = job.final_path = None
         job.already_there = set()
-        job.subtitles_skipped = job.subtitles_begun = False
+        job.subtitles_begun = job.subtitles_failed = 0
         log.info("%s %s into %s, format %s",
                  "Asking the file name of" if look_only else "Downloading",
                  job.url, job.save_path, job.format_spec)
@@ -1886,9 +1890,9 @@ class DownloaderMixin:
                 if line:
                     tail.append(line)
                     if self.SUBTITLE_WARNING in line:
-                        job.subtitles_skipped = True
+                        job.subtitles_failed += 1
                     if line.startswith(self.SUBTITLE_BEGUN):
-                        job.subtitles_begun = True
+                        job.subtitles_begun += 1
                     taken = NOT_MOVED_RE.search(line)
                     if taken:
                         job.not_moved.add(os.path.basename(taken[1]))
@@ -1950,8 +1954,7 @@ class DownloaderMixin:
         name = os.path.basename(job.final_path or "")
         finished = self._finished_names(job)
         job.only_subtitles = (finished <= job.already_there
-                              and job.subtitles_begun
-                              and not job.subtitles_skipped)
+                              and job.subtitles_begun > job.subtitles_failed)
         job.partly_there = not job.only_subtitles and bool(
             job.left_out_some or finished & job.already_there)
         if returncode == 0 and finished & job.not_moved:
@@ -2117,9 +2120,13 @@ class DownloaderMixin:
             # is also what entries from older versions hold.
             job.final_path or job.save_path
         )
+        skipped, only = self.SUBTITLES_SKIPPED_NOTE, self.ONLY_SUBTITLES_NOTE
+        if 0 < job.subtitles_failed < job.subtitles_begun:
+            skipped = self.SOME_SUBTITLES_SKIPPED_NOTE
+            only = self.ONLY_OTHER_SUBTITLES_NOTE
         note = " ".join(text for text, applies in (
-            (self.SUBTITLES_SKIPPED_NOTE, job.subtitles_skipped),
-            (self.ONLY_SUBTITLES_NOTE, job.only_subtitles),
+            (skipped, job.subtitles_failed),
+            (only, job.only_subtitles),
             (self.PARTLY_THERE_NOTE, job.partly_there),
             (self.HISTORY_NOT_SAVED_NOTE, saved is False)) if applies)
 
