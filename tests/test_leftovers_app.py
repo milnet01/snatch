@@ -253,3 +253,28 @@ def test_a_folder_name_no_program_can_take_does_not_lock_the_picker(picking):
     picking.browse_folder()
     assert wait_until(lambda: picking.asked_again.called, picking.root)
     assert picking.root._choosing_path is False
+
+
+# -- Quitting on a Mac -----------------------------------------------------
+
+def test_quitting_from_the_macs_menu_saves_like_closing(
+        make_app, tmp_path, monkeypatch):
+    """Tk runs ::tk::mac::Quit for Cmd+Q, the Dock and logging out."""
+    monkeypatch.setattr("snatch.app.is_macos", lambda: True, raising=False)
+    app = make_app()
+    app.root.destroy = MagicMock()  # the fixture still needs the window
+    app.save_path_var.set("/changed")
+    app.root.tk.eval("::tk::mac::Quit")
+    app.root.destroy.assert_called_once_with()
+    del app.root.destroy
+    saved = json.loads((tmp_path / "config.json").read_text())
+    assert saved["save_path"] == "/changed"
+
+
+def test_quitting_on_a_mac_asks_about_a_running_download(make_app, monkeypatch):
+    monkeypatch.setattr("snatch.app.is_macos", lambda: True, raising=False)
+    app = make_app()
+    app.is_downloading = True
+    app.root.tk.eval("::tk::mac::Quit")  # the message box answers no
+    assert app.root.winfo_exists()
+    assert app.said[-1][0] == "askyesno"

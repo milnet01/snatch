@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from . import HAS_DND, __version__
-from .platform_utils import app_data_dir, resource_path
+from .platform_utils import app_data_dir, is_macos, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles
 from .utils import (close_dialogs, lower_link_scheme, open_or_report,
                     read_json_file, set_aside_files, text_value,
@@ -249,6 +249,10 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._setup_drag_drop()
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        if is_macos():
+            # Cmd+Q, the Dock and logging out. Tk's own answer is to exit
+            # at once, with nothing saved or stopped.
+            self.root.createcommand("::tk::mac::Quit", self._on_close)
         self._bind_escape()
         self._setup_keyboard_shortcuts()
 
