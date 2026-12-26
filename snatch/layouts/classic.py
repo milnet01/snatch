@@ -10,8 +10,8 @@ from ..platform_utils import find_mpv
 from ..quality import best_spec
 from ..tabs.search import (DURATION_CHOICES, RESULT_COUNTS, SEARCH_CATEGORIES,
                            SORT_CHOICES, UPLOADED_BUCKETS)
-from ..theme import THEMES, get_theme
-from ..widgets import ScrollableFrame, attach_context_menu
+from ..theme import get_theme
+from ..widgets import ScrollableFrame, attach_context_menu, theme_menu
 
 LINK_CHARS = 70
 
@@ -56,11 +56,8 @@ class ClassicLayout(Layout):
         # Theme selector
         ttk.Label(version_frame, text="Theme:",
                   style="Version.TLabel").pack(side=tk.LEFT, padx=(0, 4))
-        app.theme_combo = ttk.Combobox(version_frame, textvariable=app.theme_var,
-                                        values=list(THEMES.keys()),
-                                        state="readonly", width=10)
+        app.theme_combo = theme_menu(version_frame, app, width=10)
         app.theme_combo.pack(side=tk.LEFT, padx=(0, 12))
-        app.theme_combo.bind("<<ComboboxSelected>>", lambda e: app._change_theme())
 
         app.version_label = ttk.Label(version_frame, textvariable=app.version_var,
                                         style="Version.TLabel")

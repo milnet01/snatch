@@ -12,9 +12,8 @@ from .plain import BODY, FROM_LIST, PlainLayout, fit_lines
 from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS, quality_words
 from ..quality import (ANYWHERE, BEST, SOUND, choice_title, describe, heights,
                        nearest_choice, not_offered_text)
-from ..theme import THEMES
 from ..utils import speed_label
-from ..widgets import labelled_menu
+from ..widgets import labelled_menu, theme_menu
 
 # The left column's least width, its margins, and the longest version it must
 # hold on one line, a nightly one, whose width depends on the PC's fonts.
@@ -103,10 +102,7 @@ class SideBySideLayout(PlainLayout):
         self._build_update_buttons(slot)
         app.app_update_btn.config(style="Side.Go.TButton")
         ttk.Label(end, text="Theme", style="Side.TLabel").pack(anchor=tk.W)
-        theme = ttk.Combobox(end, textvariable=app.theme_var,
-                             values=list(THEMES), state="readonly", font=BODY)
-        theme.pack(fill=tk.X, pady=(4, 10))
-        theme.bind("<<ComboboxSelected>>", lambda e: app._change_theme())
+        theme_menu(end, app, font=BODY).pack(fill=tk.X, pady=(4, 10))
         donate = ttk.Button(end, text="Donate", style=self.NAV,
                             padding=(0, 4),
                             command=lambda: app._show_donate_menu(donate))

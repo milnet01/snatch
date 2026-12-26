@@ -19,6 +19,7 @@ from snatch.downloader import DownloadJob, queue_row
 from snatch.layouts.plain import PlainLayout, fit_lines, picture_link
 from snatch.layouts.registry import DEFAULT_LAYOUT, LAYOUT_NAMES, LAYOUTS
 from snatch.tabs import search as search_tab
+from snatch.theme import THEMES, get_theme
 
 URL = "https://example.invalid/watch"
 FORMATS = [
@@ -619,6 +620,20 @@ def test_settings_opens_once_and_outlives_a_theme_change(app):
     app.root.update()
     assert app._settings_window is window and window.winfo_exists()
     assert window.theme_combo.get() == "Nord"
+
+
+@pytest.mark.parametrize("place", ["classic", "one_list", "side_by_side",
+                                   "settings"])
+def test_a_choice_in_any_theme_menu_changes_the_theme(make_app, place):
+    app = make_app(layout="one_step" if place == "settings" else place)
+    if place == "settings":
+        app.open_settings()
+    menu, = [combo for combo in _combos(app.root)
+             if "Nord" in combo.cget("values")]
+    menu.set("Nord")
+    menu.event_generate("<<ComboboxSelected>>")
+    app.root.update()
+    assert get_theme() is THEMES["Nord"]
 
 
 def test_settings_follows_the_ytdlp_button(app):

@@ -14,9 +14,10 @@ from ..downloader import (QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS, progress_text,
                           quality_words)
 from ..quality import (ANYWHERE, BEST, SOUND, choice_title, describe, heights,
                        nearest_choice)
-from ..theme import THEMES, get_theme, words_on
+from ..theme import get_theme, words_on
 from ..utils import speed_label
-from ..widgets import ScrollableFrame, attach_context_menu, labelled_menu
+from ..widgets import (ScrollableFrame, attach_context_menu, labelled_menu,
+                       theme_menu)
 
 MARGIN_PX = 26
 # Each row is a handful of widgets, so a long history is shown in parts.
@@ -168,10 +169,8 @@ class OneListLayout(PlainLayout):
             self._nav.append(button)
         ttk.Button(parent, text="Settings", style="Quiet.TButton",
                    command=app.open_settings).pack(side=tk.RIGHT)
-        theme = ttk.Combobox(parent, textvariable=app.theme_var, width=12,
-                             values=list(THEMES), state="readonly", font=BODY)
-        theme.pack(side=tk.RIGHT, padx=(0, 8))
-        theme.bind("<<ComboboxSelected>>", lambda e: app._change_theme())
+        theme_menu(parent, app, width=12, font=BODY).pack(
+            side=tk.RIGHT, padx=(0, 8))
         ttk.Label(parent, text="Theme", style="Dim.TLabel").pack(
             side=tk.RIGHT, padx=(0, 6))
         self._start_all = ttk.Button(parent, style="Link.TButton",

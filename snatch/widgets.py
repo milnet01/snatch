@@ -4,7 +4,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
-from .theme import get_theme
+from .theme import THEMES, get_theme
 
 
 def attach_context_menu(widget, editable=True):
@@ -91,6 +91,16 @@ def labelled_menu(parent, variable, values, width, label=str, on_change=None):
     combo.bind("<Destroy>", lambda e: variable.trace_remove("write", trace))
     combo.bind("<<ComboboxSelected>>", chosen)
     return combo
+
+
+def theme_menu(parent, app, chosen=None, **options):
+    """The menu of themes. `chosen` runs after a choice, in place of
+    app._change_theme; `options` are a Combobox's own."""
+    menu = ttk.Combobox(parent, textvariable=app.theme_var,
+                        values=list(THEMES), state="readonly", **options)
+    menu.bind("<<ComboboxSelected>>",
+              lambda e: (chosen or app._change_theme)())
+    return menu
 
 
 class ScrollableFrame(ttk.Frame):

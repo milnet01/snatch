@@ -12,9 +12,9 @@ from . import __version__
 from .cookies import BROWSERS
 from .downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS
 from .layouts.registry import LAYOUT_NAMES
-from .theme import THEMES, get_theme
+from .theme import get_theme
 from .utils import speed_label
-from .widgets import labelled_menu
+from .widgets import labelled_menu, theme_menu
 
 NO_BROWSER = "No browser"
 LABEL_COLUMN_PX = 210
@@ -124,9 +124,10 @@ class SettingsWindow(tk.Toplevel):
             self._row(grid, "Layout"), self._layout_name, list(LAYOUT_NAMES),
             20, LAYOUT_NAMES.get,
             on_change=self._change_layout)
-        self.theme_combo = self._menu(self._row(grid, "Theme"),
-                                      self.app.theme_var, list(THEMES), 14,
-                                      on_change=self.app._change_theme)
+        self.theme_combo = theme_menu(self._row(grid, "Theme"), app,
+                                      self._change_theme, width=14,
+                                      font=("Helvetica", 11))
+        self.theme_combo.pack(side=tk.LEFT)
 
     def _build_downloads(self):
         app = self.app
@@ -199,6 +200,11 @@ class SettingsWindow(tk.Toplevel):
         self._forget_btn.state(["!disabled" if cookies else "disabled"])
         self._ytdlp_btn.config(text=app.ytdlp_update_btn.cget("text"),
                                state=str(app.ytdlp_update_btn.cget("state")))
+
+    def _change_theme(self):
+        # First, as the menu is built again. The other menus here clear theirs.
+        self.theme_combo.selection_clear()
+        self.app._change_theme()
 
     def _change_layout(self):
         self._layout_changed = True
