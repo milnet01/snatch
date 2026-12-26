@@ -7,6 +7,7 @@ Ending only the launcher leaves the other holding the output pipes.
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from unittest.mock import MagicMock
 
@@ -109,3 +110,102 @@ def test_an_update_over_a_running_ytdlp_says_what_to_do(tmp_path, monkeypatch):
     _refused_replace(monkeypatch, 99)
     h._update_ytdlp_thread()
     assert "downloads finish" in h._update_failed.call_args[0][0]
+
+
+# -- What a stopped yt-dlp.exe had unpacked --------------------------------
+
+@pytest.fixture
+def temp(windows, monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    return tmp_path
+
+
+def _unpacked(folder, hours_old=0):
+    mei = folder / "_MEI1"
+    mei.mkdir(parents=True)
+    (mei / "python.dll").write_bytes(b"x")
+    when = time.time() - hours_old * 3600
+    os.utime(folder, (when, when))
+    return mei
+
+
+def _in_use(monkeypatch, *folders):
+    """Windows refuses to rename a folder a program is running from."""
+    real = os.rename
+
+    def rename(src, dst):
+        if str(src) in map(str, folders):
+            raise PermissionError(13, "Access is denied")
+        real(src, dst)
+    monkeypatch.setattr(utils.os, "rename", rename)
+
+
+def test_what_ytdlp_unpacked_goes_when_it_is_stopped(temp, monkeypatch):
+    def popen(cmd, env, **kw):
+        assert env["TMP"] == env["TEMP"] and env["PATH"] == os.environ["PATH"]
+        folder, = temp.iterdir()
+        assert env["TMP"] == str(folder)
+        _unpacked(folder)
+        proc = MagicMock()
+        proc.communicate.side_effect = subprocess.TimeoutExpired(cmd, 5)
+        return proc
+    monkeypatch.setattr(utils.subprocess, "Popen", popen)
+    monkeypatch.setattr(downloader, "stop_processes", MagicMock())
+    with pytest.raises(subprocess.TimeoutExpired):
+        utils.run_captured(["yt-dlp"], 5)
+    assert not list(temp.iterdir())
+
+
+def test_files_still_held_after_a_stop_are_tried_again(temp, monkeypatch):
+    real, tries = utils.shutil.rmtree, []
+
+    def rmtree(path):
+        tries.append(path)
+        if len(tries) < 3:
+            raise PermissionError(13, "Access is denied")
+        real(path)
+    monkeypatch.setattr(utils.shutil, "rmtree", rmtree)
+    with utils.unpack_folder() as own:
+        _unpacked(temp / os.path.basename(own["env"]["TMP"]))
+    assert len(tries) == 3 and not list(temp.iterdir())
+
+
+def test_a_download_has_a_temp_folder_of_its_own(temp, monkeypatch):
+    seen = []
+
+    class Host(downloader.DownloaderMixin):
+        def _run_ytdlp(self, job, look_only, own_folder):
+            seen.append(own_folder["env"]["TMP"])
+            _unpacked(temp / os.path.basename(seen[0]))
+            return None
+    assert Host()._run_download(MagicMock()) is None
+    assert os.path.dirname(seen[0]) == str(temp)
+    assert not list(temp.iterdir())
+
+
+def test_only_old_unused_folders_of_snatch_are_cleared(temp, monkeypatch):
+    prefix = utils.UNPACK_PREFIX
+    _unpacked(temp / f"{prefix}crashed", hours_old=2)
+    running = _unpacked(temp / f"{prefix}running", hours_old=2)
+    starting = temp / f"{prefix}starting"
+    starting.mkdir()
+    _unpacked(temp / "_MEI99", hours_old=2)
+    _unpacked(temp / "other", hours_old=2)
+    (temp / f"{prefix}file").write_bytes(b"x")
+    os.utime(temp / f"{prefix}file", (0, 0))
+    _in_use(monkeypatch, running.parent)
+    with utils.unpack_folder():
+        pass
+    assert {p.name for p in temp.iterdir()} == {
+        f"{prefix}running", f"{prefix}starting", f"{prefix}file",
+        "_MEI99", "other"}
+    assert (running / "python.dll").exists()
+
+
+def test_other_systems_keep_their_temp_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(utils, "is_windows", lambda: False)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    with utils.unpack_folder() as own:
+        assert own == {}
+    assert not list(tmp_path.iterdir())

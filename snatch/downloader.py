@@ -30,7 +30,8 @@ from .layouts.base import Layout
 from .quality import (SOUND_ONLY, best_spec, choice_title, exactly,
                       history_label, is_choice, job_args)
 from .version import _open_https
-from .utils import read_json_file, run_captured, write_private_json
+from .utils import (read_json_file, run_captured, unpack_folder,
+                    write_private_json)
 
 log = get_logger(__name__)
 
@@ -1799,6 +1800,11 @@ class DownloaderMixin:
 
         Returns its exit code and last lines, or None if it was cancelled.
         """
+        with unpack_folder() as own_folder:
+            return self._run_ytdlp(job, look_only, own_folder)
+
+    def _run_ytdlp(self, job, look_only, own_folder):
+        """_run_download, with the Popen arguments from unpack_folder."""
         if job.cancelled:
             return None
         self._remove_path_file(job.path_file)
@@ -1828,6 +1834,7 @@ class DownloaderMixin:
             errors="replace",
             bufsize=1,
             **self._new_session_kwargs(),
+            **own_folder,
             **no_window_kwargs()
         )
         job.proc = proc

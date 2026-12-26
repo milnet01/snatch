@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -25,6 +26,10 @@ STOP_GRACE_SEC = 2
 # Antivirus can hold a freshly written .exe for a moment.
 REPLACE_ATTEMPTS = 5
 REPLACE_RETRY_SEC = 0.5
+# yt-dlp.exe's temporary folders on Windows; see unpack_folder. One younger
+# than this may belong to a yt-dlp that has not started to use it.
+UNPACK_PREFIX = "snatch-unpacked-"
+UNPACK_STALE_AGE_SEC = 3600
 
 
 @contextlib.contextmanager
@@ -299,6 +304,65 @@ def lower_link_scheme(text):
                   flags=re.IGNORECASE)
 
 
+def _delete_unpacked(folder):
+    """Delete a folder of unpack_folder's, unless a program runs from it.
+
+    Windows refuses to rename a folder with a program running inside
+    (measured 2026-12-26), so renaming it first shows that nothing does.
+    Just after a program was stopped some files cannot be deleted yet, so
+    this may be called again for the rest.
+    """
+    unused = folder + "-old"
+    if os.path.isdir(folder):
+        os.rename(folder, unused)
+    shutil.rmtree(unused)
+
+
+def _sweep_unpacked():
+    """Delete what a Snatch that was killed left behind. Never raises."""
+    try:
+        entries = list(os.scandir(tempfile.gettempdir()))
+    except OSError:
+        return
+    for entry in entries:
+        if not entry.name.startswith(UNPACK_PREFIX):
+            continue
+        try:
+            age = time.time() - entry.stat(follow_symlinks=False).st_mtime
+            if (entry.is_dir(follow_symlinks=False)
+                    and age >= UNPACK_STALE_AGE_SEC):
+                _delete_unpacked(entry.path)
+        except OSError:
+            log.debug("Left %s for next time", entry.path, exc_info=True)
+
+
+@contextlib.contextmanager
+def unpack_folder():
+    """Popen arguments that give yt-dlp a temporary folder of its own.
+
+    Windows only; {} elsewhere. yt-dlp.exe unpacks about 30 MB into the
+    temporary folder on every run, and leaves it there when it is stopped.
+    Its folder is deleted at the end of the `with`, or by a later run.
+    """
+    folder = None
+    if is_windows():
+        _sweep_unpacked()
+        try:
+            folder = tempfile.mkdtemp(prefix=UNPACK_PREFIX)
+        except OSError:
+            log.warning("yt-dlp gets no folder of its own", exc_info=True)
+    if folder is None:
+        yield {}
+        return
+    try:
+        yield {"env": {**os.environ, "TMP": folder, "TEMP": folder}}
+    finally:
+        try:
+            retried(lambda: _delete_unpacked(folder))
+        except OSError:
+            log.debug("Left %s for next time", folder, exc_info=True)
+
+
 def run_captured(cmd, timeout):
     """Run a helper program and keep what it prints, as text.
 
@@ -311,18 +375,20 @@ def run_captured(cmd, timeout):
                               **no_window_kwargs())
     # At its limit subprocess.run ends only yt-dlp.exe, then waits for the
     # program that started, which holds the pipes. Here the whole tree ends.
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, encoding="utf-8",
-                            errors="replace", **no_window_kwargs())
-    try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        # Imported here: downloader imports this module.
-        from .downloader import stop_processes
-        stop_processes([proc], STOP_GRACE_SEC, STOP_GRACE_SEC)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.communicate(timeout=STOP_GRACE_SEC)
-        raise
+    with unpack_folder() as own_folder:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, encoding="utf-8",
+                                errors="replace", **own_folder,
+                                **no_window_kwargs())
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # Imported here: downloader imports this module.
+            from .downloader import stop_processes
+            stop_processes([proc], STOP_GRACE_SEC, STOP_GRACE_SEC)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                proc.communicate(timeout=STOP_GRACE_SEC)
+            raise
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
