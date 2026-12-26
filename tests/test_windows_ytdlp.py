@@ -65,3 +65,17 @@ def test_a_version_check_survives_bytes_that_are_not_text(
     assert host.version_var.value == "Version unknown"
     assert host.ytdlp_update_btn.text == "Check failed"
     assert host._probe_version(str(fake)) is None
+
+
+def test_the_version_check_waits_as_long_as_the_update_does(host, monkeypatch):
+    # 10 s was too short for yt-dlp.exe to unpack on a busy PC.
+    limits = []
+
+    def run(cmd, timeout, **kw):
+        limits.append(timeout)
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    monkeypatch.setattr(version_module.subprocess, "run", run)
+    monkeypatch.setattr(version_module, "find_ytdlp", lambda: "yt-dlp")
+    host._check_version_thread()
+    host._probe_version("yt-dlp")
+    assert limits == [30, 30]

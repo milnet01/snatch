@@ -23,8 +23,6 @@ from .utils import fsync_directory, open_or_report, run_captured
 
 log = get_logger(__name__)
 
-# `yt-dlp --version` is a local exec that answers immediately or not at all.
-VERSION_PROBE_TIMEOUT_SEC = 10
 # One HTTPS round-trip to the GitHub releases API, on a background thread.
 # Also the per-read timeout of Snatch's own update downloads.
 UPDATE_CHECK_TIMEOUT_SEC = 10
@@ -52,9 +50,8 @@ YTDLP_DOWNLOAD_TIMEOUT = 180
 # killed leaves its temp file; one older than this is not a run in progress.
 YTDLP_TEMP_PREFIX = ".yt-dlp-new-"
 YTDLP_STALE_TEMP_AGE_SEC = 3600
-# The same `--version` command as VERSION_PROBE_TIMEOUT_SEC, but on a file
-# that has just been downloaded: its first run unpacks a one-file build and
-# waits for any virus scanner, so it is given three times as long.
+# Bound on `yt-dlp --version`. yt-dlp.exe unpacks itself on every run and
+# waits for any virus scanner: up to 13 s measured on a busy Windows PC.
 YTDLP_PROBE_TIMEOUT = 30
 YTDLP_CHUNK_BYTES = 256 * 1024
 # yt-dlp's own binaries run ~30 MB. The cap only has to stop a redirect to
@@ -319,7 +316,7 @@ class VersionMixin:
         # Get current installed version
         try:
             result = run_captured([find_ytdlp(), "--version"],
-                                  VERSION_PROBE_TIMEOUT_SEC)
+                                  YTDLP_PROBE_TIMEOUT)
             if result.returncode == 0:
                 self.ytdlp_current_version = result.stdout.strip()
                 self.root.after(0, lambda: self.version_var.set(f"v{self.ytdlp_current_version}"))
@@ -336,7 +333,7 @@ class VersionMixin:
             return
         except subprocess.TimeoutExpired:
             log.warning("yt-dlp --version did not answer in %ss",
-                        VERSION_PROBE_TIMEOUT_SEC)
+                        YTDLP_PROBE_TIMEOUT)
             self.root.after(0, lambda: self.version_var.set("Version check timed out"))
             self.root.after(0, self._check_failed)
             return
