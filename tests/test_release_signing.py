@@ -30,7 +30,7 @@ SIGN_TIMEOUT_SEC = 60
 
 FAKE_GH = textwrap.dedent("""\
     #!/usr/bin/env python3
-    import fnmatch, json, os, shutil, sys
+    import fnmatch, hashlib, json, os, pathlib, shutil, sys
     with open(os.environ["FAKE_GH_LOG"], "a", encoding="utf-8") as log:
         log.write(" ".join(sys.argv[1:]) + "\\n")
     args = sys.argv[1:]
@@ -43,8 +43,12 @@ FAKE_GH = textwrap.dedent("""\
             if any(fnmatch.fnmatch(name, p) for p in patterns):
                 shutil.copy(os.path.join(assets, name), out)
     elif args[:2] == ["release", "view"]:
-        print(json.dumps({"assets": [{"name": name} for name in
-                          os.listdir(os.environ["FAKE_GH_ASSETS"])]}))
+        assets = pathlib.Path(os.environ["FAKE_GH_ASSETS"])
+        print(json.dumps({
+            "isDraft": os.environ.get("FAKE_GH_PUBLIC") != "yes",
+            "assets": [{"name": path.name, "digest": "sha256:"
+                        + hashlib.sha256(path.read_bytes()).hexdigest()}
+                       for path in assets.iterdir()]}))
     elif args[:2] == ["run", "list"]:
         print(json.dumps([{"databaseId": 7, "conclusion": "success",
                            "headSha": os.environ["FAKE_GH_BUILT"]}]))
@@ -182,6 +186,8 @@ def _swap_a_build(assets):
     ("swapped", "is not what GitHub's build of v1.4.0 logged"),
     ("extra", "does not know: notes.exe"),
     ("other commit", "found 0 finished builds"),
+    ("public", "public already"),
+    ("no log", "lists no checksums"),
     ("not confirmed", "not confirmed"),
 ])
 def test_a_draft_that_is_not_the_build_is_not_signed(
@@ -191,6 +197,10 @@ def test_a_draft_that_is_not_the_build_is_not_signed(
         _swap_a_build(tmp_path / "assets")
     elif fault == "extra":
         (tmp_path / "assets" / "notes.exe").write_bytes(b"x")
+    elif fault == "public":
+        env["FAKE_GH_PUBLIC"] = "yes"
+    elif fault == "no log":
+        (tmp_path / "logged").write_text("")
     elif fault == "other commit":
         env["FAKE_GH_BUILT"] = "b2" * 20
     script = _script(monkeypatch, key, env,
@@ -201,6 +211,44 @@ def test_a_draft_that_is_not_the_build_is_not_signed(
     assert not [c for c in log.read_text(encoding="utf-8").splitlines()
                 if c.startswith(("release upload", "release edit"))]
     assert not (tmp_path / "assets" / "SNATCH-UPDATE").exists()
+
+
+@pytest.mark.parametrize("change", ["swapped", "extra"])
+def test_a_draft_changed_during_the_question_does_not_stay_public(
+        tmp_path, monkeypatch, change):
+    key, env, log = _setup(tmp_path)
+    script = _script(monkeypatch, key, env)
+
+    def answer(_prompt):
+        if change == "swapped":
+            _swap_a_build(tmp_path / "assets")
+        else:
+            (tmp_path / "assets" / "notes.exe").write_bytes(b"x")
+        return "v1.4.0"
+
+    monkeypatch.setattr("builtins.input", answer)
+    with pytest.raises(SystemExit, match="not the ones that were signed"):
+        script.main()
+    last = [c for c in log.read_text(encoding="utf-8").splitlines()
+            if c.startswith("release edit")][-1]
+    assert "--draft=true" in last
+
+
+def test_a_failed_way_back_says_the_release_may_be_public(
+        tmp_path, monkeypatch, capsys):
+    key, env, _log = _setup(tmp_path)
+    script = _script(monkeypatch, key, env)
+    real = script.gh
+
+    def gh(*args, **kw):
+        if args[:2] == ("release", "edit"):
+            script.fail("no network")
+        real(*args, **kw)
+
+    monkeypatch.setattr(script, "gh", gh)
+    with pytest.raises(SystemExit, match="no network"):
+        script.main()
+    assert "MAY STILL BE PUBLIC" in capsys.readouterr().err
 
 
 def test_sign_publishes_a_manifest_the_app_accepts(tmp_path, monkeypatch):

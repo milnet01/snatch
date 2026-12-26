@@ -24,6 +24,11 @@ def test_a_tag_that_is_not_the_programs_version_is_refused():
                      r"\s+run: scripts/check-version-drift\.sh ", CI)
 
 
+def test_only_a_pushed_tag_makes_a_draft():
+    assert re.search(r"\n  release:\n(?:    #.*\n)*    if: github\.event_name == "
+                     r"'push' && startsWith\(github\.ref, 'refs/tags/v'\)\n", CI)
+
+
 def test_a_published_releases_files_are_not_replaced():
     assert CI.index("isDraft") < CI.index("uses: softprops/action-gh-release")
 

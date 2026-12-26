@@ -259,8 +259,8 @@ A draft is invisible to users and to `/releases/latest`.
 3. Check that `SHA256SUMS` lists exactly the three platform assets, that the
    draft holds no other file but the two this script makes, and that every
    asset matches `SHA256SUMS`.
-4. Check the same checksums against the ones the `release` job printed in its
-   log. The run must be the one finished `ci.yml` push build of the commit the
+4. Stop if the release is public already. Check the same checksums against the
+   ones the `release` job printed in its log. The run must be the one finished `ci.yml` push build of the commit the
    tag names on this PC, so a tag moved on GitHub is refused.
 5. Show the checksums and ask the maintainer to type the tag. Anything else
    stops here, with nothing signed.
@@ -268,7 +268,10 @@ A draft is invisible to users and to `/releases/latest`.
 7. Sign it, then verify the signature with the committed
    `RELEASE_PUBLIC_KEY_B64`. Stop if that fails.
 8. Upload both files, then publish with `gh release edit --draft=false`.
-9. Download both files from the published release and verify them again.
+9. Download both files from the published release and verify them again. Then
+   compare the name and digest GitHub gives for every published file with what
+   was checked. On any difference the release goes back to a draft; if that
+   fails too, the script says the release may still be public.
 
 `docs/building.md` § Releasing documents the two steps.
 
@@ -380,7 +383,8 @@ A draft is invisible to users and to `/releases/latest`.
 - **INV-15** — `sign-release.py` signs only files whose checksums the build of
   this PC's own tag logged, and only after the maintainer types the tag.
   *Test:* `tests/test_release_signing.py::test_a_draft_that_is_not_the_build_is_not_signed`,
-  with a swapped build, an extra file, a build of another commit, and no answer.
+  with a swapped build, an extra file, a build of another commit, and no answer;
+  `::test_a_draft_changed_during_the_question_does_not_stay_public`.
   *Breaks when:* the draft is checked only against its own `SHA256SUMS`.
 
 ## 6. Failure modes
@@ -400,7 +404,10 @@ A draft is invisible to users and to `/releases/latest`.
   offers the release page, so the user can download by hand
   (`UpdateDialog._failed`, `offer_page`).
 - **Someone in the GitHub account changes the draft** — the checksums no longer
-  match the build's log, and nothing is signed. Someone who can also change what
+  match the build's log, and nothing is signed. A change made while the script
+  waits for the tag is caught just after publishing, so those files can be
+  public for a moment. A change made later is not caught, though installed copies
+  refuse it. Someone who can also change what
   the build itself makes, for example through its caches, is not caught.
 - **Key rotation** — deliberately unsupported by this spec. INV-13 turns red
   when the key changes.

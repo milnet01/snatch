@@ -283,7 +283,9 @@ jobs:
   release:
     # Tag pushes only. Needs all three builds, so a release can never be cut
     # with a platform missing or broken.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Not a run started by hand: it would write the same draft, and signing
+    # reads the push run's log.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [build-linux, build-windows, build-macos]
     runs-on: ubuntu-22.04
     # Measured 18 s for v1.1.1. Ten minutes leaves room for a slow artifact

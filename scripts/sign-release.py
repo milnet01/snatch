@@ -115,16 +115,45 @@ def built_sums(tag, commit):
     return set(LOGGED_SUM_RE.findall(log.replace("\r", "")))
 
 
-def check_asset_names(tag, sums):
-    """Stop if the draft holds a file nobody has checked."""
-    assets = json.loads(gh_reads("release", "view", tag, "--json",
-                                 "assets"))["assets"]
+def release_state(tag):
+    """(whether it is still a draft, each file's digest by its name)."""
+    shown = json.loads(gh_reads("release", "view", tag, "--json",
+                                "assets,isDraft"))
+    return shown["isDraft"], {asset["name"]: asset["digest"]
+                              for asset in shown["assets"]}
+
+
+def check_draft(tag, sums):
+    """Stop if it is public already, or holds a file nobody has checked."""
+    draft, assets = release_state(tag)
+    if not draft:
+        fail(f"{tag} is public already, so it was left alone")
     known = {name for _digest, name in sums} | {SUMS, MANIFEST_ASSET,
                                                 SIGNATURE_ASSET}
-    extra = sorted({asset["name"] for asset in assets} - known)
+    extra = sorted(set(assets) - known)
     if extra:
         fail(f"the draft holds files this script does not know: "
              f"{', '.join(extra)}")
+
+
+def check_published(tag, sums, own_files):
+    """Stop unless the public files are the ones that were checked: the draft
+    could be changed while this script waited for the tag to be typed."""
+    wanted = {name: digest for digest, name in sums}
+    wanted.update((path.name, sha256_file(path)) for path in own_files)
+    _draft, assets = release_state(tag)
+    if assets != {name: f"sha256:{digest}" for name, digest in wanted.items()}:
+        fail("the published files are not the ones that were signed")
+
+
+def back_to_draft(tag):
+    print(f"sign-release: the check after publishing failed; returning {tag} "
+          "to draft", file=sys.stderr)
+    try:
+        gh("release", "edit", tag, "--draft=true")
+    except BaseException:
+        print(f"sign-release: THAT FAILED TOO. {tag} MAY STILL BE PUBLIC. "
+              "Make it a draft again on GitHub.", file=sys.stderr)
 
 
 def confirm(tag, commit, sums):
@@ -203,8 +232,12 @@ def main():
         work = Path(work)
         download(tag, work, SUMS)
         sums = checked_sums(work)
-        check_asset_names(tag, sums)
-        if built_sums(tag, commit) != set(sums):
+        check_draft(tag, sums)
+        built = built_sums(tag, commit)
+        if not built:
+            fail("the build's log lists no checksums. GitHub may have deleted "
+                 "it. Nothing was signed.")
+        if built != set(sums):
             fail(f"{SUMS} is not what GitHub's build of {tag} logged. The "
                  "draft may have been changed since it was built. Nothing "
                  "was signed.")
@@ -224,11 +257,11 @@ def main():
         (work / SIGNATURE_ASSET).write_bytes(signature)
         gh("release", "upload", tag, str(work / MANIFEST_ASSET),
            str(work / SIGNATURE_ASSET), "--clobber")
-        gh("release", "edit", tag, "--draft=false")
-
-        # Published already: a failure from here on must not leave a release
-        # people can download with a manifest that does not verify.
+        # A failure from here on must not leave a release people can download
+        # with files that do not verify. Publishing is inside: it can fail
+        # here and still have worked at GitHub.
         try:
+            gh("release", "edit", tag, "--draft=false")
             back = work / "published"
             download(tag, back, MANIFEST_ASSET, SIGNATURE_ASSET)
             published = (back / MANIFEST_ASSET).read_bytes()
@@ -236,10 +269,10 @@ def main():
                 fail(f"the published {MANIFEST_ASSET} differs from what was "
                      "signed")
             verify(published, (back / SIGNATURE_ASSET).read_bytes(), version)
+            check_published(tag, sums, (work / SUMS, work / MANIFEST_ASSET,
+                                        work / SIGNATURE_ASSET))
         except BaseException:
-            print(f"sign-release: verify-back failed; returning {tag} to "
-                  "draft", file=sys.stderr)
-            gh("release", "edit", tag, "--draft=true")
+            back_to_draft(tag)
             raise
 
     print(f"Signed and published {tag}; the published files verify.")
