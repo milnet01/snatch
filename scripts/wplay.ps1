@@ -22,7 +22,9 @@ if ($p.HasExited) { Write-Output ("EXITED code=" + $p.ExitCode); exit 1 }
 Write-Output "STARTUP: OK"
 
 $mei = Get-ChildItem $env:TEMP -Filter _MEI* -Directory -ErrorAction SilentlyContinue |
-       Where-Object { $before -notcontains $_.FullName } |
+       Where-Object { $before -notcontains $_.FullName -and
+                      # A stopped yt-dlp.exe leaves a _MEI* folder with no bin.
+                      (Test-Path (Join-Path $_.FullName "bin")) } |
        Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($null -eq $mei) {
   Write-Output "NO _MEI folder found for this run"
