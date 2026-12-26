@@ -175,10 +175,6 @@ class SearchTabMixin:
     _date_running = False
     _date_wanted = None
 
-    def _on_seek_press(self):
-        """Mark that the user is dragging the seek bar"""
-        self._user_seeking = True
-
     # ── Search animation ─────────────────────────────────────────────
 
     _SEARCH_ANIM_FRAMES = ("Searching.", "Searching..", "Searching...",

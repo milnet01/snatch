@@ -562,6 +562,10 @@ class PlayerMixin:
         if self.mpv_process and self.mpv_process.poll() is None:
             self._mpv_set_property("volume", self._pending_volume)
 
+    def _on_seek_press(self):
+        """Mark that the user is dragging the seek bar"""
+        self._user_seeking = True
+
     def _on_seek_release(self, event):
         """Seek to position when user releases the seek bar.
 
