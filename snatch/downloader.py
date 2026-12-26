@@ -2094,9 +2094,12 @@ class DownloaderMixin:
         for job in running:
             # Draws the percentage _job_progress stored without drawing it.
             self._set_row_status(job.entry, job.entry["status"])
-        # "Clear" empties the queue, and what runs is still finished.
-        rows = self._running_rows() or [
-            *self._ended_rows, *(job.entry for job in running)]
+        # "Clear" may have taken away rows this run has ended or still runs.
+        rows = self._running_rows()
+        listed = {id(entry) for entry in rows}
+        rows += [entry for entry in (*self._ended_rows,
+                                     *(job.entry for job in running))
+                 if id(entry) not in listed]
         percent = queue_percent(rows,
                                 [job.percent for job in running])
         self.progress_var.set(percent)

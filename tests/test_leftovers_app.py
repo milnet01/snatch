@@ -294,6 +294,19 @@ def test_a_cleared_queue_still_shows_the_running_download(host):
     assert host.progress_var.get() == 100
 
 
+def test_a_video_added_after_clear_joins_the_count(host):
+    host.queue_at_once_var.set("1")
+    host.download_queue = [queue_row(f"{LINK}{i}", "") for i in range(3)]
+    host._process_queue()
+    host._download_complete(host.started[0])
+    host._fill_queue_slots()
+    host._clear_queue()
+    host._queue_video(f"{LINK}9", "", None)
+    host._show_queue_progress(force=True)
+    # One done, one running, one new.
+    assert host.status_var.get() == "Downloading 2 of 3..."
+
+
 # -- The Channel box -------------------------------------------------------
 
 @pytest.mark.parametrize("link", [
