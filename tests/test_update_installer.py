@@ -317,7 +317,30 @@ def test_a_build_that_cannot_be_put_back_is_named(tmp_path, monkeypatch):
     monkeypatch.setattr(update_installer.os, "replace",
                         MagicMock(side_effect=OSError("locked")))
     monkeypatch.setattr(update_installer.time, "sleep", lambda s: None)
+    installer = WindowsInstaller(exe)
     with pytest.raises(UpdateInstallError) as caught:
-        WindowsInstaller(exe).install(str(new))
+        installer.install(str(new))
     assert len(tries) > 1
-    assert caught.value.stranded == tmp_path / "snatch.exe.old"
+    old = tmp_path / "snatch.exe.old"
+    assert caught.value.stranded == old
+
+    # A second try must say the same, and use the old build once it can.
+    new.write_bytes(b"new")
+    with pytest.raises(UpdateInstallError) as caught:
+        installer.install(str(new))
+    assert caught.value.stranded == old and not new.exists()
+    assert old.read_bytes() == b"running"
+    monkeypatch.undo()
+    new.write_bytes(b"new")
+    installer.install(str(new))
+    assert exe.read_bytes() == b"new" and old.read_bytes() == b"running"
+
+
+def test_a_build_the_user_renamed_back_can_be_updated(tmp_path):
+    exe, new = tmp_path / "snatch.exe", tmp_path / "new"
+    exe.write_bytes(b"running")
+    new.write_bytes(b"new")
+    installer = WindowsInstaller(exe)
+    installer._stranded = tmp_path / "snatch.exe.old"
+    installer.install(str(new))
+    assert exe.read_bytes() == b"new"

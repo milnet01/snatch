@@ -125,6 +125,8 @@ class WindowsInstaller(_Installer):
     """Moves the running snatch.exe aside and puts the new one in its place."""
 
     asset_name = "snatch.exe"
+    # Where a failed update had to leave the working build, or None.
+    _stranded = None
 
     def old_names(self):
         old = self.target.with_name(self.target.name + ".old")
@@ -143,7 +145,26 @@ class WindowsInstaller(_Installer):
             return old
         raise UpdateInstallError("no free name to move the running file to")
 
+    def _put_back(self, moved):
+        """Give the working build its name again. False, and remembered for
+        the next try, when that is refused."""
+        try:
+            retried(lambda: os.rename(moved, self.target))
+        except OSError:
+            log.exception("Could not move %s back to %s", moved, self.target)
+            self._stranded = moved
+            return False
+        self._stranded = None
+        return True
+
     def install(self, temp_path):
+        # The user may have given it its name back by hand.
+        if (self._stranded and not self.target.exists()
+                and not self._put_back(self._stranded)):
+            discard(temp_path)
+            failure = UpdateInstallError("the last update is not undone yet")
+            failure.stranded = self._stranded
+            raise failure
         try:
             moved = self._move_aside()
         except (OSError, UpdateInstallError) as exc:
@@ -156,10 +177,7 @@ class WindowsInstaller(_Installer):
             failure = UpdateInstallError(str(exc))
         # INV-9: put the working copy back, so the user is never left with
         # no snatch.exe at all.
-        try:
-            retried(lambda: os.rename(moved, self.target))
-        except OSError:
-            log.exception("Could not move %s back to %s", moved, self.target)
+        if not self._put_back(moved):
             failure.stranded = moved
         discard(temp_path)
         raise failure
