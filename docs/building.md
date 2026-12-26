@@ -227,13 +227,15 @@ Two steps: CI builds a draft, then you sign and publish it on your own PC
 
    ```bash
    osc service manualrun
+   osc rm snatch-<old version>.obscpio snatch-<old version>.tar.gz
    osc vc -m "Update to v1.2.3"
    osc addremove
    osc commit -m "Update to v1.2.3"
    ```
 
-   `osc addremove` uploads the new release's source files and drops the old
-   ones; without it `osc commit` skips them. `osc vc` writes the package's own
+   `osc addremove` adds the new release's source files; without it `osc commit`
+   skips them. The service leaves the old release's files in place, so
+   `osc rm` drops them. `osc vc` writes the package's own
    changelog, `snatch.changes`, which lives on OBS only.
 
 **The signing key** lives at `~/.config/snatch-release/signing.key`, or
