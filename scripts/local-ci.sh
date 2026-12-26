@@ -176,15 +176,38 @@ prepare_runner_image() {
 # test is named. The output goes to a log and its tail is printed on
 # failure, so a green run stays short and a red one says why.
 ACT_LOG="build/local-ci-act.log"
+# The jobs act finished, passed or failed, for the report at the end.
+JOBS_RAN=""
+
+# True when act itself says job $1 ended as $2 (a regex). A step's own output
+# follows a "|", so a test that prints the same words does not count.
+# shellcheck disable=SC2329  # called from run_act, below
+act_job_ended() {
+    grep -aqE "^\[ci/$1 *\] [^|]*Job ($2)$" "$ACT_LOG"
+}
+
 # No daemon socket: act would mount podman's, and with it any step could start
 # containers on this PC. No job here needs one.
 # shellcheck disable=SC2329  # called through step, below
 run_act() {
+    local job status=0
     mkdir -p build
-    if ! act push --workflows "$WORKFLOW" --job build-linux \
+    act push --workflows "$WORKFLOW" --job build-linux \
             -P "ubuntu-22.04=$RUNNER_IMAGE" --pull=false \
             --container-daemon-socket - \
-            --container-architecture linux/amd64 >"$ACT_LOG" 2>&1; then
+            --container-architecture linux/amd64 >"$ACT_LOG" 2>&1 || status=1
+    # act exits 0 after skipping a job, as it does when no -P image matches the
+    # job's runs-on, so its exit status alone does not show that a job ran.
+    for job in static-checks build-linux; do
+        if act_job_ended "$job" "succeeded|failed"; then
+            JOBS_RAN="${JOBS_RAN:+$JOBS_RAN, }$job"
+        fi
+        if ! act_job_ended "$job" succeeded; then
+            echo "   act did not finish $job successfully" >&2
+            status=1
+        fi
+    done
+    if [ "$status" -ne 0 ]; then
         echo "   last lines of $ACT_LOG:" >&2
         tail -n 80 "$ACT_LOG" >&2
         return 1
@@ -236,9 +259,7 @@ fi
 printf '\n'
 bold "── Coverage of this run"
 if [ "$MODE" = "full" ]; then
-    cat <<'REPORT'
-   RAN HERE : static-checks, build-linux  (executed from ci.yml itself)
-REPORT
+    echo "   RAN HERE : ${JOBS_RAN:-nothing}  (executed from ci.yml itself)"
 else
     cat <<'REPORT'
    RAN HERE : the lint steps above, pytest, and scripts/build-linux.sh

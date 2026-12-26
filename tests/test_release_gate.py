@@ -94,3 +94,42 @@ def test_every_root_command_of_the_apt_script_can_be_killed(tmp_path):
     commands = log.read_text().splitlines()
     assert any("dpkg --configure" in c for c in commands)
     assert [c for c in commands if not c.startswith("timeout -k ")] == []
+
+
+STATIC_OK = "[ci/static-checks] 🏁  Job succeeded\n"
+BUILD_OK = "[ci/build-linux  ] 🏁  Job succeeded\n"
+
+
+@pytest.mark.parametrize("act_says,passes,ran", [
+    (STATIC_OK + BUILD_OK, True, "static-checks, build-linux"),
+    # What act does, with exit status 0, when no image matches runs-on.
+    ("[ci/static-checks] 🚧  Skipping unsupported platform\n"
+     "[ci/build-linux  ] 🚧  Skipping unsupported platform\n", False, "nothing"),
+    (STATIC_OK + "[ci/build-linux  ] 🚧  Skipping unsupported platform\n",
+     False, "static-checks"),
+    # A step that prints the words is not act saying them.
+    (STATIC_OK + "[ci/build-linux  ]   | Job succeeded\n", False,
+     "static-checks"),
+    (STATIC_OK + "[ci/build-linux  ] 🏁  Job failed\n", False,
+     "static-checks, build-linux"),
+], ids=["both", "neither", "one", "step-output", "one-failed"])
+def test_the_local_gate_passes_only_when_both_jobs_ran(
+        tmp_path, act_says, passes, ran):
+    # A copy, so the run leaves nothing in this checkout's build folder.
+    script = tmp_path / "scripts/local-ci.sh"
+    script.parent.mkdir()
+    shutil.copy(ROOT / "scripts/local-ci.sh", script)
+    path = _tools(
+        tmp_path / "tools", actionlint="", yamllint="", shellcheck="",
+        python3="", podman="echo 0123456789abcdef\n",
+        act='[ "$1" = --version ] && echo "act version 9.0.0" && exit\n'
+            'printf "%s" "$ACT_SAYS"\n',
+        **{"quiet-machine": ""})
+    env = {**os.environ, "PATH": path, "ACT_SAYS": act_says,
+           "DOCKER_HOST": "unix:///nowhere"}
+    done = subprocess.run([str(script)], capture_output=True, text=True,
+                          timeout=60, env=env)
+    out = done.stdout + done.stderr
+    assert (done.returncode == 0) is passes, out
+    assert ("LOCAL CI PASS" in out) is passes
+    assert f"RAN HERE : {ran}  (" in out
