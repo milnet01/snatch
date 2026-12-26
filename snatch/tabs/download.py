@@ -5,8 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from ..widgets import ToggleSwitch
-from ..utils import choose_path
-from ..utils import open_or_report
+from ..utils import choose_path, lower_link_scheme, open_or_report
 from ..logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -107,7 +106,7 @@ class DownloadTabMixin:
         # Tk wraps dropped text containing spaces in braces.
         if data.startswith("{") and data.endswith("}"):
             data = data[1:-1]
-        data = data.strip()
+        data = lower_link_scheme(data.strip())
         if self._is_valid_url(data):
             self.url_var.set(data)
         else:

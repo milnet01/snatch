@@ -13,7 +13,7 @@ import threading
 
 from .theme import get_theme
 from .utils import format_duration
-from .cookies import copy_cookies, drop_cookies, get_cookie_args
+from .cookies import copy_cookies, drop_cookies
 from .platform_utils import (open_path, no_window_kwargs, is_windows,
                              is_macos, find_mpv, find_ytdlp, install_hint)
 from .logging_setup import get_logger
@@ -279,8 +279,8 @@ class PlayerMixin:
         # (STANDARDS.md 12.3): a selected browser wins over cookies.txt. This
         # passed cookies.txt whenever it existed, so playback could use a
         # stale snapshot while downloads used the browser (SNAT-0075).
-        cookie_args = get_cookie_args(self.cookies_file_var.get().strip(),
-                                      self.browser_var.get())
+        # A source already known to fail is left out here too.
+        cookie_args = self._get_cookie_args(self._cookie_state(), url)
         if cookie_args:
             flag, value = cookie_args
             if flag == "--cookies":
@@ -596,13 +596,14 @@ class PlayerMixin:
     def _player_exited(self):
         """mpv ended by itself: reset the panel, and say so if it failed."""
         # Here because downloader imports layouts.base, which imports this.
-        from .downloader import NO_REASON, failure_reason
+        from .downloader import NO_REASON, failure_reason, hide_cookie_path
         code = self.mpv_process.poll()
         errors = self._mpv_errors()
         self._stop_player()
         # Below 0 is a crash: _stop_player's own terminate() never gets here.
         if code != 0:
-            log.warning("mpv exited with code %s: %s", code, " | ".join(errors))
+            log.warning("mpv exited with code %s: %s", code,
+                        " | ".join(map(hide_cookie_path, errors)))
             reason = failure_reason(errors)
             if reason == NO_REASON:
                 reason = "You can still try to download it."

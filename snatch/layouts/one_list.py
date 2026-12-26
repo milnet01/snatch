@@ -14,7 +14,7 @@ from ..downloader import (QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS, progress_text,
                           quality_words)
 from ..quality import (ANYWHERE, BEST, SOUND, choice_title, describe, heights,
                        nearest_choice)
-from ..theme import THEMES, get_theme
+from ..theme import THEMES, get_theme, words_on
 from ..utils import speed_label
 from ..widgets import ScrollableFrame, attach_context_menu, labelled_menu
 
@@ -56,8 +56,9 @@ class Chip(tk.Frame):
         self.config(bg=ground, highlightcolor=theme.FG,
                     highlightbackground=theme.ACCENT if chosen
                     else theme.BORDER)
-        self._labels[0].config(bg=ground, fg=theme.FG)
-        self._labels[1].config(bg=ground, fg=theme.FG if chosen
+        ink = words_on(ground, theme, theme.FG)
+        self._labels[0].config(bg=ground, fg=ink)
+        self._labels[1].config(bg=ground, fg=ink if chosen
                                else theme.FG_DIM)
 
 

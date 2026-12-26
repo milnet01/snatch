@@ -8,8 +8,9 @@ from tkinter import ttk, messagebox
 from . import HAS_DND, __version__
 from .platform_utils import app_data_dir, resource_path
 from .theme import THEMES, get_theme, set_theme, setup_styles
-from .utils import (open_or_report, read_json_file, set_aside_files,
-                    text_value, tighten_user_data_permissions, toggle_value,
+from .utils import (lower_link_scheme, open_or_report, read_json_file,
+                    set_aside_files, text_value,
+                    tighten_user_data_permissions, toggle_value,
                     unread_files, write_private_json)
 from .player import PlayerMixin
 from .version import VersionMixin
@@ -236,7 +237,11 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
                 f"Could not read {', '.join(unread_files())}, so changes are "
                 "not saved there. Start Snatch again to retry.")
         if trouble:  # in place of what the queue said above
-            self.status_var.set(" ".join(trouble))
+            text = " ".join(trouble)
+            self.status_var.set(text)
+            # A box as well: the checks above soon write over the status line.
+            self.root.after(0, lambda: messagebox.showwarning(
+                "Your saved data", text))
         self.check_js_runtime()
 
         # Drag & drop support
@@ -250,9 +255,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
     def _lower_link_scheme(self, *_args):
         """"Https://", as some keyboards type it, becomes "https://"."""
         text = self.url_var.get()
-        match = re.match(r"\s*https?://", text, re.IGNORECASE)
-        if match and match[0] != match[0].lower():
-            self.url_var.set(match[0].lower() + text[match.end():])
+        lowered = lower_link_scheme(text)
+        if lowered != text:
+            self.url_var.set(lowered)
 
     def _bind_escape(self):
         """Bind Escape for the current state: it leaves fullscreen while the

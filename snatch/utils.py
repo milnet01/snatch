@@ -4,6 +4,7 @@ import contextlib
 import errno
 import os
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -272,6 +273,12 @@ def format_view_count(views):
     if views >= 1_000:
         return f"{views / 1_000:.1f}K"
     return str(views)
+
+
+def lower_link_scheme(text):
+    """"Https://", as some keyboards type it, becomes "https://"."""
+    return re.sub(r"\A\s*https?://", lambda match: match[0].lower(), text,
+                  flags=re.IGNORECASE)
 
 
 def run_captured(cmd, timeout):

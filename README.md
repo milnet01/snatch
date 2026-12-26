@@ -114,7 +114,8 @@ differ, the file is not the one this project released. Don't run it.
 - **Best quality** — the best picture and sound the site has. For a big screen.
 - **Plays anywhere** — an MP4 no larger than Full HD, for phones, TVs and older
   computers.
-- **Sound only** — an MP3, for music and podcasts.
+- **Sound only** — an MP3, for music and podcasts. If you saved the video too,
+  the sound goes beside it as `Title (sound).mp3`.
 
 To pick an exact format instead, open **Choose from all formats** under the
 three choices. **Add to queue** saves videos up to download together. The strip
@@ -200,7 +201,8 @@ a newer yt-dlp usually fixes this. If it reads **Up to date**, there is no
 newer one.
 
 **Download stops partway** — check the disk isn't full, then try again. Snatch
-resumes where it left off.
+resumes where it left off, if you choose the same quality within a week. The
+unfinished part waits in a folder named `.snatch` in your save folder.
 
 **The video and audio are separate files** — Snatch normally joins them for
 you using a bundled tool. If you built Snatch yourself rather than downloading

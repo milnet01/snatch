@@ -343,7 +343,8 @@ directory is made. The protection comes from `mkdtemp`, so it holds in a
 shared `/tmp` too.
 
 **Teardown removes the whole directory:**
-`shutil.rmtree(self._mpv_socket_dir, ignore_errors=True)` in `_stop_player`.
+`shutil.rmtree(self._mpv_socket_dir, ignore_errors=True)`, in the function
+`_forget_player_files` returns.
 Do not `os.unlink` the socket path instead. An unguarded unlink of a path
 someone else created raises out of the player code.
 
@@ -470,6 +471,18 @@ Each entry:
 `--print-to-file` and `FINISHED_FILE_TEMPLATE`, picture size first. Entries from older versions, and a
 download whose path was not reported, hold the save folder instead; History's
 Open File opens either, and Open Folder opens the file's folder.
+
+**A download never changes a file saved before.** yt-dlp deletes the file it
+makes an MP3 from, and cuts sponsors out of a file already there. So both kinds
+of download first ask yt-dlp for the names (`_keep_saved_files`) and leave out what
+is saved. Sound beside a video of that name becomes `Title (sound).mp3`, and a
+video beside subtitles that would be cut becomes `Title (no sponsors).mp4`.
+Without the names, nothing is downloaded.
+
+**Unfinished files** are kept in `.snatch/` in the save folder, one folder per
+link and format (`parts_folder`), so one quality is never continued as another.
+`clear_parts` deletes a folder when its download finishes, and the others
+`PARTS_KEPT_DAYS` after their last change.
 
 ### 7.3 Save/Load Lifecycle
 
@@ -633,7 +646,7 @@ toggle.label.pack(side=tk.RIGHT, padx=(6, 0))
 
 ```python
 cmd = self._get_base_cmd()          # ["yt-dlp", "--ignore-config", ...]
-cmd.extend(self._get_cookie_args()) # ["--cookies-from-browser", b], ["--cookies", path], or []
+cmd.extend(self._get_cookie_args(cookie_state, url))  # ["--cookies-from-browser", b], ["--cookies", path], or []
 cmd.extend(["-f", format_spec, ...])
 cmd.extend(["--", url])             # URL always after "--" separator
 ```
@@ -642,7 +655,8 @@ cmd.extend(["--", url])             # URL always after "--" separator
 
 ```python
 def _get_base_cmd(self):
-    cmd = [find_ytdlp(), "--ignore-config", "--remote-components", "ejs:github"]
+    cmd = [find_ytdlp(), "--ignore-config", "--encoding", "utf-8",
+           "--remote-components", "ejs:github"]
     ffmpeg = find_ffmpeg()
     if ffmpeg:
         cmd.extend(["--ffmpeg-location", ffmpeg])

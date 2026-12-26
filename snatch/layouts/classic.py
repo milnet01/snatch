@@ -5,13 +5,15 @@ from tkinter import ttk
 
 from .base import Layout
 from ..cookies import BROWSERS
-from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS
+from ..downloader import QUEUE_AT_ONCE_CHOICES, SPEED_LIMITS, quality_words
 from ..platform_utils import find_mpv
 from ..quality import best_spec
 from ..tabs.search import (DURATION_CHOICES, RESULT_COUNTS, SEARCH_CATEGORIES,
                            SORT_CHOICES, UPLOADED_BUCKETS)
 from ..theme import THEMES, get_theme
 from ..widgets import ScrollableFrame, attach_context_menu
+
+LINK_CHARS = 70
 
 
 class ClassicLayout(Layout):
@@ -79,6 +81,12 @@ class ClassicLayout(Layout):
                   justify=tk.CENTER).pack(side=tk.BOTTOM, pady=(10, 0))
 
         self.build_pages(parent)
+
+    def queue_row_text(self, entry):
+        """The link, its format, and why it stopped."""
+        parts = (entry["url"][:LINK_CHARS], quality_words(entry),
+                 entry.get("reason"))
+        return ", ".join(part for part in parts if part)
 
     def show_playlist(self):
         # Before the format list, which is empty for a playlist: in a short

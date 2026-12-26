@@ -81,7 +81,8 @@ class OneStepLayout(PlainLayout):
         self._header = ttk.Frame(parent, padding=(SIDE_MARGIN_PX, 10))
         self._header.grid(row=0, column=0, sticky=tk.EW)
         self._build_header(self._header)
-        ttk.Separator(parent).grid(row=1, column=0, sticky=tk.EW)
+        self._header_line = ttk.Separator(parent)
+        self._header_line.grid(row=1, column=0, sticky=tk.EW)
 
         # Made before the pages: loading the queue and history writes to it.
         self._footer = ttk.Frame(parent, style="Footer.TFrame",
@@ -264,8 +265,8 @@ class OneStepLayout(PlainLayout):
 
     def fullscreen_changed(self, on):
         """Leave only the player on screen, and put the rest back after."""
-        for widget in (self._header, self._footer, self._disclaimer,
-                       *self._beside_player):
+        for widget in (self._header, self._header_line, self._footer,
+                       self._disclaimer, *self._beside_player):
             widget.grid_remove() if on else widget.grid()
         if on:
             self._below_player.pack_forget()

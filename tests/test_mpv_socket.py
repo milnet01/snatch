@@ -25,6 +25,7 @@ import stat
 import pytest
 
 from snatch import player
+from snatch.downloader import DownloaderMixin
 from snatch.player import PlayerMixin
 
 
@@ -62,6 +63,11 @@ class _Root:
 
 
 class _Host(PlayerMixin):
+    failed_cookie_args = None
+    _links_without_cookies = {}
+    _cookie_state = DownloaderMixin._cookie_state
+    _get_cookie_args = DownloaderMixin._get_cookie_args
+
     def __init__(self):
         self.root = _Root()
         self.player_frame = _Silent()
@@ -239,6 +245,24 @@ def test_a_selected_browser_wins_over_cookies_txt(host, tmp_path):
 
     passed = [a for a in _FakePopen.last_cmd if "cookies" in a]
     assert passed == ["--ytdl-raw-options-append=cookies-from-browser=firefox"]
+
+
+def test_the_player_leaves_out_a_browser_known_to_fail(host):
+    host.browser_var.set("chrome")
+    host.failed_cookie_args = ["--cookies-from-browser", "chrome"]
+    host._play_in_mpv("https://example.com/v.mp4")
+    assert not [a for a in _FakePopen.last_cmd if "cookies" in a]
+
+
+def test_the_log_does_not_name_the_browsers_cookie_folder(host, monkeypatch):
+    said = []
+    monkeypatch.setattr(player.log, "warning",
+                        lambda text, *args: said.append(text % args))
+    host.mpv_process = type("Ended", (), {"poll": lambda self: 2})()
+    host._mpv_errors = lambda: ["could not find cookies in '/home/me/.mozilla'"]
+    monkeypatch.setattr(host, "_stop_player", lambda **_kw: None)
+    host._player_exited()
+    assert "exited with code 2" in said[0] and "/home/me" not in said[0]
 
 
 def test_the_player_gets_every_javascript_runtime(host):

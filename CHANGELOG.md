@@ -33,6 +33,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Sound only no longer deletes a video you saved from the same link.** (SNAT-0169)
+  The sound is saved beside it, like "Title (sound).mp3". Version 1.6.0 has
+  this fault. Skipping sponsors no longer cuts a file you saved before.
+
+- **Cancelling a download and choosing another quality no longer gives a broken file.** (SNAT-0169)
+  Unfinished parts wait up to a week in a folder named .snatch in your save
+  folder.
+
+- **A Facebook or Instagram video that needs a sign-in no longer turns your sign-in off for every other video.** (SNAT-0170)
+  Playing a video also skips a browser whose sign-in could not be read.
+
+- **Classic's queue shows the format you picked and why a video stopped.** (SNAT-0170)
+
+- **A problem with your saved settings or history is shown in a box, not only for a moment at the bottom.** (SNAT-0170)
+
+- **A silent format downloads from a site that has no separate sound.** (SNAT-0170)
+  If you change the link after making the full list of formats, Snatch asks
+  you to look it up again.
+
 - **Side by side says why a download stopped, and One step at a time leaves only the video in full screen.** (SNAT-0167)
 
 - **A format picked by hand, or remembered for the queue, is the one that is downloaded.** (SNAT-0167)
@@ -66,7 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A newer Snatch uses its own newer yt-dlp, not an older one fetched before.** (SNAT-0155)
   The yt-dlp button no longer says Up to date when the check failed.
 
-- **Updating Snatch no longer deletes a backup copy you made.** (SNAT-0155)
+- **Updating Snatch no longer deletes a backup copy you made, unless it is named snatch.exe.old.** (SNAT-0155)
   If a Windows update fails and the old file cannot be put back, Snatch
   says which file to rename.
 

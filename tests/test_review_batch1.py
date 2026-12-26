@@ -120,6 +120,20 @@ def test_audio_only_cookie_fallback_skips_the_cookies_for_that_link():
         "--cookies-from-browser", "chrome"]
 
 
+def test_a_refusal_without_formats_still_says_the_cookies_were_skipped():
+    fail = SimpleNamespace(returncode=1, stdout="",
+                           stderr="ERROR: could not find chrome cookies database")
+    refused = SimpleNamespace(returncode=0, stdout=json.dumps({"formats": []}),
+                              stderr="WARNING: [youtube] v: Sign in to confirm")
+    host = FetchHost()
+    host.root = SimpleNamespace(after=lambda _ms, fn: fn())
+    host._probe_formats = lambda url, args: fail if args else refused
+    host._fetch_error = MagicMock()
+    host._fetch_formats_thread("https://example.invalid/v", ("", "chrome"))
+    message = host._fetch_error.call_args[0][0]
+    assert "Sign in to confirm" in message and "ookies" in message
+
+
 # -- SNAT-0106: history records the file ---------------------------------
 
 def test_download_records_the_final_file_path(host, tmp_path, monkeypatch):

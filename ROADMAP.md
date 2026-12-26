@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=168 -->
+<!-- ants-roadmap-id-high-water: SNAT=171 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4554,6 +4554,45 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: refactor.
   Source: review-readability-2026-12-24.
   Priority: 3 — Small, or rare.
+  Lanes: app.
+
+- ✅ [SNAT-0169] **Sound only deleted a video saved from the same link.**
+  - yt-dlp's -x deletes the file it converts, also a video saved before; --sponsorblock-remove cut one. Both now ask for the name first.
+  - A cancelled quality was continued as another. Unfinished files now wait in .snatch/, per link and format.
+  The first fault is in 1.6.0 too. 2026-12-26: tests/test_saved_files_are_safe.py seen red on 5506ee1, and tried with the real yt-dlp.
+  Record: docs/reviews/local/review-code-2026-12-26/ (this PC only).
+  A second cold reading of this repair found it did not cover playlists,
+  saved subtitles, a half-made MP3 or two link forms of one video. Those
+  are covered too.
+  **Layman:** Asking for only the sound of a video you had already saved deleted the video. Now both are kept.
+  Kind: fix.
+  Source: review-code-2026-12-26.
+  Priority: 1 — It deletes the user's files.
+  Lanes: app.
+
+- ✅ [SNAT-0170] **The other faults the 2026-12-26 review found.**
+  - Sign-in: Facebook's advice no longer turns it off everywhere, and the player skips a browser that failed.
+  - Windows: Classic queue rows, the Solarized quality box, the full-screen line, the saved-data warning, a dropped link, an edited link.
+  - sign-release.py compares the published files with the signed ones and refuses a public release.
+  2026-12-26: tests seen red on 5506ee1.
+  Record: docs/reviews/local/review-code-2026-12-26/ (this PC only).
+  **Layman:** Smaller faults the check before 1.7.0 found are mended.
+  Kind: fix.
+  Source: review-code-2026-12-26.
+  Priority: 2 — Faults a user will meet.
+  Lanes: app.
+
+- 📋 [SNAT-0171] **Rare faults left from the 2026-12-26 review.**
+  Reported by the review and not confirmed, except where it says read.
+  - Closing does not wait for the download threads. Clearing a running queue shows "Downloading 0 of 0" (read in part).
+  - The player says nothing when the cookies file cannot be copied (read). Copies survive a crash.
+  - Closing during an update leaves its temporary file. A second Snatch can install an older build over a newer one. Odd characters from yt-dlp's version check are not caught.
+  - local-ci.sh can say a job ran when act never ran it (read in part).
+  Record: docs/reviews/local/review-code-2026-12-26/ (this PC only).
+  **Layman:** A few small faults that are rare or not yet confirmed.
+  Kind: fix.
+  Source: review-code-2026-12-26.
+  Priority: 4 — Rare.
   Lanes: app.
 
 ## Review fixes (2026-11-23)

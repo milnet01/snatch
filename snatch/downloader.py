@@ -1,6 +1,8 @@
 """Download engine, format fetching/filtering, and queue management"""
 
 import contextlib
+import glob
+import hashlib
 import os
 import re
 import collections
@@ -51,9 +53,20 @@ OUTPUT_TEMPLATE = "%(title).180B.%(ext)s"
 # Two videos with one title would write one file. yt-dlp's lock does not stop
 # that: sanitize_open falls back to a plain open, and never locks on Windows.
 PARALLEL_OUTPUT_TEMPLATE = "%(title).180B [%(id)s].%(ext)s"
+# Inside the save folder: a folder per link and format for unfinished files, so
+# that a cancelled 360p is never continued as a 720p. Short, for Windows.
+PARTS_FOLDER = ".snatch"
+PARTS_KEPT_DAYS = 7
 # What yt-dlp prints for each finished file: its picture size, then its path.
 FINISHED_FILE_TEMPLATE = "%(width)sx%(height)s %(filepath)s"
 FILE_SIZE_CHECK_TIMEOUT_SEC = 30
+# What it prints for each file when it is only asked for the names.
+LOOK_TEMPLATE = "%(width)sx%(height)s@%(playlist_index)s %(filename)s"
+NAMES_UNKNOWN_TEXT = ("ERROR: Snatch could not find out which files are saved "
+                      "already, so nothing was downloaded.")
+# How much two heights may differ and be one quality: a site may call 718
+# lines 720p.
+SAME_QUALITY_SHARE = 0.05
 # yt-dlp output lines never shown in the status bar. [Cookies] lines can name
 # the browser's cookie-store path (STANDARDS.md 5.2).
 STATUS_HIDDEN_PREFIXES = ("[debug]", "[Cookies]")
@@ -81,6 +94,9 @@ ALREADY_THERE_RE = re.compile(
     r"\[download\] (.+) has already been downloaded")
 ALREADY_THERE_TEXT = ("Nothing was downloaded: this folder already has a file "
                       "named {}. Move or rename it to download it again.")
+NOT_MOVED_RE = re.compile(r'Cannot move file .+ since "(.+)" already exists')
+NAME_TAKEN_TEXT = ("Not saved: a file named {} appeared in this folder during "
+                   "the download. Move or rename it, then try again.")
 # File endings that hold sound, for a site that does not name the codecs.
 SOUND_FILE_TYPES = ("mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav",
                     "wma")
@@ -104,16 +120,30 @@ def queue_limit(at_once, speed_limit, uses_cookies_file):
     return int(at_once)
 
 
+def video_key(url):
+    """The same for every link to one YouTube video; other links as they are."""
+    parts = urlsplit(url)
+    host = re.sub(r"^(www|m|music)\.", "", (parts.hostname or "").lower())
+    found = None
+    if host == "youtu.be":
+        found = re.match(r"/([\w-]+)", parts.path)
+    elif host == "youtube.com":
+        found = (re.match(r"/(?:shorts|live|embed)/([\w-]+)", parts.path)
+                 or re.search(r"(?:^|&)v=([\w-]+)", parts.query))
+    return f"youtube:{found[1]}" if found else url
+
+
 def next_queue_entries(queue, active_urls, slots):
-    """The next Pending rows to start, holding back any URL already running."""
+    """The next Pending rows to start, holding back any video already running:
+    two downloads of one would write the same files."""
     chosen = []
-    taken = set(active_urls)
+    taken = set(map(video_key, active_urls))
     for entry in queue:
         if len(chosen) >= slots:
             break
-        if entry["status"] == "Pending" and entry["url"] not in taken:
+        if entry["status"] == "Pending" and video_key(entry["url"]) not in taken:
             chosen.append(entry)
-            taken.add(entry["url"])
+            taken.add(video_key(entry["url"]))
     return chosen
 
 
@@ -223,7 +253,8 @@ def cookies_unreadable(stderr):
     Its advice after a sign-in error ("Use --cookies ...") names them too.
     DPAPI is what Windows locks Chrome's cookies with.
     """
-    return any(re.search("cookie|DPAPI", line.split(" Use --")[0], re.I)
+    return any(re.search("cookie|DPAPI",
+                         re.split(r"\buse --", line, flags=re.I)[0], re.I)
                for line in _error_lines(stderr))
 
 
@@ -451,6 +482,80 @@ def file_short_side(path):
     return short_side(lines[0]) if lines else None
 
 
+def other_quality(size, path):
+    """"1080p" if a video of `size` is another quality than the file at `path`.
+
+    "" where they match, and where either is unknown: else each press of
+    Download would make another copy.
+    """
+    wanted = short_side(size)
+    there = file_short_side(path) if wanted else None
+    if there is None or abs(there - wanted) <= SAME_QUALITY_SHARE * wanted:
+        return ""
+    log.info("%s is there in %sp; saving %sp beside it", path, there, wanted)
+    return f"{wanted}p"
+
+
+def would_be_changed(path, job):
+    """Whether making `path` would change a file saved before: the video an
+    MP3 would be made from, or subtitles that would be cut with the sponsors."""
+    if job.audio_only and os.path.isfile(path):
+        return True
+    subtitles = glob.escape(os.path.splitext(path)[0]) + ".en*"
+    return bool(job.options["sponsorblock"] and job.options["subtitles"]
+                and glob.glob(subtitles))
+
+
+def parts_folder(url, format_spec, audio_only):
+    """Where one link in one format keeps its unfinished files, below the
+    save folder."""
+    key = "\n".join((url, format_spec, str(audio_only)))
+    return os.path.join(PARTS_FOLDER,
+                        hashlib.sha256(key.encode()).hexdigest()[:8])
+
+
+def drop_half_made(job):
+    """Delete what a cancelled conversion or cut left among a job's parts:
+    yt-dlp would take it for a finished file. Downloaded parts stay."""
+    parts = os.path.join(job.save_path, PARTS_FOLDER)
+    folder = os.path.join(job.save_path, job.parts)
+    if os.path.islink(parts) or os.path.islink(folder):
+        return
+    for path in glob.glob(os.path.join(glob.escape(folder), "*")):
+        if (path.endswith(".mp3") and job.audio_only
+                or job.options["sponsorblock"]
+                and not re.search(r"\.part|\.ytdl$", os.path.basename(path))):
+            os.unlink(path)
+
+
+def clear_parts(save_path, finished, in_use=()):
+    """Delete the unfinished files of `finished`, a parts_folder, and those
+    nobody came back to, but none `in_use`. Best effort: they only take up
+    room."""
+    parts = os.path.join(save_path, PARTS_FOLDER)
+    if os.path.islink(parts):
+        return
+    shutil.rmtree(os.path.join(save_path, finished), ignore_errors=True)
+    kept = {os.path.basename(folder) for folder in in_use}
+    oldest = time.time() - PARTS_KEPT_DAYS * 24 * 60 * 60
+    try:
+        with os.scandir(parts) as found:
+            folders = [entry.path for entry in found
+                       if re.fullmatch("[0-9a-f]{8}", entry.name)
+                       and entry.name not in kept
+                       and entry.is_dir(follow_symlinks=False)]
+        for folder in folders:
+            with os.scandir(folder) as files:
+                newest = max((entry.stat(follow_symlinks=False).st_mtime
+                              for entry in files),
+                             default=os.path.getmtime(folder))
+            if newest < oldest:
+                shutil.rmtree(folder, ignore_errors=True)
+        os.rmdir(parts)  # refused while anything is in it
+    except OSError:
+        pass  # no such folder, or something is still in it
+
+
 class DownloadJob:
     """One running download. `entry` is its queue row, or None if single."""
 
@@ -462,6 +567,7 @@ class DownloadJob:
         self.format_spec = format_spec
         self.options = options
         self.audio_only = audio_only
+        self.parts = parts_folder(url, format_spec, audio_only)
         # Only forces an MP4 container (--merge-output-format mp4).
         self.merge = merge
         self.history_title = history_title
@@ -482,9 +588,16 @@ class DownloadJob:
         # and whether a playlist had both those and new ones.
         self.already_there = set()
         self.partly_there = False
-        # "1080p" once the plain name turned out to be taken by a file of
-        # another quality (SNAT-0159); it then goes into the file name.
-        self.quality_in_name = ""
+        # Goes into the file name once the plain one turned out to be taken:
+        # "1080p" beside another quality (SNAT-0159), "sound" beside a video.
+        self.name_note = ""
+        # From _keep_saved_files: the places in a playlist to download, whether
+        # it left any out, and how the look ended if it could not see them all.
+        self.items = ""
+        self.left_out_some = False
+        self.look_failure = None
+        # Names that were taken by the time yt-dlp had finished the file.
+        self.not_moved = set()
 
 
 class DownloaderMixin:
@@ -1036,8 +1149,9 @@ class DownloaderMixin:
             reason = "" if parsed else nothing_found_reason(probe_stderr)
             if reason:
                 hint = "" if cookies_requested else SIGN_IN_HINT
-                self.root.after(0, fresh(lambda reason=reason, hint=hint:
-                                self._fetch_error(f"{reason}{hint}")))
+                message = f"{reason}{''.join(notes)}{hint}"
+                self.root.after(0, fresh(lambda message=message:
+                                self._fetch_error(message)))
                 return
 
             self.root.after(0, fresh(lambda parsed=parsed, notes=notes:
@@ -1391,7 +1505,9 @@ class DownloaderMixin:
                     if str(f["format_id"]) == format_id), None)
         if fmt is None:
             return None
-        merge = fmt["video_only"] and self.merge_audio_var.get() == 1
+        # Asking for a sound the site does not have would fail the download.
+        merge = (fmt["video_only"] and self.merge_audio_var.get() == 1
+                 and any(f["audio_only"] for f in self.formats))
         spec = exactly(format_id)
         return {"format_spec": f"{spec}+bestaudio" if merge else spec,
                 "merge": merge,
@@ -1411,6 +1527,11 @@ class DownloaderMixin:
         picked = self.picked_format()
         if picked is None:
             messagebox.showwarning("Warning", "Please select a format to download")
+            return
+        if self.url_var.get().strip() != self.formats_url:
+            messagebox.showwarning(
+                "Warning", "The link has changed since this list was made. "
+                           "Look it up again first.")
             return
         self.remember_selected_format()
         self.last_download_format = picked["label"]
@@ -1493,8 +1614,11 @@ class DownloaderMixin:
             log.exception("Could not start a download")
             self._download_failed(job, f"The download could not start: {exc}")
 
-    def _download_cmd(self, job):
+    def _download_cmd(self, job, look_only=False):
         """The yt-dlp command for a job. Raises ValueError on a bad URL.
+
+        `look_only` prints the name before any ending is changed, and
+        downloads nothing.
 
         Checked here as well as where the URL was entered: this is the last
         step before a subprocess, and a queue URL may come from remote
@@ -1505,9 +1629,9 @@ class DownloaderMixin:
         options = job.options
         template = (PARALLEL_OUTPUT_TEMPLATE if options["parallel"]
                     else OUTPUT_TEMPLATE)
-        if job.quality_in_name:
+        if job.name_note:
             template = template.replace(
-                ".%(ext)s", f" ({job.quality_in_name}).%(ext)s")
+                ".%(ext)s", f" ({job.name_note}).%(ext)s")
 
         cmd = self._get_base_cmd()
         cmd.extend(self._get_cookie_args(options["cookie_state"], job.url))
@@ -1519,6 +1643,8 @@ class DownloaderMixin:
         cmd.extend([
             "-f", job.format_spec,
             "-P", "home:" + job.save_path,
+            "-P", "temp:" + job.parts,
+            "--no-overwrites",
             "-o", template,
             "--newline",
             "--progress"
@@ -1552,9 +1678,13 @@ class DownloaderMixin:
         # progress text does not give reliably. --print-to-file, unlike
         # --print, does not imply --quiet, so the progress lines stay.
         if job.path_file:
-            cmd.extend(["--print-to-file",
-                        "after_move:" + FINISHED_FILE_TEMPLATE,
-                        job.path_file])
+            template = ("video:" + LOOK_TEMPLATE if look_only else 
+                        "after_move:" + FINISHED_FILE_TEMPLATE)
+            cmd.extend(["--print-to-file", template, job.path_file])
+        if look_only:
+            cmd.append("--simulate")
+        elif job.items:
+            cmd.extend(["--playlist-items", job.items])
 
         cmd.extend(["--", job.url])
         return cmd
@@ -1562,12 +1692,24 @@ class DownloaderMixin:
     def _download_thread(self, job):
         """Worker: download a job, then hand the result to the main thread."""
         try:
-            ended = self._run_download(job)
-            if ended and self._other_quality_is_there(job, ended[0]):
-                ended = self._run_download(job)
+            ended = None
+            if job.audio_only or job.options["sponsorblock"]:
+                ended = self._keep_saved_files(job)
             if ended is None:
+                drop_half_made(job)
+                ended = self._run_download(job)
+                if ended and self._other_quality_is_there(job, ended[0]):
+                    ended = self._run_download(job)
+                if ended and ended[0] == 0 and job.look_failure:
+                    ended = job.look_failure
+            if ended is None or job.cancelled:
                 log.info("Cancelled %s", job.url)
                 return
+            if ended[0] == 0 and not job.not_moved:
+                # Before the report, which lets the same link start again.
+                clear_parts(job.save_path, job.parts,
+                            [other.parts for other in list(self.active_jobs)
+                             if other is not job])
             self._report_ended(job, *ended)
         except Exception as e:
             log.exception("Download failed")
@@ -1587,39 +1729,87 @@ class DownloaderMixin:
                  in self._printed_files(job.path_file)}
                 or {os.path.basename(job.final_path or "")})
 
+    def _keep_saved_files(self, job):
+        """Set a job up so that it changes no file saved before. Worker only.
+
+        Making an MP3 deletes the file it was made from, also when that is a
+        video saved before. Cutting out sponsors cuts a file saved before, and
+        its subtitles. So yt-dlp is asked for the names first; the job then
+        leaves out what is saved, and gets a name of its own where needed.
+        Returns how the job ended if nothing is left to download, else None.
+        """
+        looked = self._run_download(job, look_only=True)
+        if looked is None:
+            return None
+        printed = self._printed_files(job.path_file)
+        if not printed:
+            return looked if looked[0] else (1, [NAMES_UNKNOWN_TEXT])
+        note = "sound" if job.audio_only else "no sponsors"
+        there, left, met = [], [], set()
+        for size, path in printed:
+            size, _, index = size.partition("@")
+            root, ending = os.path.splitext(path)
+            ending = ".mp3" if job.audio_only else ending
+            saved = [name for name in (f"{root}{ending}",
+                                       f"{root} ({note}){ending}")
+                     if os.path.isfile(name)]
+            quality = ""
+            if len(printed) == 1 and saved and not job.audio_only:
+                quality = other_quality(size, saved[0])
+                beside = f"{root} ({quality}){ending}"
+                if quality and os.path.isfile(beside):
+                    saved, quality = [beside], ""
+            if quality:
+                job.name_note = quality
+            elif saved or path in met:  # two videos of a playlist, one name
+                there.append(saved[0] if saved else path)
+                continue
+            elif would_be_changed(path, job):
+                job.name_note = note
+            met.add(path)
+            left.append(index)
+        if left:
+            job.look_failure = looked if looked[0] else None
+            job.left_out_some = bool(there)
+            job.items = "" if left == ["NA"] else ",".join(left)
+            return None
+        # The names yt-dlp gave are not always the finished files'.
+        self._remove_path_file(job.path_file)
+        job.path_file = None
+        job.final_path = there[-1]
+        job.already_there = {os.path.basename(there[-1])}
+        return looked
+
     def _other_quality_is_there(self, job, returncode):
         """Whether the file already there is this video in another quality.
 
         If so, the job is set to download again under a name with its quality.
-        Where either quality is unknown, it is taken to be the same file, or
-        each press of Download would make another copy.
         """
         printed = self._printed_files(job.path_file)
-        if (returncode != 0 or job.quality_in_name or job.audio_only
+        if (returncode != 0 or job.name_note or job.audio_only
                 or len(printed) != 1 or not job.final_path
                 or not self._finished_names(job) <= job.already_there):
             return False
-        wanted = short_side(printed[0][0])
-        there = file_short_side(job.final_path) if wanted else None
-        if there is None or there == wanted:
-            return False
-        log.info("%s is there in %sp; saving %sp beside it", job.final_path,
-                 there, wanted)
-        job.quality_in_name = f"{wanted}p"
-        return True
+        job.name_note = other_quality(printed[0][0], job.final_path)
+        return bool(job.name_note)
 
-    def _run_download(self, job):
-        """Run yt-dlp for a job until it ends.
+    def _run_download(self, job, look_only=False):
+        """Run yt-dlp for a job until it ends; with `look_only`, only to
+        have it print the file name it would use.
 
         Returns its exit code and last lines, or None if it was cancelled.
         """
+        if job.cancelled:
+            return None
         self._remove_path_file(job.path_file)
         job.path_file = job.final_path = None
         job.already_there = set()
-        log.info("Downloading %s into %s, format %s", job.url,
-                 job.save_path, job.format_spec)
+        job.subtitles_skipped = False
+        log.info("%s %s into %s, format %s",
+                 "Asking the file name of" if look_only else "Downloading",
+                 job.url, job.save_path, job.format_spec)
         job.path_file = self._make_path_file()
-        cmd = self._download_cmd(job)
+        cmd = self._download_cmd(job, look_only)
         cookie_args = self._get_cookie_args(
             job.options["cookie_state"], job.url)
         source = cookie_source(cookie_args)
@@ -1663,8 +1853,13 @@ class DownloaderMixin:
                     tail.append(line)
                     if self.SUBTITLE_WARNING in line:
                         job.subtitles_skipped = True
+                    taken = NOT_MOVED_RE.search(line)
+                    if taken:
+                        job.not_moved.add(os.path.basename(taken[1]))
                     there = ALREADY_THERE_RE.fullmatch(line)
-                    if there:
+                    # A finished part waiting to be moved is not one.
+                    if there and PARTS_FOLDER not in re.split(
+                            r"[/\\]", there[1])[-3:]:
                         job.already_there.add(os.path.basename(there[1]))
 
                 progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
@@ -1723,8 +1918,13 @@ class DownloaderMixin:
         # only a finished file's own name counts.
         name = os.path.basename(job.final_path or "")
         finished = self._finished_names(job)
-        job.partly_there = bool(finished & job.already_there)
-        if returncode == 0 and finished <= job.already_there:
+        job.partly_there = bool(job.left_out_some
+                                or finished & job.already_there)
+        if returncode == 0 and finished & job.not_moved:
+            self.root.after(0, lambda job=job, name=name:
+                            self._download_failed(
+                                job, NAME_TAKEN_TEXT.format(name)))
+        elif returncode == 0 and finished <= job.already_there:
             log.info("Not downloaded, the file is there: %s",
                      job.final_path)
             self.root.after(0, lambda job=job, name=name:
@@ -1906,9 +2106,10 @@ class DownloaderMixin:
         if job.cancelled:
             return
         if job.entry is None:
-            self._show_error(message)
+            # Before the box, which stays until the user answers it.
             self._finish_job(job)
             self._update_title_progress()
+            self._show_error(message)
         else:
             self._queue_item_failed(job, message)
 

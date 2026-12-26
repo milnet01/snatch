@@ -277,7 +277,10 @@ def _all(widget):
 
 def _mark(app, format_id, **fmt):
     app.formats = [{"format_id": format_id, "video_only": False,
-                    "resolution": "720p", "ext": "mp4", **fmt}]
+                    "resolution": "720p", "ext": "mp4", "audio_only": False,
+                    **fmt},
+                   {"format_id": "sound", "video_only": False,
+                    "audio_only": True}]
     app.format_tree = MagicMock()
     app.format_tree.selection.return_value = ["row"]
     app.format_tree.set.side_effect = lambda row, column: str(
