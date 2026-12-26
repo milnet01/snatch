@@ -19,6 +19,8 @@ log = get_logger(__name__)
 # zenity blocks until the user picks a file or cancels, so this bounds how
 # long a dialog may sit open, not any work Snatch is doing.
 ZENITY_DIALOG_TIMEOUT_SEC = 300
+# How long a helper program past its limit may take over each step of ending.
+STOP_GRACE_SEC = 2
 
 
 @contextlib.contextmanager
@@ -287,9 +289,25 @@ def run_captured(cmd, timeout):
     yt-dlp and ffprobe print UTF-8, which is not what Windows assumes, and a
     file's own tags may hold bytes that are not UTF-8 at all.
     """
-    return subprocess.run(cmd, capture_output=True, encoding="utf-8",
-                          errors="replace", timeout=timeout,
-                          **no_window_kwargs())
+    if not is_windows():
+        return subprocess.run(cmd, capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=timeout,
+                              **no_window_kwargs())
+    # At its limit subprocess.run ends only yt-dlp.exe, then waits for the
+    # program that started, which holds the pipes. Here the whole tree ends.
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, encoding="utf-8",
+                            errors="replace", **no_window_kwargs())
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # Imported here: downloader imports this module.
+        from .downloader import stop_processes
+        stop_processes([proc], STOP_GRACE_SEC, STOP_GRACE_SEC)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.communicate(timeout=STOP_GRACE_SEC)
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
 def choose_path(root, on_path, fallback, **dialog):

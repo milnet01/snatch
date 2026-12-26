@@ -15,11 +15,11 @@ import urllib.error
 import urllib.request
 
 from . import __version__
-from .platform_utils import (_find_bundled_binary, exe_name, find_ytdlp, no_window_kwargs, is_macos,
+from .platform_utils import (_find_bundled_binary, exe_name, find_ytdlp, is_macos,
                              is_package_install, is_windows,
                              updated_ytdlp_path, user_bin_dir)
 from .logging_setup import get_logger
-from .utils import fsync_directory, open_or_report
+from .utils import fsync_directory, open_or_report, run_captured
 
 log = get_logger(__name__)
 
@@ -318,10 +318,8 @@ class VersionMixin:
         self._drop_outdated_ytdlp()
         # Get current installed version
         try:
-            result = subprocess.run([find_ytdlp(), "--version"],
-                                    capture_output=True, text=True,
-                                    timeout=VERSION_PROBE_TIMEOUT_SEC,
-                                    **no_window_kwargs())
+            result = run_captured([find_ytdlp(), "--version"],
+                                  VERSION_PROBE_TIMEOUT_SEC)
             if result.returncode == 0:
                 self.ytdlp_current_version = result.stdout.strip()
                 self.root.after(0, lambda: self.version_var.set(f"v{self.ytdlp_current_version}"))
@@ -565,9 +563,7 @@ class VersionMixin:
         comparison the caller performs BEFORE calling this.
         """
         try:
-            result = subprocess.run([path, "--version"], capture_output=True,
-                                    text=True, timeout=YTDLP_PROBE_TIMEOUT,
-                                    **no_window_kwargs())
+            result = run_captured([path, "--version"], YTDLP_PROBE_TIMEOUT)
         except (OSError, subprocess.SubprocessError):
             log.warning("%s did not run", path, exc_info=True)
             return None
