@@ -71,3 +71,26 @@ def test_an_older_fetched_ytdlp_gives_way_to_the_bundled_one(
     host._probe_version = lambda path: bundled if path == "/b" else fetched
     host._drop_outdated_ytdlp()
     assert os.path.exists(ours) is kept
+
+
+def _tools(folder, **scripts):
+    """Put stand-in programs in `folder`; return a PATH that finds them first."""
+    folder.mkdir()
+    for name, body in scripts.items():
+        tool = folder / name
+        tool.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        tool.chmod(0o755)
+    return f"{folder}:{os.environ['PATH']}"
+
+
+def test_every_root_command_of_the_apt_script_can_be_killed(tmp_path):
+    log = tmp_path / "sudo.log"
+    path = _tools(tmp_path / "tools", sleep="",
+                  sudo='echo "$*" >> "$SUDO_LOG"\nexit 1\n')
+    done = subprocess.run([str(ROOT / "scripts/apt-install.sh"), "a-package"],
+                          capture_output=True, text=True, timeout=30,
+                          env={**os.environ, "PATH": path, "SUDO_LOG": str(log)})
+    assert done.returncode == 1
+    commands = log.read_text().splitlines()
+    assert any("dpkg --configure" in c for c in commands)
+    assert [c for c in commands if not c.startswith("timeout -k ")] == []

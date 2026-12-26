@@ -44,7 +44,7 @@ ATTEMPTS=2
 # apt-get can leave dpkg mid-transaction, so the retry repairs that first.
 for attempt in $(seq "$ATTEMPTS"); do
     if [ "$attempt" -gt 1 ]; then
-        sudo dpkg --configure -a || true
+        sudo timeout -k 10 "$ATTEMPT_TIMEOUT" dpkg --configure -a || true
     fi
     if sudo timeout -k 10 "$ATTEMPT_TIMEOUT" apt-get "${APT_OPTS[@]}" update -qq &&
         sudo timeout -k 10 "$ATTEMPT_TIMEOUT" apt-get "${APT_OPTS[@]}" install \
