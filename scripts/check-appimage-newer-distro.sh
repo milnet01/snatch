@@ -25,9 +25,14 @@ IMAGE="docker.io/opensuse/tumbleweed:latest"
 # Any HTTPS address that always answers. The update check talks to GitHub,
 # so this is the TLS the app really depends on.
 HTTPS_URL="https://github.com/"
-# Pulling the image and installing the packages dominate; the self-test
-# itself takes seconds.
-TIMEOUT_SEC=600
+# openSUSE's server is broken for some minutes while its repository is being
+# replaced; one such spell on 2026-12-26 lasted over five (SNAT-0173). So a
+# failed install is tried again, over about ten minutes.
+INSTALL_TRIES=6
+RETRY_PAUSE_SEC=120
+# The two together stay under build-linux's timeout-minutes in ci.yml.
+PULL_TIMEOUT_SEC=300
+RUN_TIMEOUT_SEC=1080
 PACKAGES="python3 libX11-6 libxcb1 libXft2 libXss1 libXcursor1 libXrandr2 libXinerama1 libXi6 fontconfig"
 
 appimage="${1:?usage: $0 path/to/Snatch.AppImage}"
@@ -55,8 +60,8 @@ done
 
 # Pull first, under the timeout: `create` pulls a missing image itself, with
 # no bound, so a stalled network would hang here for ever.
-timeout "$TIMEOUT_SEC" "$runtime" pull -q "$IMAGE" >/dev/null || {
-    echo "pulling $IMAGE failed or took over ${TIMEOUT_SEC}s" >&2
+timeout "$PULL_TIMEOUT_SEC" "$runtime" pull -q "$IMAGE" >/dev/null || {
+    echo "pulling $IMAGE failed or took over ${PULL_TIMEOUT_SEC}s" >&2
     exit 1
 }
 
@@ -66,7 +71,14 @@ container="$("$runtime" create \
     -e APPIMAGE_EXTRACT_AND_RUN=1 \
     -e SNATCH_SELFTEST_HTTPS_URL="$HTTPS_URL" \
     "$IMAGE" sh -c "
-        zypper -nq install --no-recommends $PACKAGES || exit 3
+        try=1
+        until zypper -nq install --no-recommends $PACKAGES; do
+            [ \$try -lt $INSTALL_TRIES ] || exit 3
+            echo \"    install try \$try of $INSTALL_TRIES failed; next in ${RETRY_PAUSE_SEC}s\"
+            sleep $RETRY_PAUSE_SEC
+            try=\$((try + 1))
+            zypper -nq refresh --force || true
+        done
         chmod +x /snatch.AppImage
         /snatch.AppImage --selftest /tmp/report.txt >/dev/null
         status=\$?
@@ -77,7 +89,7 @@ trap '"$runtime" rm -f "$container" >/dev/null 2>&1 || true' EXIT
 "$runtime" cp "$appimage" "$container:/snatch.AppImage"
 echo "    $runtime, $IMAGE, HTTPS check against $HTTPS_URL"
 status=0
-timeout "$TIMEOUT_SEC" "$runtime" start -a "$container" || status=$?
+timeout "$RUN_TIMEOUT_SEC" "$runtime" start -a "$container" || status=$?
 
 case "$status" in
     0) echo "    the AppImage passes its self-test on a current distro" ;;
@@ -85,6 +97,6 @@ case "$status" in
     125|126|127)
         echo "$runtime could not run the container (status $status); that is not a self-test failure" >&2
         exit 1 ;;
-    124) echo "the newer-distro check did not finish in ${TIMEOUT_SEC}s" >&2; exit 1 ;;
+    124) echo "the newer-distro check did not finish in ${RUN_TIMEOUT_SEC}s" >&2; exit 1 ;;
     *) echo "the AppImage failed its self-test on $IMAGE" >&2; exit 1 ;;
 esac

@@ -1010,8 +1010,12 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Source: release-gate-2026-12-22.
   Lanes: packaging, security.
 
-- 📋 [SNAT-0173] **The newer-distro check fails when an openSUSE server is mid-update.**
+- ✅ [SNAT-0173] **The newer-distro check fails when an openSUSE server is mid-update.**
   scripts/check-appimage-newer-distro.sh stops when zypper cannot refresh Tumbleweed's repository. Seen three times on 2026-12-26; a rerun passed each time in the end. Retry the refresh a few times with a pause, and still fail if it never works.
+  Shipped 2026-12-26: a failed install is tried six times, two minutes
+  apart, with a fresh package index each time, then still fails. Proved
+  with a stand-in for podman and with the real zypper, its repository
+  broken and then put back.
   **Layman:** GitHub's build sometimes fails because a download server elsewhere is busy updating. It should wait and try again by itself.
   Kind: fix.
   Source: release-1.7.0-2026-12-26.
