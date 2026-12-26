@@ -89,16 +89,41 @@ def _tk_access_outside_after(func_node):
     return found
 
 
+def _methods_called(func_node):
+    """Names of the self.methods a function calls on its own thread."""
+    names = set()
+
+    def walk(node):
+        if isinstance(node, ast.Lambda):
+            return  # these are scheduled; the walker above reads them
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "self"):
+            names.add(node.func.attr)
+        for child in ast.iter_child_nodes(node):
+            walk(child)
+    walk(func_node)
+    return names
+
+
 def _worker_functions():
-    """Every function this package runs on a thread, with its module path."""
+    """Every function this package runs on a thread, with its module path,
+    and every method of the same module those call there."""
     for path in sorted(PACKAGE.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         targets = _thread_target_names(tree)
         if not targets:
             continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name in targets:
-                yield path, node
+        functions = [node for node in ast.walk(tree)
+                     if isinstance(node, ast.FunctionDef)]
+        waiting, seen = set(targets), set()
+        while waiting - seen:
+            name = (waiting - seen).pop()
+            seen.add(name)
+            for node in functions:
+                if node.name == name:
+                    waiting |= _methods_called(node)
+                    yield path, node
 
 
 def test_at_least_one_worker_is_found():
@@ -106,15 +131,16 @@ def test_at_least_one_worker_is_found():
     names = {node.name for _, node in _worker_functions()}
     # One target=self.method and one plain-name target.
     assert {"_download_thread", "poll"} <= names, sorted(names)
+    # One step deeper, and two.
+    assert {"_run_download", "_run_ytdlp"} <= names, sorted(names)
 
 
 def test_no_worker_touches_a_tk_variable_directly():
-    """What this does NOT reach: a helper the worker calls.
+    """What this does NOT reach: a helper in another module.
 
-    It reads each worker's own body, so a Tk access one call deeper is
-    invisible to it -- which is exactly where _get_cookie_args hid its two
-    reads until they were hoisted into _cookie_state(). The tests below
-    cover that one; a future helper would need its own.
+    It follows a worker's calls to methods of its own module only. That is
+    where _get_cookie_args hid its two reads until they were hoisted into
+    _cookie_state(); the tests below cover that one for the other modules.
     """
     breaches = []
     for path, node in _worker_functions():

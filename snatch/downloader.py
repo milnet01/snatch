@@ -607,6 +607,24 @@ class DownloadJob:
         self.not_moved = set()
 
 
+class FormatLookup:
+    """One run of _fetch_formats_thread, for the steps it is made of."""
+
+    def __init__(self, url, browser, cookie_args, fresh):
+        self.url = url
+        self.browser = browser
+        # Emptied once a step finds the video is better off without them;
+        # cookies_requested keeps that there were some.
+        self.cookie_args = cookie_args
+        self.cookies_requested = bool(cookie_args)
+        # Makes a callback for the main thread do nothing in an outdated run.
+        self.fresh = fresh
+        # Sentences for the status line, each with a space before it.
+        self.notes = []
+        # Such a sentence, for an error, when the cookies were never read.
+        self.unread_note = ""
+
+
 class DownloaderMixin:
     """Mixin providing download, format fetching, queue, and filter logic.
     Expects the host class to provide all relevant GUI widgets and state variables.
@@ -1013,103 +1031,17 @@ class DownloaderMixin:
             return (lambda fn=fn, generation=generation:
                     fn() if generation == self._fetch_generation else None)
 
-        notes = []
         try:
-            cookie_args = self._get_cookie_args(cookie_state, url)
-            cookies_requested = bool(cookie_args)
-            unread_note = ""
-            if file_unreadable(cookie_args):
-                unread_note = self._cookie_failure_note(cookie_state[1])
-                notes.append(unread_note)
-                cookie_args = []
-
-            self.root.after(0, fresh(lambda: self.status_var.set("Fetching formats...")))
-
-            log.info("Finding %s, %s sign-in cookies", url,
-                     "with" if cookie_args else "without")
-            result = self._probe_formats(url, cookie_args)
-
-            # A cookied probe that fails outright (Windows does this: it
-            # cannot decrypt Chromium cookie stores) is retried without
-            # cookies before anything is reported. Keyed on the exit code
-            # and on whether cookies were sent, so no rewording of yt-dlp's
-            # errors can stop it firing.
-            if result.returncode != 0 and cookie_args:
-                log.info("Finding %s again without cookies: %s", url,
-                         shown_error(result.stderr))
-                self.root.after(0, fresh(lambda: self.status_var.set(
-                    "Cookies failed - retrying without them...")))
-                try:
-                    retry = self._probe_formats(url, [])
-                    if retry.returncode == 0:
-                        self._skip_cookies(url, cookie_args, result.stderr)
-                        cookie_args = []
-                        notes.append(
-                            self._cookie_failure_note(cookie_state[1]))
-                    elif cookies_unreadable(result.stderr):
-                        unread_note = self._cookie_failure_note(cookie_state[1])
-                    # Its own failure, too, says more than the cookies' does.
-                    result = retry
-                except subprocess.TimeoutExpired:
-                    pass  # Report the original failure below.
-
+            lookup = FormatLookup(url, cookie_state[1],
+                                  self._get_cookie_args(cookie_state, url),
+                                  fresh)
+            result = self._probe_or_drop_cookies(lookup)
             if result.returncode != 0:
-                error_msg = result.stderr
-                # Only a MISSING runtime is fatal. A challenge that fails
-                # with a runtime present is a warning and exits 0, so it
-                # cannot be why this run failed; it is reported from the
-                # success path instead.
-                if any("JavaScript runtime" in line
-                       for line in error_msg.splitlines()
-                       if line.startswith("ERROR:")):
-                    self.root.after(0, fresh(lambda: self._fetch_error(
-                        "YouTube JS challenge failed.\n\n"
-                        f"{install_hint('jsruntime')}\n\n"
-                        "Then restart this app and try again."
-                    )))
-                else:
-                    # There is no stable phrase to test for an age gate or
-                    # a sign-in wall: yt-dlp relays whatever the site said.
-                    # So the hint is keyed on what this app already knows
-                    # -- the fetch failed and no cookie source was set --
-                    # which covers age gates, sign-in walls and bot checks
-                    # alike and cannot rot when yt-dlp rewords an error.
-                    hint = (("\n\n" + unread_note.strip() if unread_note else "")
-                            if cookies_requested else SIGN_IN_HINT)
-                    self.root.after(0, fresh(lambda e=shown_error(error_msg), h=hint:
-                                    self._fetch_error(f"Error fetching formats:\n{e}{h}")))
+                self._lookup_failed(lookup, result.stderr)
                 return
-
-            data = json.loads(result.stdout)
-            probe_stderr = result.stderr
-
-            # YouTube answers some cookied requests with audio-only streams,
-            # which reads as "this video has no video". The cookies are worth
-            # nothing here, so probe once more without them and keep whichever
-            # answer actually carries video.
-            if (cookie_args and not is_playlist_data(data)
-                    and not self._has_video_format(data)):
-                log.info("Only sound came back, finding %s again without "
-                         "cookies", url)
-                self.root.after(0, fresh(lambda: self.status_var.set(
-                    "No video formats with cookies — retrying without them...")))
-                try:
-                    retry = self._probe_formats(url, [])
-                    if retry.returncode == 0:
-                        retry_data = json.loads(retry.stdout)
-                        if self._has_video_format(retry_data):
-                            del data
-                            data = retry_data
-                            probe_stderr = retry.stderr
-                            # As the first fallback does: without this the
-                            # download rebuilds the same cookie arguments.
-                            self._skip_cookies(url, cookie_args)
-                            cookie_args = []
-                            notes.append(
-                                " Cookies returned audio only, so they were"
-                                " skipped.")
-                except (subprocess.TimeoutExpired, json.JSONDecodeError):
-                    pass  # Keep the cookied answer; it is all we have.
+            data, probe_stderr = self._video_before_cookies(
+                lookup, json.loads(result.stdout), result.stderr)
+            del result
 
             # A failed JS challenge is a WARNING in yt-dlp: it exits 0 and
             # simply leaves the video formats out, so a stripped answer was
@@ -1120,22 +1052,10 @@ class DownloaderMixin:
             # honest about a source that really does offer audio only.
             if (not is_playlist_data(data)
                     and not self._has_video_format(data)):
-                notes.append(self._no_video_note(probe_stderr))
+                lookup.notes.append(self._no_video_note(probe_stderr))
 
-            title = data.get("title") or ""
-            uploader = data.get("uploader") or data.get("channel") or ""
-            duration = data.get("duration")
             thumbnail_url = data.get("thumbnail", "")
-
-            self.root.after(0, fresh(lambda title=title: self._set_fetched_title(title)))
-
-            dur_str = f"Duration: {format_duration(duration)}" if duration else ""
-
-            self.root.after(0, fresh(lambda title=title: self.preview_title_var.set(title)))
-            self.root.after(0, fresh(lambda uploader=uploader:
-                                  self.preview_uploader_var.set(uploader)))
-            self.root.after(0, fresh(lambda dur_str=dur_str:
-                                  self.preview_duration_var.set(dur_str)))
+            title = self._show_preview_words(lookup, data)
 
             if is_playlist_data(data):
                 # Same guard as the search parser: yt-dlp emits null for
@@ -1146,37 +1066,16 @@ class DownloaderMixin:
                 entries = [e for e in (data.get("entries") or [])
                            if isinstance(e, dict)]
                 if entries:
-                    log.info("Found a playlist of %d videos", len(entries))
                     del data  # Free large JSON before scheduling UI updates
-                    pl_title = title or "Playlist"
-                    self.root.after(0, fresh(lambda entries=entries, pl_title=pl_title:
-                                    self._show_playlist(entries, pl_title)))
-                    self.root.after(0, fresh(self._end_fetch_progress))
-                    count = f"{len(entries)} videos found{''.join(notes)}"
-                    if len(entries) >= MAX_PLAYLIST_VIDEOS:
-                        count = (f"only the first {len(entries)} videos "
-                                 "are listed")
-                    self.root.after(0, fresh(lambda count=count:
-                                    self.status_var.set(f"Playlist: {count}")))
+                    self._hand_over_playlist(lookup, entries, title)
                     self._load_preview_thumbnail(thumbnail_url, fresh)
                     return
 
             formats = [f for f in (data.get("formats") or [])
                        if isinstance(f, dict)]
             del data  # Free large JSON — extracted fields are kept above
-            parsed = self._parse_format_rows(formats)
-            log.info("Found %d formats", len(parsed))
-            reason = "" if parsed else nothing_found_reason(probe_stderr)
-            if reason:
-                hint = "" if cookies_requested else SIGN_IN_HINT
-                message = f"{reason}{''.join(notes)}{hint}"
-                self.root.after(0, fresh(lambda message=message:
-                                self._fetch_error(message)))
-                return
-
-            self.root.after(0, fresh(lambda parsed=parsed, notes=notes:
-                                    self._update_format_list(parsed, notes)))
-            self._load_preview_thumbnail(thumbnail_url, fresh)
+            if self._hand_over_formats(lookup, formats, probe_stderr):
+                self._load_preview_thumbnail(thumbnail_url, fresh)
 
         except subprocess.TimeoutExpired:
             self.root.after(0, fresh(lambda: self._fetch_error("Timeout while fetching formats")))
@@ -1186,6 +1085,144 @@ class DownloaderMixin:
         except Exception as e:
             log.exception("Fetching formats failed")
             self.root.after(0, fresh(lambda e=e: self._fetch_error(f"Error: {e}")))
+
+    # The steps of _fetch_formats_thread, in its order. All run on its thread.
+
+    def _probe_or_drop_cookies(self, lookup):
+        """yt-dlp's answer, asked again without cookies if it failed with them."""
+        if file_unreadable(lookup.cookie_args):
+            lookup.unread_note = self._cookie_failure_note(lookup.browser)
+            lookup.notes.append(lookup.unread_note)
+            lookup.cookie_args = []
+
+        self.root.after(0, lookup.fresh(lambda: self.status_var.set("Fetching formats...")))
+
+        log.info("Finding %s, %s sign-in cookies", lookup.url,
+                 "with" if lookup.cookie_args else "without")
+        result = self._probe_formats(lookup.url, lookup.cookie_args)
+
+        # A cookied probe that fails outright (Windows does this: it
+        # cannot decrypt Chromium cookie stores) is retried without
+        # cookies before anything is reported. Keyed on the exit code
+        # and on whether cookies were sent, so no rewording of yt-dlp's
+        # errors can stop it firing.
+        if result.returncode == 0 or not lookup.cookie_args:
+            return result
+        log.info("Finding %s again without cookies: %s", lookup.url,
+                 shown_error(result.stderr))
+        self.root.after(0, lookup.fresh(lambda: self.status_var.set(
+            "Cookies failed - retrying without them...")))
+        try:
+            retry = self._probe_formats(lookup.url, [])
+        except subprocess.TimeoutExpired:
+            return result  # The original failure is the one to report.
+        if retry.returncode == 0:
+            self._skip_cookies(lookup.url, lookup.cookie_args, result.stderr)
+            lookup.cookie_args = []
+            lookup.notes.append(self._cookie_failure_note(lookup.browser))
+        elif cookies_unreadable(result.stderr):
+            lookup.unread_note = self._cookie_failure_note(lookup.browser)
+        # Its own failure, too, says more than the cookies' does.
+        return retry
+
+    def _lookup_failed(self, lookup, stderr):
+        """Report a lookup yt-dlp gave up on."""
+        # Only a MISSING runtime is fatal. A challenge that fails
+        # with a runtime present is a warning and exits 0, so it
+        # cannot be why this run failed; it is reported from the
+        # success path instead.
+        if any("JavaScript runtime" in line for line in stderr.splitlines()
+               if line.startswith("ERROR:")):
+            self.root.after(0, lookup.fresh(lambda: self._fetch_error(
+                "YouTube JS challenge failed.\n\n"
+                f"{install_hint('jsruntime')}\n\n"
+                "Then restart this app and try again."
+            )))
+            return
+        # There is no stable phrase to test for an age gate or
+        # a sign-in wall: yt-dlp relays whatever the site said.
+        # So the hint is keyed on what this app already knows
+        # -- the fetch failed and no cookie source was set --
+        # which covers age gates, sign-in walls and bot checks
+        # alike and cannot rot when yt-dlp rewords an error.
+        hint = SIGN_IN_HINT
+        if lookup.cookies_requested:
+            hint = (f"\n\n{lookup.unread_note.strip()}"
+                    if lookup.unread_note else "")
+        self.root.after(0, lookup.fresh(lambda e=shown_error(stderr), h=hint:
+                        self._fetch_error(f"Error fetching formats:\n{e}{h}")))
+
+    def _video_before_cookies(self, lookup, data, stderr):
+        """The answer that carries video, and what yt-dlp said with it.
+
+        YouTube answers some cookied requests with audio-only streams,
+        which reads as "this video has no video". The cookies are worth
+        nothing here, so probe once more without them and keep whichever
+        answer actually carries video.
+        """
+        if (not lookup.cookie_args or is_playlist_data(data)
+                or self._has_video_format(data)):
+            return data, stderr
+        log.info("Only sound came back, finding %s again without "
+                 "cookies", lookup.url)
+        self.root.after(0, lookup.fresh(lambda: self.status_var.set(
+            "No video formats with cookies — retrying without them...")))
+        try:
+            retry = self._probe_formats(lookup.url, [])
+            if retry.returncode != 0:
+                return data, stderr
+            retry_data = json.loads(retry.stdout)
+        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+            return data, stderr  # The cookied answer is all we have.
+        if not self._has_video_format(retry_data):
+            return data, stderr
+        # As _probe_or_drop_cookies does: without this the
+        # download rebuilds the same cookie arguments.
+        self._skip_cookies(lookup.url, lookup.cookie_args)
+        lookup.cookie_args = []
+        lookup.notes.append(" Cookies returned audio only, so they were"
+                            " skipped.")
+        return retry_data, retry.stderr
+
+    def _show_preview_words(self, lookup, data):
+        """Show the title, uploader and length; returns the title."""
+        fresh = lookup.fresh
+        title = data.get("title") or ""
+        uploader = data.get("uploader") or data.get("channel") or ""
+        duration = data.get("duration")
+        dur_str = f"Duration: {format_duration(duration)}" if duration else ""
+        self.root.after(0, fresh(lambda: self._set_fetched_title(title)))
+        self.root.after(0, fresh(lambda: self.preview_title_var.set(title)))
+        self.root.after(0, fresh(lambda: self.preview_uploader_var.set(uploader)))
+        self.root.after(0, fresh(lambda: self.preview_duration_var.set(dur_str)))
+        return title
+
+    def _hand_over_playlist(self, lookup, entries, title):
+        """Show a playlist's videos, and how many there are."""
+        fresh = lookup.fresh
+        log.info("Found a playlist of %d videos", len(entries))
+        self.root.after(0, fresh(lambda: self._show_playlist(
+            entries, title or "Playlist")))
+        self.root.after(0, fresh(self._end_fetch_progress))
+        count = f"{len(entries)} videos found{''.join(lookup.notes)}"
+        if len(entries) >= MAX_PLAYLIST_VIDEOS:
+            count = f"only the first {len(entries)} videos are listed"
+        self.root.after(0, fresh(lambda: self.status_var.set(f"Playlist: {count}")))
+
+    def _hand_over_formats(self, lookup, formats, stderr):
+        """Show the formats. False if there are none and the site said why,
+        which is shown as an error."""
+        parsed = self._parse_format_rows(formats)
+        log.info("Found %d formats", len(parsed))
+        reason = "" if parsed else nothing_found_reason(stderr)
+        if reason:
+            hint = "" if lookup.cookies_requested else SIGN_IN_HINT
+            message = f"{reason}{''.join(lookup.notes)}{hint}"
+            self.root.after(0, lookup.fresh(lambda: self._fetch_error(message)))
+            return False
+        self.root.after(0, lookup.fresh(lambda: self._update_format_list(
+            parsed, lookup.notes)))
+        return True
 
     def _load_preview_thumbnail(self, thumbnail_url, fresh):
         """Fetch the preview picture after the formats are on their way.
