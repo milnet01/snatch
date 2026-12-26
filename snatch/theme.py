@@ -364,15 +364,6 @@ def setup_styles(theme=None):
               fieldbackground=[("readonly", theme.ENTRY_BG)],
               foreground=[("readonly", theme.FG)])
 
-    # Checkbutton style
-    style.configure("Dark.TCheckbutton",
-                   background=theme.BG,
-                   foreground=theme.FG,
-                   font=("Helvetica", 9))
-    style.map("Dark.TCheckbutton",
-              background=[("active", theme.BG)],
-              foreground=[("active", theme.FG)])
-
     # Radiobutton style
     style.configure("Dark.TRadiobutton",
                    background=theme.BG,

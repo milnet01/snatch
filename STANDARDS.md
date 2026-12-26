@@ -165,7 +165,7 @@ canvas = tk.Canvas(parent, bg=theme.BG, highlightthickness=0)
 | `Title.TLabel` | Label | Main title (18pt bold accent) |
 | `Version.TLabel` | Label | Version/status text (9pt dim) |
 | `Status.TLabel` | Label | Status bar text (9pt success) |
-| `Dark.TCheckbutton` | Checkbutton | Themed checkbox |
+| `Option.TCheckbutton` | Checkbutton | Checkbox with a tick |
 | `Dark.TRadiobutton` | Radiobutton | Themed radio button |
 
 The one-step layout and Settings use a plainer set, defined in
