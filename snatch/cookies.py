@@ -95,8 +95,16 @@ def file_unreadable(args):
     """True if `args` names a cookies file that cannot be opened.
 
     yt-dlp does not say so. After a download it then fails to save the file.
+    Tried, not asked of os.access: on Windows that does not look at a file's
+    access list.
     """
-    return args[:1] == ["--cookies"] and not os.access(args[1], os.R_OK)
+    if args[:1] != ["--cookies"]:
+        return False
+    try:
+        with open(args[1], "rb"):
+            return False
+    except OSError:
+        return True
 
 
 def download_cookies(args):

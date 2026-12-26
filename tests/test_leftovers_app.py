@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from snatch import downloader, player, utils
+from snatch import cookies, downloader, player, utils
 from snatch.downloader import queue_row
 from snatch.tabs.search import build_search_target
 from test_download_queue import FakeProc, Host
@@ -197,6 +197,14 @@ def test_a_download_names_the_unread_cookies(
     assert said.endswith(COOKIES_NOTE)
     assert said.startswith("Private video. Cookies" if code else
                            "Cookies" if queued else "Download complete! ")
+
+
+def test_a_file_the_system_only_says_can_be_read(locked_cookies, monkeypatch):
+    """os.access on Windows does not look at a file's access list."""
+    monkeypatch.setattr(os, "access", lambda path, mode: True)
+    assert cookies.file_unreadable(["--cookies", locked_cookies])
+    os.chmod(locked_cookies, 0o400)
+    assert not cookies.file_unreadable(["--cookies", locked_cookies])
 
 
 # -- A cookies file that can be read but not written -----------------------
