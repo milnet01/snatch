@@ -32,6 +32,14 @@ checksums, get the user's yes for that release, then
 `$SNATCH_SIGNING_KEY`), never in the repository. **Never make a new key**: installed copies
 accept only this one.
 
+## Dependabot pull requests
+
+Claude handles these without asking (user, 2026-12-26). Check that the diff is only the bump,
+that the pinned commit is the one the upstream tag points to, and that CI is green. Then
+approve from the user's account (`main` requires one approving review), squash-merge, and read
+CI on `main`. If a check fails, leave the PR open and tell the user why. This covers Dependabot
+PRs only: never `--admin`, and a release still needs the user's yes.
+
 ## Roadmap
 
 `ROADMAP.md` is rendered from the store (project `snatch`). **Never predict the next id**:
