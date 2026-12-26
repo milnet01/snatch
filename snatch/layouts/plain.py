@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
-from .base import Layout
+from .base import PAGE_TITLES, Layout
 from ..downloader import HAS_PIL, DownloaderMixin, quality_words
 from ..logging_setup import get_logger
 from ..platform_utils import find_mpv
@@ -35,7 +35,6 @@ FROM_LIST = "list"
 NOTHING_FOUND = "Nothing to download was found."
 # How much of a queued video's title the list shows.
 LIST_TITLE_CHARS = 60
-PAGE_TITLES = ("Download", "Search", "Media info", "History")
 FORMAT_HEADINGS = {"format_id": "Id", "ext": "File type",
                    "resolution": "Quality", "fps": "Frames",
                    "filesize": "Size", "note": "Codec"}
@@ -157,7 +156,9 @@ class PlainLayout(Layout):
         app = self.app
         self._nav = []
         for i, title in enumerate(PAGE_TITLES):
-            button = ttk.Button(parent, text=title, style=self.NAV,
+            # "Media info", as the other buttons here are written.
+            button = ttk.Button(parent, text=title.capitalize(),
+                                style=self.NAV,
                                 command=lambda i=i: app._select_tab_at(i))
             button.pack(**pack)
             self._nav.append(button)

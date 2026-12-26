@@ -15,6 +15,11 @@ from ..theme import get_theme
 from ..widgets import attach_context_menu
 
 
+# In the order config.json's last_tab counts them.
+PAGE_TITLES = DOWNLOAD, SEARCH, MEDIA_INFO, HISTORY = (
+    "Download", "Search", "Media Info", "History")
+
+
 class Layout:
     """Base layout, whose hooks suit the classic window; most do nothing.
     A test host gets this one."""
@@ -109,14 +114,14 @@ class Layout:
         raise NotImplementedError
 
     def build_pages(self, parent, **notebook_options):
-        """The four pages, in the order config.json's last_tab counts them."""
+        """The four pages, in the order of PAGE_TITLES."""
         app = self.app
         app.notebook = ttk.Notebook(parent, **notebook_options)
         app.notebook.pack(fill=tk.BOTH, expand=True)
-        app.download_tab = self._add_page("Download", self.build_download_page)
-        app.search_tab = self._add_page("Search", self.build_search_page)
-        app.media_tab = self._add_page("Media Info", self.build_media_info_page)
-        app.history_tab = self._add_page("History", self.build_history_page)
+        app.download_tab = self._add_page(DOWNLOAD, self.build_download_page)
+        app.search_tab = self._add_page(SEARCH, self.build_search_page)
+        app.media_tab = self._add_page(MEDIA_INFO, self.build_media_info_page)
+        app.history_tab = self._add_page(HISTORY, self.build_history_page)
 
     def _add_page(self, title, build):
         page = ttk.Frame(self.app.notebook, padding=self.PAGE_PADDING)
