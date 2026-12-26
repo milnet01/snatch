@@ -99,6 +99,22 @@ def file_unreadable(args):
     return args[:1] == ["--cookies"] and not os.access(args[1], os.R_OK)
 
 
+def download_cookies(args):
+    """A `with` that gives `args` from get_cookie_args as a download needs them.
+
+    yt-dlp keeps the user's own file fresh. It cannot do that to one that may
+    only be read, and then calls a finished download failed, so such a file
+    is given as a copy.
+    """
+    if args[:1] == ["--cookies"] and not file_unreadable(args):
+        try:
+            with open(args[1], "r+b"):  # as yt-dlp will, but changing nothing
+                pass
+        except OSError:
+            return lookup_cookies(args)
+    return contextlib.nullcontext(args)
+
+
 def get_cookie_args(cookies_file, browser):
     """Get the appropriate cookie arguments for yt-dlp."""
     # Prefer yt-dlp's built-in browser cookie handling — it decrypts properly

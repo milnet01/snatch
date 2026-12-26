@@ -2,6 +2,8 @@
 
 import json
 import os
+import sys
+import tempfile
 import time
 from unittest.mock import MagicMock
 
@@ -158,6 +160,74 @@ def test_a_download_leaves_unread_cookies_out(host, locked_cookies):
     assert "--cookies" not in host._download_cmd(host.started[0])
     os.chmod(locked_cookies, 0o600)
     assert "--cookies" in host._download_cmd(host.started[0])
+
+
+# -- A cookies file that can be read but not written -----------------------
+
+# Ends as yt-dlp was seen to on 2026-12-26: it writes its cookies file again.
+SAVES_COOKIES = """
+import sys, time
+cookies = sys.argv[sys.argv.index("--cookies") + 1]
+print("signed in as", open(cookies).read(), flush=True)
+while "wait" in sys.argv[-1]:
+    time.sleep(0.05)
+open(cookies, "w").write("newer cookies")
+"""
+
+
+@pytest.fixture
+def signed_in(host, tmp_path, monkeypatch):
+    """Downloads with a cookies file and a stand-in yt-dlp that saves it."""
+    if os.geteuid() == 0:
+        pytest.skip("root ignores file permissions")
+    ytdlp = tmp_path / "ytdlp.py"
+    ytdlp.write_text(SAVES_COOKIES)
+    host._get_base_cmd = lambda: [sys.executable, str(ytdlp)]
+    host.cookies = tmp_path / "cookies.txt"
+    host.cookies.write_text("somebody")
+    host._cookie_state = lambda: (str(host.cookies), "none")
+    host.temp = tmp_path / "temp"
+    host.temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(host.temp))
+    host._report_ended = MagicMock()
+    return host
+
+
+def test_a_cookies_file_that_cannot_be_written_still_signs_in(signed_in):
+    signed_in.cookies.chmod(0o400)
+    signed_in._start_download("18")
+    signed_in._download_thread(signed_in.started[0])
+    _job, code, said = signed_in._report_ended.call_args[0]
+    assert (code, list(said)) == (0, ["signed in as somebody"])
+    assert signed_in.cookies.read_text() == "somebody"
+    assert not list(signed_in.temp.iterdir())
+
+
+def test_a_cookies_file_that_can_be_written_is_still_kept_fresh(signed_in):
+    signed_in._start_download("18")
+    signed_in._download_thread(signed_in.started[0])
+    assert signed_in._report_ended.call_args[0][1] == 0
+    assert signed_in.cookies.read_text() == "newer cookies"
+
+
+def test_a_cancelled_download_leaves_no_copy_of_the_cookies(signed_in):
+    signed_in.cookies.chmod(0o400)
+    signed_in._start_download("18")
+    job = signed_in.started[0]
+    job.url += "?wait"
+    seen = []
+    flush = signed_in._flush_job_updates
+
+    def cancel(job, progress, status):  # runs once yt-dlp has read the file
+        seen.extend(signed_in.temp.glob("snatch-cookies-*/cookies.txt"))
+        job.cancelled = True
+        downloader.stop_processes([job.proc], 3, 2)
+        flush(job, progress, status)
+    signed_in._flush_job_updates = cancel
+    signed_in._download_thread(job)
+    assert len(seen) == 1
+    signed_in._report_ended.assert_not_called()
+    assert not list(signed_in.temp.iterdir())
 
 
 # -- Clear pressed while the queue runs ------------------------------------

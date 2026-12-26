@@ -20,8 +20,8 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 from .utils import format_duration, format_filesize, clear_treeview
-from .cookies import (cookie_source, cookies_rewritten, file_unreadable,
-                      get_cookie_args, run_lookup)
+from .cookies import (cookie_source, cookies_rewritten, download_cookies,
+                      file_unreadable, get_cookie_args, run_lookup)
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_ffprobe,
                              find_jsruntime, is_windows, install_hint,
                              no_window_kwargs)
@@ -1627,11 +1627,11 @@ class DownloaderMixin:
             log.exception("Could not start a download")
             self._download_failed(job, f"The download could not start: {exc}")
 
-    def _download_cmd(self, job, look_only=False):
+    def _download_cmd(self, job, look_only=False, cookie_args=None):
         """The yt-dlp command for a job. Raises ValueError on a bad URL.
 
         `look_only` prints the name before any ending is changed, and
-        downloads nothing.
+        downloads nothing. `cookie_args` stands in for the job's own.
 
         Checked here as well as where the URL was entered: this is the last
         step before a subprocess, and a queue URL may come from remote
@@ -1647,7 +1647,9 @@ class DownloaderMixin:
                 ".%(ext)s", f" ({job.name_note}).%(ext)s")
 
         cmd = self._get_base_cmd()
-        cookie_args = self._get_cookie_args(options["cookie_state"], job.url)
+        if cookie_args is None:
+            cookie_args = self._get_cookie_args(options["cookie_state"],
+                                                job.url)
         if not file_unreadable(cookie_args):
             cmd.extend(cookie_args)
 
@@ -1829,11 +1831,22 @@ class DownloaderMixin:
                  "Asking the file name of" if look_only else "Downloading",
                  job.url, job.save_path, job.format_spec)
         job.path_file = self._make_path_file()
-        cmd = self._download_cmd(job, look_only)
         cookie_args = self._get_cookie_args(
             job.options["cookie_state"], job.url)
         source = cookie_source(cookie_args)
+        with download_cookies(cookie_args) as own_cookies:
+            ended = self._run_to_end(
+                job, self._download_cmd(job, look_only, own_cookies),
+                own_folder)
+        if job.cancelled:
+            return None
+        cookies_rewritten(cookie_args, source)
+        job.final_path = self._read_final_path(job.path_file)
+        return ended
 
+    def _run_to_end(self, job, cmd, own_folder):
+        """Run a job's yt-dlp command and follow what it prints, until it has
+        ended or was cancelled. Returns its exit code and last lines."""
         # Bound to a local as well as to the job: the local is this
         # thread's own handle, and cancel_download only reads job.proc.
         # A session of its own, so cancelling can stop yt-dlp's ffmpeg
@@ -1928,11 +1941,6 @@ class DownloaderMixin:
             log.warning("yt-dlp did not exit after closing its output")
             stop_processes([proc], self.TERMINATE_GRACE_SEC,
                            self.KILL_GRACE_SEC)
-
-        if job.cancelled:
-            return None
-        cookies_rewritten(cookie_args, source)
-        job.final_path = self._read_final_path(job.path_file)
         return proc.returncode, tail
 
     def _report_ended(self, job, returncode, tail):

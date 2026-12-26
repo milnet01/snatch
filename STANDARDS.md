@@ -696,7 +696,9 @@ another browser, is a new source.
 
 Only a download gets `cookies.txt` itself. yt-dlp rewrites the file as it
 exits, so a lookup (`run_lookup`) and a preview get a private copy, or one
-ending during a download would put older cookies back.
+ending during a download would put older cookies back. A file that may only be
+read is copied for a download too (`download_cookies`): yt-dlp would call the
+finished download failed because it cannot save that file.
 ---
 
 ## 13. Testing & Verification
