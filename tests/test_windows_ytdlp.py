@@ -9,12 +9,14 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-from snatch import downloader, utils
+from snatch import downloader, player, utils
 from snatch import version as version_module
+from test_mpv_socket import _FakePopen, _Host as PlayerHost
 from test_review_batch2 import _ytdlp_update_host
 from test_version_check_errors import _Host as VersionHost
 
@@ -182,6 +184,47 @@ def test_a_download_has_a_temp_folder_of_its_own(temp, monkeypatch):
     assert Host()._run_download(MagicMock()) is None
     assert os.path.dirname(seen[0]) == str(temp)
     assert not list(temp.iterdir())
+
+
+@pytest.fixture
+def player_host(temp, monkeypatch):
+    """The player on Windows, with a stand-in mpv whose env is `h.env`."""
+    h = PlayerHost()
+
+    class Mpv(_FakePopen):
+        def __init__(self, cmd, env, **kw):
+            super().__init__(cmd)
+            h.env = env
+            _unpacked(Path(env["TMP"]))  # its yt-dlp.exe at work
+    monkeypatch.setattr(player, "is_windows", lambda: True)
+    monkeypatch.setattr(player, "find_mpv", lambda: "mpv.exe")
+    monkeypatch.setattr(player, "find_ytdlp", lambda: None)
+    monkeypatch.setattr(player.subprocess, "Popen", Mpv)
+    monkeypatch.setattr(downloader, "stop_processes", MagicMock())
+    yield h
+    h._stop_player(blocking=True)
+
+
+def test_what_the_players_ytdlp_unpacked_goes_with_the_player(
+        temp, player_host):
+    player_host._play_in_mpv("https://example.com/v.mp4")
+    folder = Path(player_host.env["TMP"])
+    assert folder.parent == temp and folder.name.startswith(utils.UNPACK_PREFIX)
+    assert player_host.env["TEMP"] == str(folder)
+    assert player_host.env["PATH"] == os.environ["PATH"]
+    player_host._play_in_mpv("https://example.com/next.mp4")
+    player_host._stop_player(blocking=True)
+    assert not list(temp.iterdir())
+
+
+def test_a_long_video_keeps_its_folder_for_the_next_one(temp, player_host):
+    """A playlist in the player runs yt-dlp again for each video, and none
+    runs from the folder in between."""
+    player_host._play_in_mpv("https://example.com/playlist")
+    folder = Path(player_host.env["TMP"])
+    os.utime(folder, (0, 0))
+    with utils.unpack_folder():
+        assert folder.is_dir()
 
 
 def test_only_old_unused_folders_of_snatch_are_cleared(temp, monkeypatch):

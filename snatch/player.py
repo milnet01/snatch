@@ -1,5 +1,6 @@
 """Embedded mpv player control via IPC socket"""
 
+import contextlib
 import itertools
 import os
 import json
@@ -12,7 +13,7 @@ import tempfile
 import threading
 
 from .theme import get_theme
-from .utils import format_duration
+from .utils import format_duration, unpack_folder
 from .cookies import copy_cookies, drop_cookies
 from .platform_utils import (open_path, no_window_kwargs, is_windows,
                              is_macos, find_mpv, find_ytdlp, install_hint)
@@ -91,6 +92,8 @@ class PlayerMixin:
     _mpv_log = None
     # The running player's own copy of the cookies file.
     _mpv_cookies = None
+    # An ExitStack holding the unpack_folder of its yt-dlp.
+    _mpv_unpacked = None
     # Threads ending a player, which closing the window waits for. Longer than
     # stop_processes takes, taskkill's own limit on Windows included.
     _stopping = ()
@@ -145,11 +148,14 @@ class PlayerMixin:
         socket_dir = getattr(self, "_mpv_socket_dir", None)
         cookies = self._mpv_cookies
         used = self._mpv_ytdlp_conf, self._mpv_log
-        self._mpv_socket_dir = None
+        unpacked = self._mpv_unpacked
+        self._mpv_socket_dir = self._mpv_unpacked = None
         self.mpv_socket_path = ""
         self._mpv_ytdlp_conf = self._mpv_log = self._mpv_cookies = None
 
         def delete():
+            if unpacked:
+                unpacked.close()
             if socket_dir:
                 shutil.rmtree(socket_dir, ignore_errors=True)
             if cookies:
@@ -314,10 +320,14 @@ class PlayerMixin:
         self._play_began = False
         log.info("Starting %s", url)
 
+        # mpv passes this on to its yt-dlp, and may start one at any time.
+        self._mpv_unpacked = contextlib.ExitStack()
+        own_folder = self._mpv_unpacked.enter_context(unpack_folder())
         try:
             self.mpv_process = subprocess.Popen(
                 cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                env=_embedding_env(), start_new_session=not is_windows(),
+                env={**_embedding_env(), **own_folder.get("env", {})},
+                start_new_session=not is_windows(),
                 **no_window_kwargs())
         except OSError as exc:
             # mpv never started (missing, not executable, refused), so

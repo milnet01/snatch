@@ -30,6 +30,8 @@ REPLACE_RETRY_SEC = 0.5
 # than this may belong to a yt-dlp that has not started to use it.
 UNPACK_PREFIX = "snatch-unpacked-"
 UNPACK_STALE_AGE_SEC = 3600
+# The names of those in use by this copy of Snatch, whatever their age.
+_unpack_folders = set()
 
 
 @contextlib.contextmanager
@@ -325,7 +327,8 @@ def _sweep_unpacked():
     except OSError:
         return
     for entry in entries:
-        if not entry.name.startswith(UNPACK_PREFIX):
+        if (not entry.name.startswith(UNPACK_PREFIX)
+                or entry.name in _unpack_folders):
             continue
         try:
             age = time.time() - entry.stat(follow_symlinks=False).st_mtime
@@ -338,7 +341,8 @@ def _sweep_unpacked():
 
 @contextlib.contextmanager
 def unpack_folder():
-    """Popen arguments that give yt-dlp a temporary folder of its own.
+    """Popen arguments that give yt-dlp, or the mpv that starts one, a
+    temporary folder of its own.
 
     Windows only; {} elsewhere. yt-dlp.exe unpacks about 30 MB into the
     temporary folder on every run, and leaves it there when it is stopped.
@@ -354,9 +358,12 @@ def unpack_folder():
     if folder is None:
         yield {}
         return
+    name = os.path.basename(folder)
+    _unpack_folders.add(name)
     try:
         yield {"env": {**os.environ, "TMP": folder, "TEMP": folder}}
     finally:
+        _unpack_folders.discard(name)
         try:
             retried(lambda: _delete_unpacked(folder))
         except OSError:
