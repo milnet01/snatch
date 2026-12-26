@@ -139,3 +139,10 @@ def test_save_and_hash_writes_counts_and_stops_at_the_limit():
     with pytest.raises(OSError, match="too much"):
         save_and_hash(io.BytesIO(body), io.BytesIO(), len(body) - 1,
                       OSError("too much"))
+
+
+def test_only_a_web_address_is_a_web_link():
+    link = platform_utils.is_web_link
+    assert link("https://x") and link("http://x")
+    assert not any(map(link, ("", "ftp://x", "file:///x", "x https://y",
+                              "ytsearch:cats", "-https://x")))

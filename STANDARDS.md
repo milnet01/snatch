@@ -238,7 +238,7 @@ def _is_valid_url(url):
         return False
     if re.match(r'^ytsearch\w*:', url):  # yt-dlp search prefix
         return True
-    return url.startswith("http://") or url.startswith("https://")
+    return is_web_link(url)              # http:// or https://, platform_utils.py
 ```
 
 ### 5.2 Subprocess Safety

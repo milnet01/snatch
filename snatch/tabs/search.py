@@ -14,6 +14,7 @@ from ..cookies import run_lookup
 from ..downloader import shown_error
 from ..logging_setup import get_logger
 from ..layouts.base import Layout
+from ..platform_utils import is_web_link
 from ..quality import best_spec
 
 log = get_logger(__name__)
@@ -461,7 +462,7 @@ class SearchTabMixin:
         if idx >= len(self.search_results) or self.search_results[idx] is not entry:
             return  # the rows were replaced while this waited
         url = _entry_url(entry)
-        if not url.startswith(("http://", "https://")):
+        if not is_web_link(url):
             return
         # One extraction at a time: the latest request waits for the running
         # one, and replaces any older request that was waiting.
@@ -517,7 +518,7 @@ class SearchTabMixin:
         about 3 s each, measured 2026-12-23.
         """
         url = _entry_url(entry)
-        if not url.startswith(("http://", "https://")):
+        if not is_web_link(url):
             return
         done = run_lookup(
             self._get_base_cmd(), self._get_cookie_args(cookie_state, url),

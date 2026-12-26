@@ -438,6 +438,11 @@ def no_window_kwargs():
     return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 
 
+def is_web_link(text):
+    """True for an http or https address, and nothing else."""
+    return text.startswith(("http://", "https://"))
+
+
 def _opener_argv(target):
     """The command that opens `target` on macOS or Linux, or None for ""."""
     if is_macos():
@@ -446,7 +451,7 @@ def _opener_argv(target):
     # "unexpected option '--'", so xdg-open gets none. A path is made safe
     # from being read as an option by passing its absolute form, which
     # starts with "/"; a URL starts with its scheme.
-    if not target.startswith(("http://", "https://")):
+    if not is_web_link(target):
         target = os.path.realpath(target)
     return ["xdg-open", target]
 

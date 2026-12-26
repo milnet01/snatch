@@ -23,8 +23,8 @@ from .utils import format_duration, format_filesize, clear_treeview
 from .cookies import (cookie_source, cookies_rewritten, download_cookies,
                       file_unreadable, get_cookie_args, run_lookup)
 from .platform_utils import (find_ytdlp, find_ffmpeg, find_ffprobe,
-                             find_jsruntime, is_windows, install_hint,
-                             no_window_kwargs)
+                             find_jsruntime, is_web_link, is_windows,
+                             install_hint, no_window_kwargs)
 from .logging_setup import get_logger
 from .layouts.base import Layout
 from .quality import (SOUND_ONLY, best_spec, choice_title, exactly,
@@ -759,7 +759,7 @@ class DownloaderMixin:
             return False
         if re.match(r'^ytsearch\w*:', url):
             return True
-        return url.startswith("http://") or url.startswith("https://")
+        return is_web_link(url)
 
     def _url_is_usable(self, url, empty_message):
         """True when `url` can be handed to yt-dlp; else tell the user why.
@@ -2553,7 +2553,7 @@ class DownloaderMixin:
                 title = entry.get("title") or f"Video {idx + 1}"
                 # Stricter than for a typed URL, which may be a search: these
                 # come from remote JSON and are handed to yt-dlp as-is.
-                if url.startswith(("http://", "https://")):
+                if is_web_link(url):
                     added.append(queue_row(url, title, choice))
         added = self._extend_queue(added)
 
