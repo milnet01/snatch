@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=195 -->
+<!-- ants-roadmap-id-high-water: SNAT=196 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -259,6 +259,10 @@ and application work. IDs are allocated from `.roadmap-counter`.
   browser playback fallback remain unproven.
   2026-11-16: the user knows no one with an Apple-chip Mac. Left open
   with the README warning; a broken Mac build costs only a filed issue.
+  Also to check on a Mac (2026-12-26): Cmd+Q asks about a running
+  download and saves the settings (built and tested only with a stand-in);
+  whether mpv can play inside the window at all, since its manual does not
+  list --wid for macOS; and only then whether Snatch finds Homebrew's mpv.
   **Layman:** We ship a Mac version that no one has ever opened. It might not work at all.
   Kind: investigate.
   Source: in-session-2026-08-20.
@@ -4494,6 +4498,16 @@ From comparing Snatch with Parabolic, Open Video Downloader, Tartube, Media Down
   Priority: 4 — Reaches more Linux users than one distro's package.
   Lanes: packaging.
 
+- 📋 [SNAT-0196] **Offer 480p for playlists in One box, one list.**
+  The list for a single video has 480p and the one for playlists does not.
+  No reason was found in the code, its history or the mockups (SNAT-0168).
+  A test expects a remembered 480p to become 720p there; change it too.
+  **Layman:** The smaller size you can pick for one video is missing when you save a whole playlist.
+  Kind: ux.
+  Source: claude-suggestion-2026-12-26.
+  Priority: 4 — Small, and the other sizes work.
+  Lanes: ui.
+
 ## Review fixes (2026-12-23)
 
 - ✅ [SNAT-0145] **Download what was chosen, and say so when nothing was.**
@@ -4773,7 +4787,7 @@ From comparing Snatch with Parabolic, Open Video Downloader, Tartube, Media Down
   Priority: 2 — A fault a user will meet.
   Lanes: app.
 
-- 📋 [SNAT-0165] **Rare faults left from the 2026-12-24 review.**
+- ✅ [SNAT-0165] **Rare faults left from the 2026-12-24 review.**
   - On Windows with Python 3.10 or 3.11, run from source, programs are still looked up in the current folder.
   - An older Snatch open beside a newer one can save the same queue. Two windows finishing at once can drop a History entry.
   - History rows of the wrong kind are dropped without a .bad copy. A file set aside after start-up is not announced.
@@ -4782,6 +4796,15 @@ From comparing Snatch with Parabolic, Open Video Downloader, Tartube, Media Down
   - A second try after a stranded Windows update gives the wrong message. A backup named snatch.exe.old is still deleted. The AppImage deletes a yt-dlp the distro package shares.
   - A channel link without @ or /c/ is not understood. "Nothing was downloaded" is said even when subtitles were.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  Closed 2026-12-26. Each fault was checked again in today's code; those
+  worth it were fixed, some found on the way too: a second update try on
+  Windows could delete the only copy of Snatch, and a cookies file that
+  may only be read made good downloads count as failed.
+  Left alone, the fix risks more than the fault: Python 3.10 or 3.11 from
+  source on Windows; two versions open at once; two windows saving
+  History in the same moment; hand-edited History rows; no message when
+  History is damaged while Snatch is open; spaces at the end of a folder
+  name; the older yt-dlp shared with a distro package.
   **Layman:** Small things from the second review that few people will ever meet.
   Kind: fix.
   Source: review-code-2026-12-24.
@@ -4813,12 +4836,15 @@ From comparing Snatch with Parabolic, Open Video Downloader, Tartube, Media Down
   Priority: 2 — A fault a user will meet.
   Lanes: app.
 
-- 📋 [SNAT-0168] **Make the code easier for a stranger to change.**
+- ✅ [SNAT-0168] **Make the code easier for a stranger to change.**
   - The false and missing comments were corrected on 2026-12-24. No reason was found for one: why One list has no 480p for playlists.
   - Split _fetch_formats_thread and _run_download in downloader.py.
   - One copy each of: the download-and-check loop, the page names, the Full HD limit, the web-link test, the theme menu.
   - Move the seek bar's press handler to player.py. Remove the unused Dark.TCheckbutton style (STANDARDS.md 3.3 names it).
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  Shipped 2026-12-26. The yt-dlp commands of 1260 made-up downloads and
+  64 screenshots are the same before and after. No reason was found for
+  the missing 480p in One list, so SNAT-0168 changed nothing there.
   **Layman:** Tidy the code so the next person to change it does not go wrong. Nothing changes on screen.
   Kind: refactor.
   Source: review-readability-2026-12-24.
@@ -4851,25 +4877,39 @@ From comparing Snatch with Parabolic, Open Video Downloader, Tartube, Media Down
   Priority: 2 — Faults a user will meet.
   Lanes: app.
 
-- 📋 [SNAT-0171] **Rare faults left from the 2026-12-26 review.**
+- ✅ [SNAT-0171] **Rare faults left from the 2026-12-26 review.**
   Reported by the review and not confirmed, except where it says read.
   - Closing does not wait for the download threads. Clearing a running queue shows "Downloading 0 of 0" (read in part).
   - The player says nothing when the cookies file cannot be copied (read). Copies survive a crash.
   - Closing during an update leaves its temporary file. A second Snatch can install an older build over a newer one. Odd characters from yt-dlp's version check are not caught.
   - local-ci.sh can say a job ran when act never ran it (read in part).
   Record: docs/reviews/local/review-code-2026-12-26/ (this PC only).
+  Closed 2026-12-26. Fixed: the count after Clear, the player's silence
+  about cookies, odd characters from yt-dlp's version check, and the
+  local gate passing when a job never ran. Left alone: closing does not
+  wait for the download threads (nothing was left behind in three tries);
+  a private cookies copy after a crash; an update's part file, which a
+  later start removes; an older build over a newer one, which needs a
+  window left open since before the newer one.
   **Layman:** A few small faults that are rare or not yet confirmed.
   Kind: fix.
   Source: review-code-2026-12-26.
   Priority: 4 — Rare.
   Lanes: app.
 
-- 📋 [SNAT-0172] **Smaller faults left from the 2026-12-23 code review.**
+- ✅ [SNAT-0172] **Smaller faults left from the 2026-12-23 code review.**
   - In the app, each rare: A33 A50 A51 A52 A58 A59 B33.
   - In scripts and packaging: C20 C30 C31 C32 C33 C35 C36 C42 C43 C49 C50 C53 C55.
   - Need a Windows run: A7 A29 B22 C13 C24 C25 C26 C52 C54. Need a Mac: A36 A37 B12 C51.
   - The codes are rows of checked-A, checked-B and checked-C, counted from 0.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  Closed 2026-12-26. Fixed: A7 A33 B12 B22 C24 C25 C26 C30 C32 C33 C42
+  C43 C52 C53 C54, and yt-dlp's 30 MB folder left behind on Windows after
+  each stopped download. A33 was worse than reported: Side by side froze
+  over a second at each step with 50 videos waiting.
+  Left alone as not worth the risk: A29 A50 A51 A52 A58 A59 B33 C13 C20
+  C31 C35 C36 C49 C50 C51 C55. A36 and A37 wait for a Mac: SNAT-0025.
+  Record: docs/reviews/local/leftovers-2026-12-26/ (this PC only).
   **Layman:** The rare or minor faults still left from a long list.
   Kind: review-fix.
   Source: review-code-2026-12-23.

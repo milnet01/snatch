@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Side by side no longer freezes while a long queue downloads.** (SNAT-0172)
+  With 50 videos waiting, the window stopped for over a second at every
+  step. Search results also appear faster, in every layout but Classic.
+
+- **On Windows, trying a failed update again no longer risks losing Snatch.** (SNAT-0165)
+  If the old file could not be put back, a later try could delete the only
+  copy. Snatch now puts it back first, or names the file again.
+
+- **On Windows, a stopped download or preview leaves nothing behind.** (SNAT-0172)
+  Each one left about 30 MB in the temporary folder. What older versions
+  left there stays; the folders have names starting with _MEI.
+
+- **A cookies file that cannot be read or changed no longer spoils a download.** (SNAT-0165)
+  Snatch says when it could not read the file. One that may only be read is
+  used, and the finished download no longer counts as failed.
+
+- **Adding subtitles to a video you already have no longer says nothing was downloaded.** (SNAT-0165)
+
+- **The Channel box takes old channel links, such as youtube.com/Name.** (SNAT-0165)
+  A link that is not to a channel gets a clear message.
+
+- **The file picker closes when Snatch closes.** (SNAT-0165)
+
+- **Clear during a download no longer shows "Downloading 0 of 0".** (SNAT-0171)
+
+- **On Windows, a stuck lookup ends at its time limit, and a slow PC no longer gives up on the yt-dlp version check.** (SNAT-0172)
+  A yt-dlp update blocked by a running download says so.
+
+- **On Windows, Snatch opens again on the second monitor where you left it.** (SNAT-0172)
+
+- **On a Mac, Cmd+Q asks about a running download and saves your settings.** (SNAT-0172)
+  Not yet tried on a real Mac.
+
+- **The openSUSE package brings what it needs to open links and folders.** (SNAT-0172)
+
 ## [1.7.0] - 2026-12-26
 
 **Theme:** Your saved files stay safe, and many small faults are gone.
