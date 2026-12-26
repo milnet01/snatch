@@ -39,8 +39,20 @@ SORT_CHOICES = ("Relevance", "Upload Date")
 RESULT_COUNTS = ("10", "20", "50")
 
 # A link to a channel, in any of the shapes YouTube has given them.
+# YouTube's own pages. Any other single name after youtube.com/ is a channel,
+# as old links have it. From yt-dlp's list (_RESERVED_NAMES), 2026.12.12.
+YOUTUBE_PAGES = (
+    "about", "account", "browse", "c", "channel", "clip", "e", "embed", "feed",
+    "feeds", "hashtag", "index", "live", "logout", "movies", "playlist",
+    "redirect", "results", "search", "shared", "shorts", "signin", "source",
+    "storefront", "t", "trending", "upload", "user", "v", "w", "watch",
+    "watch_popup")
 CHANNEL_LINK_RE = re.compile(
-    r"youtube\.com/(@[^/?#\s]+|(?:channel|c|user)/[^/?#\s]+)", re.IGNORECASE)
+    r"(?:\A|[/.])youtube\.com/(@[^/?#\s]+|(?:channel|c|user)/[^/?#\s]+"
+    rf"|(?!(?:{'|'.join(YOUTUBE_PAGES)})(?:[/?#\s]|\Z))[^@/?#\s]+)",
+    re.IGNORECASE)
+ANY_LINK_RE = re.compile(r"://|(?:\A|\.)youtu(?:be\.com|\.be)(?:/|\Z)",
+                         re.IGNORECASE)
 
 # How long the selection must hold still before its upload date is fetched,
 # so arrowing through the list does not start a yt-dlp run per row.
@@ -89,6 +101,9 @@ def build_search_target(query, channel, count, sort, uploaded):
                              "not inside one channel. Clear the Channel box "
                              "or set Uploaded to Any.")
         link = CHANNEL_LINK_RE.search(channel)
+        if not link and ANY_LINK_RE.search(channel):
+            raise ValueError("That is not a link to a YouTube channel. Type "
+                             "the channel's name, or paste a link to its page.")
         handle = link[1] if link else "@" + quote(channel.removeprefix("@"))
         if query:
             return f"https://www.youtube.com/{handle}/search?query={quote(query, safe='')}"

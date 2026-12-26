@@ -9,6 +9,7 @@ import pytest
 
 from snatch import downloader, player
 from snatch.downloader import queue_row
+from snatch.tabs.search import build_search_target
 from test_download_queue import FakeProc, Host
 from test_mpv_socket import _Host as PlayerHost
 from test_mpv_socket import _FakePopen
@@ -176,3 +177,30 @@ def test_a_cleared_queue_still_shows_the_running_download(host):
     host._download_complete(job)  # shown for a moment, before the end message
     assert host.status_var.get() == "Downloading 2 of 2..."
     assert host.progress_var.get() == 100
+
+
+# -- The Channel box -------------------------------------------------------
+
+@pytest.mark.parametrize("link", [
+    "https://www.youtube.com/PewDiePie", "youtube.com/PewDiePie/videos",
+    "https://m.youtube.com/PewDiePie?app=desktop"])
+def test_the_channel_box_takes_an_old_channel_link(link):
+    assert build_search_target("", link, 10, "Relevance", "Any") \
+        == "https://www.youtube.com/PewDiePie/videos"
+    assert build_search_target("cats", link, 10, "Relevance", "Any") \
+        == "https://www.youtube.com/PewDiePie/search?query=cats"
+
+
+@pytest.mark.parametrize("link", [
+    "https://www.youtube.com/watch?v=abc", "https://youtu.be/abc",
+    "youtube.com/shorts/abc", "https://www.youtube.com/playlist?list=PLx",
+    "https://www.youtube.com/", "https://www.youtube.com/channel/",
+    "https://vimeo.com/somebody", "https://notyoutube.com/somebody"])
+def test_the_channel_box_refuses_another_link(link):
+    with pytest.raises(ValueError, match="not a link to a YouTube channel"):
+        build_search_target("", link, 10, "Relevance", "Any")
+
+
+def test_a_channel_named_like_a_page_keeps_its_link():
+    assert build_search_target("", "youtube.com/watchmen", 10, "Relevance",
+                               "Any") == "https://www.youtube.com/watchmen/videos"
