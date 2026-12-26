@@ -585,6 +585,10 @@ class DownloadJob:
         self.final_path = None
         # Set when yt-dlp said it could not fetch the subtitles (SNAT-0131).
         self.subtitles_skipped = False
+        # Set when yt-dlp began to save subtitles.
+        self.subtitles_begun = False
+        # Set when they are all that was saved: the video was there already.
+        self.only_subtitles = False
         # Names of files yt-dlp left alone because they were there already,
         # and whether a playlist had both those and new ones.
         self.already_there = set()
@@ -619,6 +623,10 @@ class DownloaderMixin:
     # once --ignore-errors is on, and the note the user is given for it.
     SUBTITLE_WARNING = "Unable to download video subtitles"
     SUBTITLES_SKIPPED_NOTE = "The subtitles were skipped (they could not be downloaded)."
+    # yt-dlp says this before it fetches one; a failure is the warning above.
+    SUBTITLE_BEGUN = "[info] Writing video subtitles to:"
+    ONLY_SUBTITLES_NOTE = ("The subtitles were saved. The rest was in the "
+                           "folder already.")
     PARTLY_THERE_NOTE = ("Some of its videos were in the folder already, so "
                          "they were not downloaded again.")
     HISTORY_NOT_SAVED_NOTE = "It could not be added to the history file."
@@ -1810,7 +1818,7 @@ class DownloaderMixin:
         self._remove_path_file(job.path_file)
         job.path_file = job.final_path = None
         job.already_there = set()
-        job.subtitles_skipped = False
+        job.subtitles_skipped = job.subtitles_begun = False
         log.info("%s %s into %s, format %s",
                  "Asking the file name of" if look_only else "Downloading",
                  job.url, job.save_path, job.format_spec)
@@ -1860,6 +1868,8 @@ class DownloaderMixin:
                     tail.append(line)
                     if self.SUBTITLE_WARNING in line:
                         job.subtitles_skipped = True
+                    if line.startswith(self.SUBTITLE_BEGUN):
+                        job.subtitles_begun = True
                     taken = NOT_MOVED_RE.search(line)
                     if taken:
                         job.not_moved.add(os.path.basename(taken[1]))
@@ -1925,13 +1935,17 @@ class DownloaderMixin:
         # only a finished file's own name counts.
         name = os.path.basename(job.final_path or "")
         finished = self._finished_names(job)
-        job.partly_there = bool(job.left_out_some
-                                or finished & job.already_there)
+        job.only_subtitles = (finished <= job.already_there
+                              and job.subtitles_begun
+                              and not job.subtitles_skipped)
+        job.partly_there = not job.only_subtitles and bool(
+            job.left_out_some or finished & job.already_there)
         if returncode == 0 and finished & job.not_moved:
             self.root.after(0, lambda job=job, name=name:
                             self._download_failed(
                                 job, NAME_TAKEN_TEXT.format(name)))
-        elif returncode == 0 and finished <= job.already_there:
+        elif (returncode == 0 and finished <= job.already_there
+                and not job.only_subtitles):
             log.info("Not downloaded, the file is there: %s",
                      job.final_path)
             self.root.after(0, lambda job=job, name=name:
@@ -2089,6 +2103,7 @@ class DownloaderMixin:
         )
         note = " ".join(text for text, applies in (
             (self.SUBTITLES_SKIPPED_NOTE, job.subtitles_skipped),
+            (self.ONLY_SUBTITLES_NOTE, job.only_subtitles),
             (self.PARTLY_THERE_NOTE, job.partly_there),
             (self.HISTORY_NOT_SAVED_NOTE, saved is False)) if applies)
 
