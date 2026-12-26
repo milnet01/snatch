@@ -147,8 +147,9 @@ echo "==> fetching binaries for $uname_s/$uname_m (ffmpeg: $ffmpeg_slug)"
 mkdir -p "$BIN_DIR"
 
 # True when $1 already exists with the SHA-256 $2 -- the cache is keyed on
-# CONTENT, since the filename carries no version: after a pin change, or if the
-# file was tampered with or truncated, it is fetched again.
+# CONTENT, since the filename carries no version: after a digest change, or if
+# the file was tampered with or truncated, it is fetched again. A new version
+# with the old digest is not noticed, so delete the cached file to move a pin.
 cached_ok() {
     [ -s "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]
 }

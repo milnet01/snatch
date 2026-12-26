@@ -55,7 +55,8 @@ The rules that follow are the part worth remembering:
    it.
 2. **A pin moves only by a deliberate commit**, version and digest together.
    Where to get the digest depends on the pin. If the asset's *filename* is
-   unchanged the build reaches a mismatch and prints the computed hash. If the
+   unchanged and the cached file is deleted, the build reaches a mismatch and
+   prints the computed hash. If the
    filename also changes — mpv, or a new platform — `digest_for` has no entry,
    so the stop is the missing-digest one and prints no hash to copy; there the
    digest comes from upstream's published `.digest` field, via the `gh api`
