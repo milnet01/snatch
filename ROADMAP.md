@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: SNAT=173 -->
+<!-- ants-roadmap-id-high-water: SNAT=195 -->
 # Snatch — Roadmap
 
 A tkinter frontend for yt-dlp. This roadmap tracks packaging, distribution
@@ -4237,6 +4237,262 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Kind: ux.
   Source: screenshots-of-1.6.0-2026-12-23.
   Lanes: layouts, queue.
+
+## Ideas from similar apps (2026-12-26)
+
+From comparing Snatch with Parabolic, Open Video Downloader, Tartube, Media Downloader, MeTube, VidBee, Seal, YTDLnis, Downie and 4K Video Downloader Plus. Items with Source claude-suggestion are not from another app. Left out on purpose, to keep Snatch simple: file name patterns, proxies, option presets, and a server or accounts.
+
+- 📋 [SNAT-0174] **A text size setting.**
+  Every font size is a fixed number, mostly in snatch/theme.py. Offer
+  Normal, Large and Largest in Settings and scale from one place. Row
+  heights and the smallest window size must follow. Done when every
+  layout is readable, with nothing cut off, at the largest size.
+  **Layman:** Choose larger words and buttons for the whole window.
+  Kind: accessibility.
+  Source: claude-suggestion-2026-12-26.
+  Priority: 2 — Small text shuts people out, and no setting helps today.
+  Lanes: ui.
+
+- 📋 [SNAT-0175] **Choose the subtitle language.**
+  The download command always passes --sub-lang en. Offer the languages
+  the video has, with the site's own ones before machine-made ones, and
+  remember the choice. Seal remembers it; VidBee was asked for it
+  (https://github.com/nexmoe/VidBee/issues/43).
+  yt-dlp users report that machine-translated subtitles often fail
+  (https://github.com/yt-dlp/yt-dlp/issues/18244),
+  so mark those. A failure must still not cost the video (SNAT-0131).
+  **Layman:** Pick which language the subtitles are in; today Snatch only asks for English.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 2 — Subtitles are of no use to anyone who needs another language.
+  Lanes: download, ui.
+
+- 📋 [SNAT-0176] **Tell the user when downloads finish in the background.**
+  Today the end of a download is a message box, which waits for a click.
+  When the window is not in front, show a desktop notification instead;
+  one per queue, not one per video. Open Video Downloader does this
+  (https://github.com/jely2002/youtube-dl-gui/releases).
+  Needs a way for each of Linux, Windows and Mac, and an off switch.
+  **Layman:** A small desktop message says your download is done, even when Snatch is behind other windows.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 2 — People start a long download and go do something else.
+  Lanes: ui.
+
+- 📋 [SNAT-0177] **Try again, start and remove single videos in every layout.**
+  One box, one list has Start now, Try again and Remove on each row.
+  One step at a time and Side by side only have Download queue and Clear
+  queue. Offer the same three there, and moving a video up or down.
+  Not for Classic, which is to go (SNAT-0140).
+  **Layman:** Retry or remove one waiting video without touching the rest, whichever layout you use.
+  Kind: ux.
+  Source: claude-suggestion-2026-12-26.
+  Priority: 2 — The default layout can only run or clear the whole queue.
+  Lanes: ui, download.
+
+- 📋 [SNAT-0178] **Download only part of a video.**
+  yt-dlp has --download-sections, which needs ffmpeg. Its cuts are rough
+  unless the video is re-encoded, which is slow, so say which one is
+  offered. Asked for at
+  https://github.com/jely2002/youtube-dl-gui/issues/161 and since shipped there.
+  Test it with the bundled yt-dlp first: it is reported broken in
+  https://github.com/NickvisionApps/Parabolic/issues/1906.
+  The file needs its own name, as a second quality has (SNAT-0159).
+  **Layman:** Give a start and end time, or pick a chapter, and save just that piece.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — Offered by several similar apps, and asked for by users.
+  Lanes: download, ui.
+
+- 📋 [SNAT-0179] **Put the picture, title and chapters inside the saved file.**
+  yt-dlp options: --embed-metadata, --embed-thumbnail, --embed-chapters.
+  VidBee, YTDLnis and Seal do this. Pictures work in mp3, m4a, mp4, mkv
+  and opus, not webm, and some types need the mutagen library: check the
+  bundled yt-dlp has it. A failure here must not cost the user the file.
+  **Layman:** Music players show the cover and artist, and video players show the chapters.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — Common in similar apps; most useful for Sound only.
+  Lanes: download, packaging.
+
+- 📋 [SNAT-0180] **Choose the kind and quality of Sound only.**
+  Snatch always makes an MP3 and passes no quality, so yt-dlp uses its
+  middle setting (5 on a scale of 0 best to 10). Offer MP3, best MP3 and
+  Original, in Settings, so the Download page stays at three choices.
+  Check the "(sound)" file name rule for each kind (SNAT-0169).
+  **Layman:** Pick MP3 in high quality, or keep the site's original sound without converting it.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — Converting to MP3 always loses some quality.
+  Lanes: download, ui.
+
+- 📋 [SNAT-0181] **Keep a playlist together and in order.**
+  File names hold only the title. Offer a tick box when a playlist is on
+  screen: own folder, numbered names. Asked for at
+  https://github.com/Unrud/video-downloader/issues/107 and
+  https://github.com/nexmoe/VidBee/issues/37.
+  Numbers shift when a playlist grows at the top; Parabolic lets the user
+  reverse the order (https://github.com/NickvisionApps/Parabolic/issues/1497).
+  **Layman:** A saved playlist goes in its own folder, with numbers so the videos play in the right order.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — Without numbers, a course or a series sorts by title.
+  Lanes: download, ui.
+
+- 📋 [SNAT-0182] **Say when a video was downloaded before.**
+  Snatch only notices a file with the same name in the same folder.
+  yt-dlp has --download-archive, a list of saved videos; YTDLnis and
+  Tartube use such a list. Offer it as a note with "download anyway",
+  never a refusal: the user may have deleted the file. History keeps
+  only the last 200, so it cannot be the list.
+  **Layman:** Snatch tells you that you already have a video, and a playlist can skip those.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — Saves time and disk space on playlists that grow.
+  Lanes: download.
+
+- 📋 [SNAT-0183] **Open Snatch with a link, and pass it to the window already open.**
+  Snatch takes no link on its command line, and a second start opens a
+  second window. Accept one http or https link, check it as a typed one,
+  and hand it to the running window. Never start the download by itself.
+  What the running window listens on needs a security look first.
+  **Layman:** Other programs can hand Snatch a link, and it appears in the link box ready to go.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — The groundwork for sending a video from the browser.
+  Lanes: app, platform.
+
+- 💭 [SNAT-0184] **Send a video from the browser with one click.**
+  Downie and Parabolic have browser extensions; MeTube also has a simple
+  bookmark button. Needs SNAT-0183. Start with a snatch: link type and a
+  bookmark, which need no extension shop.
+  **Layman:** Press a button in your web browser and the video opens in Snatch.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 4 — Handy, but copy and paste works; needs SNAT-0183 first.
+  Lanes: platform.
+
+- 📋 [SNAT-0185] **Offer a copied link when Snatch comes to the front.**
+  Open Video Downloader and Media Downloader watch the clipboard all the
+  time. A quieter way: look once, when the window gets focus and the link
+  box is empty, and only at text that is a web link. Offer it, never
+  start it. Give it an off switch, and never write it to the log.
+  **Layman:** Copy a link, switch to Snatch, and it offers to use it, with no pasting.
+  Kind: ux.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — Removes a step from every download.
+  Lanes: ui.
+
+- 📋 [SNAT-0186] **Slow down between videos, and explain a block in plain words.**
+  yt-dlp's wiki advises a wait of 5 to 10 seconds between YouTube
+  downloads (https://github.com/yt-dlp/yt-dlp/wiki/Extractors) and
+  warns that a signed-in account can be banned. The queue waits half a
+  second (QUEUE_NEXT_ITEM_DELAY_MS), a playlist not at all. Add
+  one for longer runs, and give HTTP 429 a message that says to wait.
+  **Layman:** Fewer downloads fail because YouTube thinks you are asking for too much, too fast.
+  Kind: enhancement.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — A blocked address stops every download for a while.
+  Lanes: download.
+
+- 📋 [SNAT-0187] **Check that Snatch works with a screen reader.**
+  Reports about other apps:
+  https://github.com/jely2002/youtube-dl-gui/issues/698 and
+  https://github.com/ErrorFlynn/ytdlp-interface/issues/175.
+  Snatch is built with tkinter, which may tell a screen reader little or
+  nothing. Try NVDA on Windows and Orca on Linux, and using every layout
+  with the keyboard alone. Write down the result before choosing a fix.
+  **Layman:** Find out if blind users can use Snatch, and fix or state plainly what does not work.
+  Kind: accessibility.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — Similar apps were reported unusable by blind users.
+  Lanes: ui.
+
+- 📋 [SNAT-0188] **Search History, and download again from it.**
+  History has Open File, Open Folder and Clear History only. Each entry
+  already keeps its link. Add a search box, Download again, and removing
+  one entry. Show plainly when the file is no longer there.
+  **Layman:** Find an old download by typing part of its name, and fetch it again with one click.
+  Kind: ux.
+  Source: claude-suggestion-2026-12-26.
+  Priority: 3 — A list of 200 is long to scroll through.
+  Lanes: history, ui.
+
+- 💭 [SNAT-0189] **More choice in skipping sponsor segments.**
+  yt-dlp can mark parts (--sponsorblock-mark) as well as remove them, and
+  knows more kinds than sponsor. Marking loses nothing if the public data
+  is wrong. Keep sponsor-only cutting as it is by default (SNAT-0117).
+  **Layman:** Mark sponsor parts as chapters instead of cutting them, or skip intros and reminders too.
+  Kind: enhancement.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 4 — The present choice suits most people.
+  Lanes: download, ui.
+
+- 📋 [SNAT-0190] **Warn before a download that will not fit on the disk.**
+  The size is often known from the lookup. Compare it with the free space
+  in the save folder, allowing room for picture and sound to be joined.
+  Warn, never refuse: the size can be a guess or missing.
+  **Layman:** Snatch says there is not enough room before it starts, not after an hour.
+  Kind: enhancement.
+  Source: claude-suggestion-2026-12-26.
+  Priority: 4 — A full disk already gives a clear message, only late.
+  Lanes: download.
+
+- 📋 [SNAT-0191] **Check that a dubbed video keeps its original voice.**
+  Some YouTube videos now carry several spoken languages. 4K Video
+  Downloader Plus lets the user keep the original one. Test what each of
+  the three choices saves for such a video. If it is always the original,
+  close this, or offer a language choice if a user asks for one.
+  **Layman:** Make sure you get the real speaker, not a computer-made translation, unless you ask for it.
+  Kind: investigate.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 3 — A wrong language makes the download useless.
+  Lanes: download.
+
+- 💭 [SNAT-0192] **Record live streams and wait for ones not started yet.**
+  First find out what Snatch does today with a live link and with one
+  that has not started. yt-dlp has --wait-for-video and --live-from-start;
+  the second is called experimental and works on a few sites.
+  **Layman:** Save a live show from its beginning, or let Snatch wait until it starts.
+  Kind: investigate.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 4 — Few users, and it works on a few sites only.
+  Lanes: download.
+
+- 💭 [SNAT-0193] **Follow a channel or playlist.**
+  MeTube, VidBee, Tartube and 4K Video Downloader Plus have this; asked
+  for at https://github.com/NickvisionApps/Parabolic/issues/681.
+  Needs SNAT-0182 first, and a spec. A small first step: a list of
+  followed channels, checked when the user presses a button, that shows
+  what is new and downloads nothing by itself.
+  **Layman:** Snatch shows new videos from channels you choose, ready to download.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 4 — Useful, but a big change to what Snatch is.
+  Lanes: app, ui.
+
+- 💭 [SNAT-0194] **Offer Snatch in other languages.**
+  Media Downloader, Downie and Parabolic do this. All of Snatch's words
+  are written in the code, so the first step is moving them into one
+  list. Each new feature then costs translation work as well.
+  **Layman:** The words in the window can be in your own language.
+  Kind: feature.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 4 — Worth it once someone offers to translate.
+  Lanes: ui.
+
+- 💭 [SNAT-0195] **Publish Snatch as a Flatpak.**
+  The most-voted request at VidBee
+  (https://github.com/nexmoe/VidBee/issues/192). A Flatpak brings
+  its own Python, so the AppImage's Python 3.11 need goes away. To settle
+  first: Flathub's rules for downloaders, the preview player, and reading
+  the browser's sign-in from inside the sandbox. Snatch's own updater
+  must be off, as in the openSUSE package (SNAT-0028).
+  **Layman:** Linux users could install Snatch from their app store, with updates included.
+  Kind: package.
+  Source: similar-apps-comparison-2026-12-26.
+  Priority: 4 — Reaches more Linux users than one distro's package.
+  Lanes: packaging.
 
 ## Review fixes (2026-12-23)
 
