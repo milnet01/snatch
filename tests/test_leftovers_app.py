@@ -157,3 +157,22 @@ def test_a_download_leaves_unread_cookies_out(host, locked_cookies):
     assert "--cookies" not in host._download_cmd(host.started[0])
     os.chmod(locked_cookies, 0o600)
     assert "--cookies" in host._download_cmd(host.started[0])
+
+
+# -- Clear pressed while the queue runs ------------------------------------
+
+def test_a_cleared_queue_still_shows_the_running_download(host):
+    host.queue_at_once_var.set("1")
+    host.download_queue = [queue_row(f"{LINK}{i}", "") for i in range(3)]
+    host._process_queue()
+    host._download_complete(host.started[0])
+    host._fill_queue_slots()
+    host._clear_queue()
+    job = host.started[1]
+    job.percent = 40.0
+    host._show_queue_progress(force=True)
+    assert host.status_var.get() == "Downloading 2 of 2..."
+    assert host.progress_var.get() == 70  # one done, and 40% of the other
+    host._download_complete(job)  # shown for a moment, before the end message
+    assert host.status_var.get() == "Downloading 2 of 2..."
+    assert host.progress_var.get() == 100
