@@ -97,9 +97,15 @@ def test_an_unreadable_file_gives_an_empty_config(tmp_path):
 # ── Saved window geometry ────────────────────────────────────────────
 
 class _FakeRoot:
-    def __init__(self, width=1920, height=1080):
+    """`desktop` is (x, y, width, height) of all the monitors together, which
+    Windows tells apart from the main one. Without it there is one monitor."""
+
+    def __init__(self, width=1920, height=1080, desktop=None):
         self._width = width
         self._height = height
+        (self.winfo_vrootx, self.winfo_vrooty, self.winfo_vrootwidth,
+         self.winfo_vrootheight) = (lambda n=n: n for n in
+                                    desktop or (0, 0, width, height))
 
     def winfo_screenwidth(self):
         return self._width
@@ -136,6 +142,21 @@ def test_an_origin_past_the_right_edge_is_dropped():
 
 def test_an_origin_below_the_bottom_edge_is_dropped():
     assert sanitize(_GeometryHost(height=1080), "1200x900+100+4000") == "1200x900"
+
+
+@pytest.mark.parametrize("desktop,origin,kept", [
+    ((-1920, 0, 5760, 1080), "+2000+50", True),    # a monitor to the right
+    ((-1920, 0, 5760, 1080), "+-1500+50", True),   # and one to the left
+    ((-1920, 0, 5760, 1080), "+3900+50", False),
+    ((-1920, 0, 5760, 1080), "+-3200+50", False),
+    ((0, -1080, 1920, 3240), "+100+-1000", True),  # above
+    ((0, -1080, 1920, 3240), "+100+1500", True),   # below
+    ((0, -1080, 1920, 3240), "+100+-1200", False),
+    ((0, 0, 0, 0), "+100+50", True)])              # a Tk that does not say
+def test_a_second_monitor_counts_while_it_is_there(desktop, origin, kept):
+    size = "1200x900"
+    assert sanitize(_GeometryHost(desktop=desktop), size + origin) == (
+        size + origin if kept else size)
 
 
 def test_an_edge_anchored_origin_is_kept():

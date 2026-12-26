@@ -290,6 +290,9 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         now. A negative sign anchors to the right or bottom edge, which is
         always present, so those are left alone. "+-20" is 20 off the left or
         the top edge.
+
+        On Windows the screen is the main monitor and the virtual root is all
+        of them, so a place on either is kept.
         """
         match = self._GEOMETRY_RE.match(str(geometry or "").strip())
         if not match:
@@ -298,12 +301,16 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
         size = f"{width}x{height}"
         if x_sign is None:
             return size
-        if x_sign == "+" and not (
-                -int(width) < int(x) < self.root.winfo_screenwidth()):
+        root = self.root
+        left, top = min(0, root.winfo_vrootx()), min(0, root.winfo_vrooty())
+        right = max(root.winfo_screenwidth(),
+                    root.winfo_vrootx() + root.winfo_vrootwidth())
+        bottom = max(root.winfo_screenheight(),
+                     root.winfo_vrooty() + root.winfo_vrootheight())
+        if x_sign == "+" and not left - int(width) < int(x) < right:
             return size
         if y_sign == "+" and not (
-                -self.MAX_ABOVE_SCREEN <= int(y)
-                < self.root.winfo_screenheight()):
+                top - self.MAX_ABOVE_SCREEN <= int(y) < bottom):
             return size
         return f"{size}{x_sign}{x}{y_sign}{y}"
 
