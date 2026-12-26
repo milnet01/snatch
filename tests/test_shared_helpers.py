@@ -1,14 +1,19 @@
-"""The helpers that replaced repeated code (SNAT-0122)."""
+"""The helpers that replaced repeated code (SNAT-0122, SNAT-0168)."""
+import hashlib
+import io
 import os
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+
+import pytest
 
 from snatch import platform_utils
 from snatch.downloader import (QUEUE_TITLE_CHARS, DownloaderMixin,
                                is_playlist_data, queue_row)
 from snatch.tabs.search import SearchTabMixin
 from snatch.utils import read_json_file
-from snatch.version import newer_app_version, tag_version, version_tuple
+from snatch.version import (YTDLP_CHUNK_BYTES, newer_app_version,
+                            save_and_hash, tag_version, version_tuple)
 
 
 def test_read_json_file_returns_contents_and_none_otherwise(tmp_path):
@@ -121,3 +126,16 @@ def test_oversized_thumbnail_is_refused(monkeypatch):
     import pytest
     with pytest.raises(ValueError):
         DownloaderMixin._fetch_thumbnail("https://example.invalid/t.jpg")
+
+
+def test_save_and_hash_writes_counts_and_stops_at_the_limit():
+    body = b"x" * (YTDLP_CHUNK_BYTES + 5)
+    out, seen = io.BytesIO(), []
+    assert save_and_hash(io.BytesIO(body), out, len(body), OSError(),
+                         seen.append) == (
+        len(body), hashlib.sha256(body).hexdigest())
+    assert out.getvalue() == body
+    assert seen == [YTDLP_CHUNK_BYTES, len(body)]
+    with pytest.raises(OSError, match="too much"):
+        save_and_hash(io.BytesIO(body), io.BytesIO(), len(body) - 1,
+                      OSError("too much"))

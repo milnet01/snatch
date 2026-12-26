@@ -10,7 +10,6 @@ and the build is returned only once its bytes hash to the manifest's line for
 this platform's asset.
 """
 
-import hashlib
 import http.client
 import json
 import os
@@ -26,8 +25,8 @@ from .downloader import DownloaderMixin
 from .logging_setup import get_logger
 from .update_installer import TEMP_PREFIX
 from .update_key import public_key
-from .version import (UPDATE_CHECK_TIMEOUT_SEC, YTDLP_CHUNK_BYTES,
-                      _open_https, newer_app_version, tag_version,
+from .version import (UPDATE_CHECK_TIMEOUT_SEC, _open_https,
+                      newer_app_version, save_and_hash, tag_version,
                       version_tuple)
 
 log = get_logger(__name__)
@@ -238,32 +237,33 @@ def _content_length(resp):
 
 def _fetch_build(offer, out, on_progress, cancelled):
     """Stream the build into `out`; return its SHA-256 hex digest."""
-    digest = hashlib.sha256()
-    written, last_report = 0, 0.0
+    too_large = UpdateDownloadError("the update is far larger than expected")
+    last_report = 0.0
     with _open_https(offer.asset_url, UPDATE_CHECK_TIMEOUT_SEC) as resp:
         total = _content_length(resp)
         if total is not None and total > UPDATE_MAX_BYTES:
-            raise UpdateDownloadError("the update is far larger than expected")
-        while True:
+            raise too_large
+
+        def stop_if_cancelled():
             if cancelled():
                 raise UpdateCancelled()
-            chunk = resp.read(YTDLP_CHUNK_BYTES)
-            if not chunk:
-                break
-            written += len(chunk)
-            if written > UPDATE_MAX_BYTES:
-                raise UpdateDownloadError("the update is far larger than expected")
-            digest.update(chunk)
-            out.write(chunk)
+
+        def on_chunk(written):
+            nonlocal last_report
             now = time.monotonic()
             if now - last_report >= DownloaderMixin.PROGRESS_THROTTLE_SEC:
                 last_report = now
                 on_progress(written, total)
+            stop_if_cancelled()
+
+        stop_if_cancelled()
+        written, digest = save_and_hash(resp, out, UPDATE_MAX_BYTES,
+                                        too_large, on_chunk)
     if total is not None and written < total:
         raise UpdateDownloadError(
             f"the download stopped at {written} of {total} bytes")
     on_progress(written, total)
-    return digest.hexdigest()
+    return digest
 
 
 def download_verified(offer, target_dir, on_progress, cancelled):

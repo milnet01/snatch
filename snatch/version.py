@@ -139,6 +139,26 @@ def _open_https(url, timeout):
     return resp
 
 
+def save_and_hash(resp, out, max_bytes, too_large, on_chunk=None):
+    """Write a response to `out`: (how many bytes came, their SHA-256 hex).
+
+    Raises `too_large`, an exception, past `max_bytes`. `on_chunk`, if given,
+    is told the bytes so far after each piece, and may raise to stop. Whether
+    it all came, and is the right file, the caller judges.
+    """
+    digest = hashlib.sha256()
+    written = 0
+    while chunk := resp.read(YTDLP_CHUNK_BYTES):
+        written += len(chunk)
+        if written > max_bytes:
+            raise too_large
+        digest.update(chunk)
+        out.write(chunk)
+        if on_chunk:
+            on_chunk(written)
+    return written, digest.hexdigest()
+
+
 def _ytdlp_expected_digest(tag, asset):
     """Return the published SHA-256 for one release asset, else raise.
 
@@ -604,19 +624,11 @@ class VersionMixin:
             _sweep_stale_ytdlp_temps(target_dir)
             fd, tmp_path = tempfile.mkstemp(prefix=YTDLP_TEMP_PREFIX,
                                             dir=target_dir)
-            written = 0
-            digest = hashlib.sha256()
             with os.fdopen(fd, "wb") as out:
                 with _open_https(url, YTDLP_DOWNLOAD_TIMEOUT) as resp:
-                    while True:
-                        chunk = resp.read(YTDLP_CHUNK_BYTES)
-                        if not chunk:
-                            break
-                        written += len(chunk)
-                        if written > YTDLP_MAX_BYTES:
-                            raise ValueError("download far larger than expected")
-                        digest.update(chunk)
-                        out.write(chunk)
+                    written, actual = save_and_hash(
+                        resp, out, YTDLP_MAX_BYTES,
+                        ValueError("download far larger than expected"))
                 # On disk before the replace: a crash after it must not leave
                 # a truncated file preferred over the bundled copy.
                 out.flush()
@@ -624,7 +636,6 @@ class VersionMixin:
             if not written:
                 raise ValueError("the download was empty")
 
-            actual = digest.hexdigest()
             if actual != expected:
                 raise ValueError(
                     "the download does not match the checksum this release "
