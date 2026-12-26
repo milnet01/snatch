@@ -67,6 +67,10 @@ timeout "$PULL_TIMEOUT_SEC" "$runtime" pull -q "$IMAGE" >/dev/null || {
 
 # create + cp + start, not a bind mount: the daemon may be on another
 # machine or outside this container, where this path does not exist.
+#
+# A failed self-test leaves the container as status 1 whatever it exited with:
+# 3, 124 and 125 to 127 have other meanings in the `case` at the end, and an
+# AppImage that lacks a library exits 127.
 container="$("$runtime" create \
     -e APPIMAGE_EXTRACT_AND_RUN=1 \
     -e SNATCH_SELFTEST_HTTPS_URL="$HTTPS_URL" \
@@ -82,6 +86,7 @@ container="$("$runtime" create \
         chmod +x /snatch.AppImage
         /snatch.AppImage --selftest /tmp/report.txt >/dev/null
         status=\$?
+        [ \$status -eq 0 ] || status=1
         cat /tmp/report.txt 2>/dev/null || echo '(no report written)'
         exit \$status")"
 trap '"$runtime" rm -f "$container" >/dev/null 2>&1 || true' EXIT

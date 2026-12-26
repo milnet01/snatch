@@ -36,10 +36,11 @@ echo "$1" >> "$FAKE/sleep.log"
 APPIMAGE = r"""#!/bin/sh
 echo ran >> "$FAKE/selftest.log"
 echo report > "$2"
+exit "$APP_EXIT"
 """
 
 
-def _check(tmp_path, bad_installs):
+def _check(tmp_path, bad_installs, app_exit=0):
     tools = tmp_path / "tools"
     tools.mkdir()
     for name, text in (("podman", PODMAN), ("zypper", ZYPPER),
@@ -48,7 +49,8 @@ def _check(tmp_path, bad_installs):
         tool.write_text(text, encoding="utf-8")
         tool.chmod(0o755)
     env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
-           "FAKE": str(tmp_path), "BAD_INSTALLS": str(bad_installs)}
+           "FAKE": str(tmp_path), "BAD_INSTALLS": str(bad_installs),
+           "APP_EXIT": str(app_exit)}
     return subprocess.run([str(SCRIPT), str(tools / "built.AppImage")],
                           capture_output=True, text=True, timeout=60, env=env)
 
@@ -72,3 +74,12 @@ def test_a_server_that_never_recovers_still_fails(tmp_path):
     waited = sum(map(int, (tmp_path / "sleep.log").read_text().split()))
     # One outage lasted over five minutes; the CI job is stopped at thirty.
     assert 8 * 60 <= waited <= 15 * 60
+
+
+# 3 is the check's own number for a failed install, 124 is timeout's, and 127
+# is podman's; a program that lacks a library exits 127 too.
+@pytest.mark.parametrize("app_exit", [1, 3, 124, 127])
+def test_a_failing_appimage_is_blamed_on_the_appimage(tmp_path, app_exit):
+    done = _check(tmp_path, bad_installs=0, app_exit=app_exit)
+    assert done.returncode == 1
+    assert "the AppImage failed its self-test" in done.stderr
