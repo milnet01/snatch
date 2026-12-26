@@ -405,8 +405,10 @@ the user's go-ahead.
   warning and fail; the app still runs.
 - **Someone creates the marker in a source checkout.** The checkout behaves as
   a package. `.gitignore` keeps it out of commits (INV-4).
-- **A Requires name is wrong for Tumbleweed.** The OBS build fails as
-  unresolvable; nothing is published.
+- **A Requires name is wrong for Tumbleweed.** If `BuildRequires` has the
+  name too, the OBS build fails as unresolvable and nothing is published. If
+  not, as for `yt-dlp`, the package is published and zypper refuses to install
+  it; the §7.1 recipe catches that.
 
 ## 7. Tests
 
