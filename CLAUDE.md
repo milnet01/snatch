@@ -26,7 +26,9 @@ elsewhere: STANDARDS.md § 14. A restored queue is Pending and never starts by i
 ## Releasing
 
 Follow `docs/building.md` § Releasing. CI makes a **draft**; `scripts/sign-release.py vX.Y.Z`
-signs and publishes it. The key is `~/.config/snatch-release/signing.key` (or
+signs and publishes it. Claude runs that script for the user: show the version and the
+checksums, get the user's yes for that release, then
+`echo vX.Y.Z | python3 scripts/sign-release.py vX.Y.Z` (user, 2026-12-26). The key is `~/.config/snatch-release/signing.key` (or
 `$SNATCH_SIGNING_KEY`), never in the repository. **Never make a new key**: installed copies
 accept only this one.
 
