@@ -40,6 +40,8 @@ Requires:       yt-dlp
 Requires:       quickjs
 Requires:       ffmpeg
 Requires:       hicolor-icon-theme
+# xdg-open, which opens links, files and folders.
+Requires:       xdg-utils
 # The in-app player. Without it, videos open in the browser.
 Recommends:     mpv
 

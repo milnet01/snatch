@@ -228,6 +228,7 @@ Requires:   yt-dlp
 Requires:   quickjs
 Requires:   ffmpeg
 Requires:   hicolor-icon-theme
+Requires:   xdg-utils
 Recommends: mpv
 ```
 
@@ -235,7 +236,9 @@ Recommends: mpv
 `python3-cryptography` too, for `%check` (§4.6, INV-14).
 
 Each name was checked against Tumbleweed with `zypper se --provides
---match-exact <name>` on 2026-11-16; all resolve. `python3-cryptography` is
+--match-exact <name>` on 2026-11-16, and `xdg-utils` on 2026-12-26; all
+resolve. `xdg-utils` provides `xdg-open`, which `platform_utils.open_path()`
+runs. `python3-cryptography` is
 required because `--selftest` imports every module (`selftest.MODULES`), and
 `snatch.self_update` imports `cryptography`. `tkinterdnd2` is not packaged
 for Tumbleweed (`zypper se tkinterdnd2` finds nothing), so drag-and-drop is

@@ -315,6 +315,15 @@ def test_selftest_checks_the_package_data_folder(package, tmp_path):
     assert "PASS  package data folder" in report.read_text(encoding="utf-8")
 
 
+def test_spec_requires_what_opens_links_and_folders():
+    # platform_utils.open_path() runs xdg-open, which xdg-utils provides.
+    spec = os.path.join(REPO, "packaging", "obs", "snatch.spec")
+    with open(spec, encoding="utf-8") as handle:
+        required = [line.split()[1] for line in handle
+                    if line.startswith("Requires:")]
+    assert "xdg-utils" in required
+
+
 def test_spec_version_is_a_placeholder():
     spec = os.path.join(REPO, "packaging", "obs", "snatch.spec")
     assert os.path.isfile(spec)
