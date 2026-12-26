@@ -104,9 +104,11 @@ def download_cookies(args):
 
     yt-dlp keeps the user's own file fresh. It cannot do that to one that may
     only be read, and then calls a finished download failed, so such a file
-    is given as a copy.
+    is given as a copy. One that cannot be read at all is left out: [].
     """
-    if args[:1] == ["--cookies"] and not file_unreadable(args):
+    if file_unreadable(args):
+        return contextlib.nullcontext([])
+    if args[:1] == ["--cookies"]:
         try:
             with open(args[1], "r+b"):  # as yt-dlp will, but changing nothing
                 pass

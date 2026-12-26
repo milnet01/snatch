@@ -586,6 +586,9 @@ class DownloadJob:
         # How many subtitles yt-dlp began to save, and how many of those it
         # said it could not fetch (SNAT-0131). A playlist can have both.
         self.subtitles_begun = self.subtitles_failed = 0
+        # Set when the chosen cookies file could not be read, so yt-dlp ran
+        # without it.
+        self.cookies_skipped = False
         # Set when they are all that was saved: the video was there already.
         self.only_subtitles = False
         # Names of files yt-dlp left alone because they were there already,
@@ -1839,6 +1842,7 @@ class DownloaderMixin:
             job.options["cookie_state"], job.url)
         source = cookie_source(cookie_args)
         with download_cookies(cookie_args) as own_cookies:
+            job.cookies_skipped = bool(cookie_args) and not own_cookies
             ended = self._run_to_end(
                 job, self._download_cmd(job, look_only, own_cookies),
                 own_folder)
@@ -1975,8 +1979,14 @@ class DownloaderMixin:
             log.warning("yt-dlp exited with %s. Last output: %s",
                         returncode,
                         " | ".join(map(hide_cookie_path, tail)))
-            self.root.after(0, lambda job=job, reason=failure_reason(tail):
+            reason = failure_reason(tail)
+            if job.cookies_skipped:
+                reason = f"{reason.rstrip('.')}.{self._cookies_note(job)}"
+            self.root.after(0, lambda job=job, reason=reason:
                             self._download_failed(job, reason))
+
+    def _cookies_note(self, job):
+        return self._cookie_failure_note(job.options["cookie_state"][1])
 
     @staticmethod
     def _new_session_kwargs():
@@ -2128,6 +2138,7 @@ class DownloaderMixin:
             (skipped, job.subtitles_failed),
             (only, job.only_subtitles),
             (self.PARTLY_THERE_NOTE, job.partly_there),
+            (self._cookies_note(job).strip(), job.cookies_skipped),
             (self.HISTORY_NOT_SAVED_NOTE, saved is False)) if applies)
 
         self.open_folder_btn.pack(side=tk.LEFT, padx=(10, 0))

@@ -177,6 +177,28 @@ def test_a_download_leaves_unread_cookies_out(host, locked_cookies):
     assert "--cookies" in host._download_cmd(host.started[0])
 
 
+@pytest.mark.parametrize("queued", [False, True])
+@pytest.mark.parametrize("code", [0, 1])
+def test_a_download_names_the_unread_cookies(
+        host, monkeypatch, locked_cookies, queued, code):
+    monkeypatch.setattr(downloader.subprocess, "Popen", lambda cmd, **kw:
+                        FakeProc(["ERROR: [x] 1: Private video"] * code, code))
+    host._cookie_state = lambda: (locked_cookies, "none")
+    if queued:
+        host.download_queue = [queue_row(LINK, "Film")]
+        host._process_queue()
+    else:
+        host._start_download("18")
+    host._download_thread(host.started[0])
+    host.root.pump()
+    said = (host.download_queue[0]["reason"] if queued else
+            host._show_error.call_args[0][0] if code else
+            host.status_var.get())
+    assert said.endswith(COOKIES_NOTE)
+    assert said.startswith("Private video. Cookies" if code else
+                           "Cookies" if queued else "Download complete! ")
+
+
 # -- A cookies file that can be read but not written -----------------------
 
 # Ends as yt-dlp was seen to on 2026-12-26: it writes its cookies file again.
