@@ -497,6 +497,7 @@ opener, keeping what each proves.
 | INV-12 | `snatch --selftest`, run by every `scripts/build-*.sh` |
 | INV-13 | `tests/test_update_key.py::test_committed_key_verifies_the_fixture` |
 | INV-14 | `tests/test_release_signing.py` |
+| INV-15 | `tests/test_release_signing.py::test_a_draft_that_is_not_the_build_is_not_signed` |
 | §4.8 key backup | **nothing** — the user's own step |
 | §7 live recipe | **nothing** automatic — a person runs it once |
 

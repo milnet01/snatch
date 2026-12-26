@@ -13,6 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Tick Keep a log, under Help, and Snatch records each search, video and
   download, and why anything failed. It stays on until you clear the box.
 
+- **A second quality of a video is saved beside the first** (SNAT-0159)
+  Download a video again in another quality, and the new file has the quality
+  in its name, like "Title (720p).mp4". Snatch used to refuse.
+
+### Changed
+
+- **Words on coloured buttons and chosen rows are easier to read** (SNAT-0166)
+  The colours behind them are a little deeper in the Dark, Nord, Monokai and
+  Solarized themes.
+
+- **README says the Linux AppImage needs Python 3.11 or newer** (SNAT-0158)
+
+### Removed
+
+- **The Refresh Cookies button in the Classic window** (SNAT-0160)
+  It changed nothing while Firefox stayed chosen, because Snatch reads
+  Firefox's sign-in directly. A cookies file you chose keeps working.
+
 ### Fixed
 
 - **Side by side says why a download stopped, and One step at a time leaves only the video in full screen.** (SNAT-0167)
@@ -29,8 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Every window names the format you picked from the full list, and a stopped video says why at once.** (SNAT-0164)
 
 - **Snatch refuses a save folder that yt-dlp would misread, instead of saving elsewhere.** (SNAT-0156)
-
-- **Refresh Cookies finds Firefox installed as a Flatpak or Snap, and gets expiry dates right.** (SNAT-0156)
 
 - **Changing layout or theme during a download keeps showing how far it is.** (SNAT-0156)
 

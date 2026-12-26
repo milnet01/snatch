@@ -16,7 +16,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   `docs/plans/SNAT-0001-windows-onefile-build.md`.
   Verified 2026-08-19 on real hardware (Windows 10 22H2, no Python
   installed): the .exe reaches the Tk main loop without crashing.
-  Layman: Windows users get one file they can double-click, with no
+  **Layman:** Windows users get one file they can double-click, with no
   Python install needed.
   Kind: package.
   Source: in-session-2026-05-27.
@@ -26,7 +26,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Package `ytdlp_gui/` to `snatch/`, entry point, main class, window
   title, Tk class name, built artefact, desktop entry and the GitHub
   repository. New application icon cropped to its alpha bounding box.
-  Layman: The app is now called Snatch everywhere, including its name on
+  **Layman:** The app is now called Snatch everywhere, including its name on
   GitHub.
   Kind: chore.
   Source: user-request-2026-08-19.
@@ -37,7 +37,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   or tkinter install required. Built in CI so it is reproducible, on a
   base old enough that the glibc it links against is widely available.
   Must bundle `yt-dlp` and `ffmpeg` the way the Windows build does.
-  Layman: Linux users get one file they can download and run.
+  **Layman:** Linux users get one file they can download and run.
   Kind: package.
   Source: user-request-2026-08-19.
   Lanes: packaging, ci.
@@ -48,7 +48,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   runner. Unsigned and un-notarised, so Gatekeeper will block a
   double-click until the user right-clicks and chooses Open; the README
   must say so plainly rather than leaving them at a dead end.
-  Layman: Mac users get a normal Mac app, with one extra step the first
+  **Layman:** Mac users get a normal Mac app, with one extra step the first
   time they open it because it is not signed by Apple.
   Kind: package.
   Source: user-request-2026-08-19.
@@ -60,7 +60,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Tag `v1.0.0` and attach the Windows .exe, the Linux AppImage and the
   macOS .dmg to a single GitHub Release. Blocked on SNAT-0003 and
   SNAT-0004 producing artefacts CI has actually built.
-  Layman: The first proper download page, with a file for each system.
+  **Layman:** The first proper download page, with a file for each system.
   Kind: release.
   Source: user-request-2026-08-19.
   Lanes: release, ci.
@@ -1018,7 +1018,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   disk are 0644 and 0664, so the rule is not being applied at write
   time. They are gitignored, so nothing has leaked, but cookies.txt in
   particular carries session tokens.
-  Layman: The files holding your settings and browser cookies should be
+  **Layman:** The files holding your settings and browser cookies should be
   readable only by you, and right now they are readable by anyone with
   an account on the machine.
   Kind: security.
@@ -1167,7 +1167,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   confirmed a window is drawn, that the icon and theme load, or that the
   graceful-close config write fires. Needs a run from the machine's own
   desktop.
-  Layman: We know the Windows build starts; we have not yet seen its
+  **Layman:** We know the Windows build starts; we have not yet seen its
   window with our own eyes.
   Kind: test.
   Source: in-session-2026-08-19.
@@ -4389,7 +4389,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   - A third batch the same day: A9 A22 A30 A56 C23 C38 C41.
   - Left in the app, each rare: A33 A50 A51 A52 A58 A59 B33.
   - Left in scripts and packaging: C20 C30 C31 C32 C33 C35 C36 C42 C43 C49 C50
-    C53 C55. Decide C18 and C19 with SNAT-0157.
+    C53 C55. C18 and C19 were mended with SNAT-0157.
   - Need a Windows run: A7 A29 B22 C13 C24 C25 C26 C52 C54. Need a Mac: A36 A37
     B12 C51.
   - The codes are rows of checked-A, checked-B and checked-C, counted from 0.
@@ -4400,45 +4400,52 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Priority: 4 — Small, or rare.
   Lanes: app.
 
-- 💭 [SNAT-0157] **Decide: release signing against a stolen GitHub account.**
+- ✅ [SNAT-0157] **Decide: release signing against a stolen GitHub account.**
   - sign-release.py checks builds only against a list from the same draft.
     Recommended: compare them with the CI log, ask before signing, and soften
     the promise in the SNAT-0038 spec. It narrows the hole and cannot close it.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
   Waiting-on: user (how strongly should signing check a release, 2026-12-23)
+  2026-12-26: the user chose the checks. a292e76. A build changed inside
+  GitHub itself is not caught.
   **Layman:** Decide how strongly releases should be checked before they are signed.
   Kind: security.
   Source: review-code-2026-12-23.
   Priority: 3 — Small, or rare.
   Lanes: release.
 
-- 💭 [SNAT-0158] **Decide: the Linux download needs Python 3, and README says it does not.**
+- ✅ [SNAT-0158] **Decide: the Linux download needs Python 3, and README says it does not.**
   - Recommended: say so in README. yt-dlp's standalone build is larger and
     unpacks itself on every run.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
   Waiting-on: user (bundle Python or say it is needed, 2026-12-23)
+  2026-12-26: the user chose README. 5a1466e. The bundled yt-dlp now
+  needs Python 3.11, so Ubuntu 22.04 (3.10) is too old.
   **Layman:** Decide whether the Linux download brings its own Python or the instructions say it is needed.
   Kind: doc-fix.
   Source: review-code-2026-12-23.
   Priority: 3 — Small, or rare.
   Lanes: packaging.
 
-- 💭 [SNAT-0159] **Decide: what to do when a file with that name is already there.**
+- ✅ [SNAT-0159] **Decide: what to do when a file with that name is already there.**
   - Recommended: save it with the quality in its name. Until then Snatch says
     the file is already there and downloads nothing.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
   Waiting-on: user (save a second quality beside the first, 2026-12-23)
+  2026-12-26: the user chose to save both. da23515.
   **Layman:** Decide whether a second quality of the same video is saved beside the first.
   Kind: ux.
   Source: review-code-2026-12-23.
   Priority: 3 — Small, or rare.
   Lanes: downloader.
 
-- 💭 [SNAT-0160] **Decide: remove Refresh Cookies from Classic.**
+- ✅ [SNAT-0160] **Decide: remove Refresh Cookies from Classic.**
   - It has no effect while Firefox stays chosen, since Snatch then reads
     Firefox directly. Recommended: remove it.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
   Waiting-on: user (remove Refresh Cookies, 2026-12-23)
+  2026-12-26: the user chose to remove it. 0a2814e. Firefox cookie
+  copying went with it.
   **Layman:** Decide whether to drop a button that has no effect.
   Kind: ux.
   Source: review-code-2026-12-23.
@@ -4502,7 +4509,7 @@ and application work. IDs are allocated from `.roadmap-counter`.
   - An older Snatch open beside a newer one can save the same queue. Two windows finishing at once can drop a History entry.
   - History rows of the wrong kind are dropped without a .bad copy. A file set aside after start-up is not announced.
   - The file picker stays open after Snatch closes, and an odd folder name can stop it or be altered.
-  - An unreadable cookies file is dropped for a lookup without a word. An old Firefox folder wins over the live Snap or Flatpak one.
+  - An unreadable cookies file is dropped for a lookup without a word.
   - A second try after a stranded Windows update gives the wrong message. A backup named snatch.exe.old is still deleted. The AppImage deletes a yt-dlp the distro package shares.
   - A channel link without @ or /c/ is not understood. "Nothing was downloaded" is said even when subtitles were.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
@@ -4512,11 +4519,13 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Priority: 3 — Small, or rare.
   Lanes: app.
 
-- 💭 [SNAT-0166] **Decide: how readable words on coloured buttons and rows must be.**
+- ✅ [SNAT-0166] **Decide: how readable words on coloured buttons and rows must be.**
   - Waiting-on: user (Should every word on a coloured button or selected row reach a contrast of 4.5 to 1?, 2026-12-24).
   - Recommendation: yes. The floor is 3 to 1 now, meant for large words. In the Dark theme the red buttons and selected rows measure 3.83.
   - The change is LEAST_CONTRAST in theme.py, used for plain buttons too. White words on the red buttons would turn black in Dark, and other themes change alike. Show a picture first.
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).
+  2026-12-26: the user chose deeper button colours and light words, from
+  a picture. 6822314.
   **Layman:** Some words on coloured buttons are readable but not strong. Making them stronger changes how the buttons look.
   Kind: chore.
   Source: review-code-2026-12-24.
@@ -4536,8 +4545,8 @@ and application work. IDs are allocated from `.roadmap-counter`.
   Lanes: app.
 
 - 📋 [SNAT-0168] **Make the code easier for a stranger to change.**
-  - The false and missing comments were corrected on 2026-12-24. No reason was found for two: why One list has no 480p for playlists, and why only YouTube and Google cookies are taken from Firefox.
-  - Split _fetch_formats_thread and _download_thread in downloader.py.
+  - The false and missing comments were corrected on 2026-12-24. No reason was found for one: why One list has no 480p for playlists.
+  - Split _fetch_formats_thread and _run_download in downloader.py.
   - One copy each of: the download-and-check loop, the page names, the Full HD limit, the web-link test, the theme menu.
   - Move the seek bar's press handler to player.py. Remove the unused Dark.TCheckbutton style (STANDARDS.md 3.3 names it).
   Record: docs/reviews/local/review-code-2026-12-23/ (this PC only).

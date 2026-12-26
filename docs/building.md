@@ -217,8 +217,9 @@ Two steps: CI builds a draft, then you sign and publish it on your own PC
 
    It checks every build against `SHA256SUMS` and against the checksums in
    GitHub's build log for the commit your own tag names. It then asks you to
-   type the tag. After that it signs a manifest, and uploads it as `SNATCH-UPDATE` and `SNATCH-UPDATE.sig`. Then it publishes
-   the release and verifies the published files. It needs `gh`, signed in.
+   type the tag. After that it signs a manifest, uploads it as `SNATCH-UPDATE`
+   and `SNATCH-UPDATE.sig`, publishes the release and verifies the published
+   files. It needs `gh`, signed in.
 
 3. Rebuild the Tumbleweed package on OBS (SNAT-0028). The bump has already
    moved the tag in `packaging/obs/_service`. In a checkout of
