@@ -1892,6 +1892,27 @@ class DownloaderMixin:
     def _run_to_end(self, job, cmd, own_folder):
         """Run a job's yt-dlp command and follow what it prints, until it has
         ended or was cancelled. Returns its exit code and last lines."""
+        proc = self._start_ytdlp(job, cmd, own_folder)
+        try:
+            tail = self._follow_output(job, proc)
+        finally:
+            # Always close the stdout pipe to release the file descriptor
+            try:
+                proc.stdout.close()
+            except Exception:
+                log.debug("Closing the yt-dlp stdout pipe failed",
+                          exc_info=True)
+
+        try:
+            proc.wait(timeout=self.EXIT_WAIT_SEC)
+        except subprocess.TimeoutExpired:
+            log.warning("yt-dlp did not exit after closing its output")
+            stop_processes([proc], self.TERMINATE_GRACE_SEC,
+                           self.KILL_GRACE_SEC)
+        return proc.returncode, tail
+
+    def _start_ytdlp(self, job, cmd, own_folder):
+        """Start a job's yt-dlp, and stop it again if the job was cancelled."""
         # Bound to a local as well as to the job: the local is this
         # thread's own handle, and cancel_download only reads job.proc.
         # A session of its own, so cancelling can stop yt-dlp's ffmpeg
@@ -1915,78 +1936,70 @@ class DownloaderMixin:
         if job.cancelled:
             stop_processes([proc], self.TERMINATE_GRACE_SEC,
                            self.KILL_GRACE_SEC)
+        return proc
 
-        try:
-            # Throttle UI updates to avoid flooding the event loop
-            last_ui_update = 0
-            pending_progress = None
-            pending_status = None
-            tail = collections.deque(maxlen=self.FAILURE_TAIL_LINES)
+    def _follow_output(self, job, proc):
+        """Read yt-dlp's lines until it closes its output or the job is
+        cancelled, and pass its progress on. Returns the last lines."""
+        # Throttle UI updates to avoid flooding the event loop
+        last_ui_update = 0
+        pending_progress = None
+        pending_status = None
+        tail = collections.deque(maxlen=self.FAILURE_TAIL_LINES)
 
-            for line in proc.stdout:
-                if job.cancelled:
-                    break
+        for line in proc.stdout:
+            if job.cancelled:
+                break
 
-                line = line.strip()
-                if line:
-                    tail.append(line)
-                    if self.SUBTITLE_WARNING in line:
-                        job.subtitles_failed += 1
-                    if line.startswith(self.SUBTITLE_BEGUN):
-                        job.subtitles_begun += 1
-                    taken = NOT_MOVED_RE.search(line)
-                    if taken:
-                        job.not_moved.add(os.path.basename(taken[1]))
-                    there = ALREADY_THERE_RE.fullmatch(line)
-                    # A finished part waiting to be moved is not one.
-                    if there and PARTS_FOLDER not in re.split(
-                            r"[/\\]", there[1])[-3:]:
-                        job.already_there.add(os.path.basename(there[1]))
+            line = line.strip()
+            if line:
+                tail.append(line)
+                self._note_what_was_saved(job, line)
 
-                progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
-                if progress_match:
-                    pending_progress = float(progress_match.group(1))
-                    eta_match = re.search(r'\bETA (\d+(?::\d+){1,2})\b', line)
-                    job.eta = eta_match.group(1) if eta_match else None
+            progress_match = re.search(r'\[download\]\s+(\d+\.?\d*)%', line)
+            if progress_match:
+                pending_progress = float(progress_match.group(1))
+                eta_match = re.search(r'\bETA (\d+(?::\d+){1,2})\b', line)
+                job.eta = eta_match.group(1) if eta_match else None
 
-                if "[Merger]" in line or "[ExtractAudio]" in line:
-                    self.root.after(0, lambda job=job: self._job_merging(job))
-                    last_ui_update = time.monotonic()
-                    pending_progress = None
-                    pending_status = None
-                    continue
+            if "[Merger]" in line or "[ExtractAudio]" in line:
+                self.root.after(0, lambda job=job: self._job_merging(job))
+                last_ui_update = time.monotonic()
+                pending_progress = None
+                pending_status = None
+                continue
 
-                if line and not line.startswith(STATUS_HIDDEN_PREFIXES):
-                    pending_status = hide_cookie_path(line)[:80]
+            if line and not line.startswith(STATUS_HIDDEN_PREFIXES):
+                pending_status = hide_cookie_path(line)[:80]
 
-                # Flush pending updates at most every PROGRESS_THROTTLE_SEC
-                now = time.monotonic()
-                if (pending_progress is not None or pending_status is not None) and now - last_ui_update >= self.PROGRESS_THROTTLE_SEC:
-                    self._flush_job_updates(job, pending_progress, pending_status)
-                    pending_progress = None
-                    pending_status = None
-                    last_ui_update = now
-
-            # Flush any remaining updates -- but not on the cancel path,
-            # where they would land after cancel_download had written
-            # "Download cancelled" and zeroed the bar.
-            if not job.cancelled:
+            # Flush pending updates at most every PROGRESS_THROTTLE_SEC
+            now = time.monotonic()
+            if (pending_progress is not None or pending_status is not None) and now - last_ui_update >= self.PROGRESS_THROTTLE_SEC:
                 self._flush_job_updates(job, pending_progress, pending_status)
-        finally:
-            # Always close the stdout pipe to release the file descriptor
-            try:
-                proc.stdout.close()
-            except Exception:
-                log.debug("Closing the yt-dlp stdout pipe failed",
-                          exc_info=True)
+                pending_progress = None
+                pending_status = None
+                last_ui_update = now
 
-        try:
-            proc.wait(timeout=self.EXIT_WAIT_SEC)
-        except subprocess.TimeoutExpired:
-            log.warning("yt-dlp did not exit after closing its output")
-            stop_processes([proc], self.TERMINATE_GRACE_SEC,
-                           self.KILL_GRACE_SEC)
-        return proc.returncode, tail
+        # Flush any remaining updates -- but not on the cancel path,
+        # where they would land after cancel_download had written
+        # "Download cancelled" and zeroed the bar.
+        if not job.cancelled:
+            self._flush_job_updates(job, pending_progress, pending_status)
+        return tail
+
+    def _note_what_was_saved(self, job, line):
+        """Keep on the job what one line says of its files, for _report_ended."""
+        if self.SUBTITLE_WARNING in line:
+            job.subtitles_failed += 1
+        if line.startswith(self.SUBTITLE_BEGUN):
+            job.subtitles_begun += 1
+        taken = NOT_MOVED_RE.search(line)
+        if taken:
+            job.not_moved.add(os.path.basename(taken[1]))
+        there = ALREADY_THERE_RE.fullmatch(line)
+        # A finished part waiting to be moved is not one.
+        if there and PARTS_FOLDER not in re.split(r"[/\\]", there[1])[-3:]:
+            job.already_there.add(os.path.basename(there[1]))
 
     def _report_ended(self, job, returncode, tail):
         """Worker: hand how a download ended to the main thread."""
