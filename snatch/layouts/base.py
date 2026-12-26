@@ -11,7 +11,7 @@ from tkinter import ttk
 
 from ..platform_utils import find_mpv
 from ..player import _no_player_message
-from ..theme import get_theme, words_on
+from ..theme import get_theme
 from ..widgets import attach_context_menu
 
 
@@ -154,8 +154,8 @@ class Layout:
             bg=theme.ENTRY_BG,
             fg=theme.FG,
             insertbackground=theme.FG,
-            selectbackground=theme.ACCENT,
-            selectforeground=words_on(theme.ACCENT, theme),
+            selectbackground=theme.BUTTON_BG,
+            selectforeground=theme.BUTTON_FG,
             borderwidth=1,
             relief="solid",
             highlightbackground=theme.BORDER,

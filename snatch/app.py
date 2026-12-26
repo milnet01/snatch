@@ -7,7 +7,7 @@ from tkinter import ttk, messagebox
 
 from . import HAS_DND, __version__
 from .platform_utils import app_data_dir, resource_path
-from .theme import THEMES, get_theme, set_theme, setup_styles, words_on
+from .theme import THEMES, get_theme, set_theme, setup_styles
 from .utils import (open_or_report, read_json_file, set_aside_files,
                     text_value, tighten_user_data_permissions, toggle_value,
                     unread_files, write_private_json)
@@ -397,8 +397,8 @@ class SnatchApp(DownloadTabMixin, SearchTabMixin, MediaInfoTabMixin,
             self._donate_menu.destroy()
         menu = self._donate_menu = tk.Menu(button, tearoff=0,
                        bg=theme.BG_LIGHT, fg=theme.FG,
-                       activebackground=theme.ACCENT,
-                       activeforeground=words_on(theme.ACCENT, theme))
+                       activebackground=theme.BUTTON_BG,
+                       activeforeground=theme.BUTTON_FG)
         for label, url in DONATE_LINKS:
             menu.add_command(label=label, command=lambda url=url: open_or_report(url, "the link"))
         menu.tk_popup(button.winfo_rootx(),

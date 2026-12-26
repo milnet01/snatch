@@ -17,8 +17,8 @@ class DarkTheme:
     ENTRY_BG = "#0f0f1a"
     BORDER = "#2a2a4a"
     TREEVIEW_BG = "#0f0f1a"
-    TREEVIEW_SELECT = "#e94560"
-    BUTTON_BG = "#e94560"
+    TREEVIEW_SELECT = "#d23e56"
+    BUTTON_BG = "#d23e56"
     BUTTON_FG = "#ffffff"
     PLAYER_BG = "#000000"
     VIDEO_ONLY = "#ffaa00"
@@ -44,8 +44,8 @@ class NordTheme:
     ENTRY_BG = "#272c36"
     BORDER = "#4c566a"
     TREEVIEW_BG = "#272c36"
-    TREEVIEW_SELECT = "#5e81ac"
-    BUTTON_BG = "#5e81ac"
+    TREEVIEW_SELECT = "#4f6c90"
+    BUTTON_BG = "#4f6c90"
     BUTTON_FG = "#eceff4"
     PLAYER_BG = "#000000"
     VIDEO_ONLY = "#ebcb8b"
@@ -71,7 +71,7 @@ class MonokaiTheme:
     BORDER = "#49483e"
     TREEVIEW_BG = "#1e1f1c"
     TREEVIEW_SELECT = "#49483e"
-    BUTTON_BG = "#f92672"
+    BUTTON_BG = "#d62162"
     BUTTON_FG = "#f8f8f2"
     PLAYER_BG = "#000000"
     VIDEO_ONLY = "#e6db74"
@@ -175,7 +175,7 @@ class SolarizedTheme:
     BORDER = "#0a4352"
     TREEVIEW_BG = "#00242e"
     TREEVIEW_SELECT = "#073642"
-    BUTTON_BG = "#268bd2"
+    BUTTON_BG = "#2073ae"
     BUTTON_FG = "#fdf6e3"
     PLAYER_BG = "#000000"
     VIDEO_ONLY = "#b58900"
@@ -214,8 +214,9 @@ def set_theme(name):
     return active_theme
 
 
-# The least contrast, to 1, at which a theme's own choice of words is kept.
-LEAST_CONTRAST = 3.0
+# The least contrast, to 1, at which a theme's own choice of words is kept:
+# the accessibility guidelines' floor for words of ordinary size.
+LEAST_CONTRAST = 4.5
 
 
 def contrast(one, other):
@@ -252,8 +253,8 @@ def setup_styles(theme=None):
     # A combobox's open list is a plain Tk listbox, which no ttk style reaches.
     for option, colour in (("background", theme.BG_LIGHT),
                            ("foreground", theme.FG),
-                           ("selectBackground", theme.ACCENT),
-                           ("selectForeground", words_on(theme.ACCENT, theme))):
+                           ("selectBackground", theme.BUTTON_BG),
+                           ("selectForeground", theme.BUTTON_FG)):
         style.master.option_add(f"*TCombobox*Listbox.{option}", colour)
 
     # Frame styles

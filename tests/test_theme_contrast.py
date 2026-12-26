@@ -12,7 +12,7 @@ from conftest import no_display
 
 from snatch import theme as themes
 
-LEAST = 3.0  # to 1, the usual floor for large or bold words
+LEAST = 4.5  # to 1, the accessibility guidelines' floor for ordinary words
 
 # Where words change ground: (style, state).
 PAIRS = [("Treeview", "selected"), ("TButton", ""), ("TButton", "active"),
@@ -42,10 +42,10 @@ def test_words_can_be_read_in_every_state(name):
 
 
 @pytest.mark.parametrize("name", sorted(themes.THEMES))
-def test_words_can_be_read_on_the_accent_colour(name):
+def test_words_can_be_read_on_a_chosen_menu_line(name):
+    # Menus and plain lists are not ttk, so they take these two directly.
     theme = themes.THEMES[name]
-    words = themes.words_on(theme.ACCENT, theme)
-    assert themes.contrast(words, theme.ACCENT) >= LEAST
+    assert themes.contrast(theme.BUTTON_FG, theme.BUTTON_BG) >= LEAST
 
 
 @pytest.mark.parametrize("style_name", ["TButton", "Accent.TButton"])

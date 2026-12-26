@@ -120,9 +120,9 @@ the first time that widget is drawn in that state.
 | `ENTRY_BG` | Entry field background | `#0f0f1a` |
 | `BORDER` | Border color | `#2a2a4a` |
 | `TREEVIEW_BG` | Treeview background | `#0f0f1a` |
-| `TREEVIEW_SELECT` | Treeview selection highlight | `#e94560` |
-| `BUTTON_BG` | Button background | `#e94560` |
-| `BUTTON_FG` | Button foreground; on `ACCENT` ask `words_on()` | `#ffffff` |
+| `TREEVIEW_SELECT` | Treeview selection highlight | `#d23e56` |
+| `BUTTON_BG` | Button background, and a chosen line in a menu or plain list | `#d23e56` |
+| `BUTTON_FG` | Button foreground, on `BUTTON_BG`; on any other ground ask `words_on()` | `#ffffff` |
 | `PLAYER_BG` | Video player background | `#000000` |
 | `VIDEO_ONLY` | Video-only format indicator | `#ffaa00` |
 | `AUDIO_ONLY` | Audio-only format indicator | `#66bbff` |
@@ -151,6 +151,9 @@ canvas = tk.Canvas(parent, bg=theme.BG, highlightthickness=0)
 ```
 
 **Never hardcode hex colors in widget constructors.** Always reference theme attributes.
+
+**Words on a coloured button or a selected row reach a contrast of 4.5 to 1**
+(`LEAST_CONTRAST` in `theme.py`; `tests/test_theme_contrast.py` checks every theme).
 
 ### 3.3 Style Names
 
