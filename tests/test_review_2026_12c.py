@@ -103,13 +103,6 @@ def test_a_yt_dlp_update_runs_once_across_a_layout_change(make_app, monkeypatch)
     assert len(started) == 2
 
 
-def test_refreshed_cookies_survive_a_layout_change(make_app):
-    app = make_app(layout="classic")
-    app.change_layout("one_step")
-    app._refresh_cookies_done("firefox", "/new/cookies.txt")
-    assert app.cookies_file_var.get() == "/new/cookies.txt"
-
-
 def test_a_missing_save_folder_is_named(make_app, monkeypatch, tmp_path):
     box = MagicMock()
     monkeypatch.setattr(download_tab, "messagebox", box)

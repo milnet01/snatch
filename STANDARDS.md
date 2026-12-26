@@ -21,7 +21,7 @@ snatch/
 ├── theme.py                   # Theme definitions + style setup
 ├── widgets.py                 # Custom widgets (ToggleSwitch, ScrollableFrame)
 ├── utils.py                   # Shared utilities (formatting, dialogs, treeview)
-├── cookies.py                 # Browser cookie extraction (Firefox SQLite)
+├── cookies.py                 # Which cookies yt-dlp is given; copies of a cookies file
 ├── player.py                  # PlayerMixin — embedded mpv via IPC
 ├── version.py                 # VersionMixin — yt-dlp version check + update; _open_https
 ├── self_update.py             # Snatch's own update: offer, notes, signed-manifest check, download
@@ -282,7 +282,7 @@ from .utils import write_private_json
 write_private_json(filepath, data)          # config.json, history.json
 
 from .utils import atomic_private_write
-with atomic_private_write(path) as f:       # cookies.txt, or any text file
+with atomic_private_write(path) as f:       # any text file
     f.write(...)
 ```
 
@@ -314,8 +314,8 @@ the registry: a file left out of it is not caught.
 - `config.json` — user preferences
 - `cookies.txt` — browser cookies
 - `history.json` — download history
-- Temp cookie DB copies — made inside a `tempfile.mkdtemp` directory (§5.5),
-  removed with it after reading
+- Copies of a cookies file (`copy_cookies`) — made inside a `tempfile.mkdtemp`
+  directory (§5.5), removed with it after use
 - `snatch.log` — diagnostic log, off unless Settings (`keep_log` in `config.json`)
   or `SNATCH_LOG` turns it on. It is appended and rotated, so it cannot go through the whole-file helper:
   `logging_setup._PrivateRotatingFileHandler` creates each file `0o600` and
@@ -433,7 +433,7 @@ MANIFEST_MAX_BYTES = 64 * 1024         # self_update: cap on SNATCH-UPDATE
 | `window_geometry` | string | `"1200x900"` | Whatever `root.geometry()` returns — `WxH+X+Y`, so position too. The default seeds size only |
 | `preferred_resolution` | string | `""` | Last-used format resolution |
 | `preferred_ext` | string | `""` | Last-used format extension |
-| `browser` | string | `"none"` | Browser for cookie extraction |
+| `browser` | string | `"none"` | Browser yt-dlp reads cookies from |
 | `cookies_file` | string | `cookies.txt`, if there | Cookies file in use; `""` once the user turns it off |
 | `merge_audio` | int | `1` | Auto-merge audio with video-only |
 | `subtitles` | int | `0` | Download subtitles |
@@ -672,7 +672,7 @@ passed as `--config-locations`, removed when the player stops.
 Priority order, as `cookies.get_cookie_args` implements it:
 1. A selected browser wins — `--cookies-from-browser <browser>`, for **every**
    browser including Firefox.
-2. Only when no browser is selected (`"none"`) is the cached `cookies.txt`
+2. Only when no browser is selected (`"none"`) is the chosen cookies file
    used, via `--cookies <path>`.
 3. Otherwise no cookie arguments at all.
 
@@ -683,13 +683,6 @@ another browser, is a new source.
 Only a download gets `cookies.txt` itself. yt-dlp rewrites the file as it
 exits, so a lookup (`run_lookup`) and a preview get a private copy, or one
 ending during a download would put older cookies back.
-
-Firefox SQLite extraction is not a step in this chain. `extract_browser_cookies`
-is the "refresh cookies" action for Firefox only, which *writes* `cookies.txt`
-(replacing the old file only when extraction succeeds); that file is then ignored
-until the browser selection is set back to `none`. For any other browser the
-button changes nothing, because yt-dlp reads the browser's own store each time.
-
 ---
 
 ## 13. Testing & Verification

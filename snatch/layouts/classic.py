@@ -184,9 +184,6 @@ class ClassicLayout(Layout):
                                       state="readonly", width=12)
         browser_combo.pack(side=tk.LEFT, padx=(0, 6))
         browser_combo.bind("<<ComboboxSelected>>", lambda e: app._on_browser_changed())
-        app.refresh_cookies_btn = ttk.Button(browser_row, text="Refresh Cookies",
-                                                command=app._refresh_cookies, style="Small.TButton")
-        app.refresh_cookies_btn.pack(side=tk.LEFT)
 
         cookies_row = ttk.Frame(auth_frame)
         cookies_row.pack(fill=tk.X)

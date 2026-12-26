@@ -1,7 +1,6 @@
 """What the download page's buttons and fields do"""
 
 import os
-import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
@@ -58,58 +57,6 @@ class DownloadTabMixin:
             lambda: filedialog.askdirectory(initialdir=initial_dir),
             directory=True, initial_dir=initial_dir,
             title="Select Save Location")
-
-    def _refresh_cookies(self):
-        """Force re-extract cookies from the selected browser"""
-        browser = self.browser_var.get()
-        if not browser or browser == "none":
-            messagebox.showinfo("Info", "Please select a browser first.")
-            return
-        if browser != "firefox":
-            # Only Firefox has an extractor. For every other browser yt-dlp
-            # reads the browser's own store on each fetch and download, so
-            # there is nothing to refresh, and a saved cookies.txt stays.
-            self.status_var.set(
-                f"{browser.capitalize()} cookies are read directly by "
-                "yt-dlp; nothing to refresh")
-            return
-        # A database copy and query: off the Tk thread (STANDARDS.md 4.1).
-        self.refresh_cookies_btn.config(state=tk.DISABLED)
-        self.status_var.set(f"Reading cookies from {browser.capitalize()}...")
-        thread = threading.Thread(target=self._refresh_cookies_thread,
-                                  args=(browser,))
-        thread.daemon = True
-        thread.start()
-
-    def _refresh_cookies_thread(self, browser):
-        """Worker: extract, then hand the result to the main thread."""
-        extracted = None
-        try:
-            extracted = self._extract_browser_cookies(browser)
-        finally:
-            # Scheduled even if the extractor raises, so the button comes back.
-            self.root.after(0, lambda browser=browser, extracted=extracted:
-                            self._refresh_cookies_done(browser, extracted))
-
-    def _refresh_cookies_done(self, browser, extracted):
-        """Main thread: show the result of a refresh.
-
-        The extractor replaces cookies.txt only once it has a complete new
-        one, so a failure leaves the saved file as it was.
-        """
-        # Another layout may have replaced the button meanwhile.
-        if self.refresh_cookies_btn.winfo_exists():
-            self.refresh_cookies_btn.config(state=tk.NORMAL)
-        if extracted:
-            # A selected browser beats this file (STANDARDS.md 12.3), so it
-            # is used once the browser is "none".
-            self.cookies_file_var.set(extracted)
-            self.status_var.set("Cookies refreshed from browser")
-        else:
-            self.status_var.set("Cookie extraction failed")
-            messagebox.showwarning("Warning",
-                                   f"Could not extract cookies from {browser}.\n\n"
-                                   "Make sure you are logged into YouTube in your browser.")
 
     def browse_cookies_file(self):
         """Ask for a cookies.txt file."""

@@ -123,8 +123,7 @@ def _widgets_the_logic_uses():
 
 @pytest.mark.parametrize("name", sorted(LAYOUTS))
 def test_a_layout_makes_every_widget_the_logic_uses(make_app, name):
-    # Only a layout or a window that has a refresh button can start a refresh.
-    needed = _widgets_the_logic_uses() - {"refresh_cookies_btn"}
+    needed = _widgets_the_logic_uses()
     assert {"format_tree", "progress_bar", "player_frame"} <= needed
     app = make_app(layout=name)
     assert app.layout_name == name

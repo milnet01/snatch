@@ -1,13 +1,11 @@
-"""Browser cookie extraction and management"""
+"""Which cookies yt-dlp is given, and private copies of a cookies file"""
 
 import contextlib
 import os
 import shutil
-import sqlite3
 import tempfile
-import configparser
 
-from .utils import atomic_private_write, run_captured
+from .utils import run_captured
 from .logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -15,142 +13,6 @@ log = get_logger(__name__)
 # The browsers yt-dlp can read cookies from, as config.json stores them.
 BROWSERS = ["none", "firefox", "chrome", "chromium", "brave", "edge", "opera",
             "vivaldi"]
-
-
-# Where Firefox keeps profiles.ini: on Linux, as a Flatpak and as a Snap, on a
-# Mac, and on Windows.
-FIREFOX_FOLDERS = (
-    "~/.mozilla/firefox", "~/.config/mozilla/firefox",
-    "~/.var/app/org.mozilla.firefox/config/mozilla/firefox",
-    "~/.var/app/org.mozilla.firefox/.mozilla/firefox",
-    "~/snap/firefox/common/.mozilla/firefox",
-    "~/Library/Application Support/Firefox",
-    "~/AppData/Roaming/Mozilla/Firefox")
-# From this version of its database on, Firefox writes expiry times in
-# milliseconds; a cookies.txt holds seconds.
-FIREFOX_MS_SCHEMA = 16
-
-
-def find_firefox_cookies_db():
-    """Find Firefox's cookies.sqlite by reading profiles.ini"""
-    for base in FIREFOX_FOLDERS:
-        profiles_ini = os.path.expanduser(os.path.join(base, "profiles.ini"))
-        if not os.path.isfile(profiles_ini):
-            continue
-        base_expanded = os.path.expanduser(base)
-        # Raw: a % in a path is not an interpolation. A malformed or
-        # non-UTF-8 profiles.ini means no Firefox profile, not a crash.
-        config = configparser.RawConfigParser()
-        try:
-            config.read(profiles_ini, encoding="utf-8")
-        except (configparser.Error, UnicodeDecodeError, OSError):
-            log.warning("Could not read %s", profiles_ini, exc_info=True)
-            continue
-
-        # Check [Install*] sections first — this is the actively used profile
-        for section in config.sections():
-            if section.startswith("Install"):
-                path = config.get(section, "Default", fallback="")
-                if path:
-                    db = os.path.join(base_expanded, path, "cookies.sqlite")
-                    if os.path.isfile(db):
-                        return db
-
-        # Then check [Profile*] sections with Default=1
-        for section in config.sections():
-            if not section.startswith("Profile"):
-                continue
-            if config.get(section, "Default", fallback="0") != "1":
-                continue
-            path = config.get(section, "Path", fallback="")
-            is_relative = config.get(section, "IsRelative", fallback="1") == "1"
-            if is_relative:
-                profile_dir = os.path.join(base_expanded, path)
-            else:
-                profile_dir = path
-            db = os.path.join(profile_dir, "cookies.sqlite")
-            if os.path.isfile(db):
-                return db
-
-        # Fallback: find any profile with cookies.sqlite
-        if os.path.isdir(base_expanded):
-            for entry in os.listdir(base_expanded):
-                db = os.path.join(base_expanded, entry, "cookies.sqlite")
-                if os.path.isfile(db):
-                    return db
-    return None
-
-
-def extract_browser_cookies(browser, cookies_out):
-    """Extract cookies from browser's DB and save as cookies.txt.
-    Only Firefox is extracted here. Returns the output path on success, or
-    None on failure or for any other browser (yt-dlp reads those itself).
-    """
-    if not browser or browser == "none":
-        return None
-
-    if browser == "firefox":
-        db_path = find_firefox_cookies_db()
-        if not db_path:
-            return None
-        try:
-            # Copied so a running Firefox's lock does not block the read. The
-            # copies hold login cookies, so they go in a directory of their
-            # own: mkdtemp makes it 0700 with an unpredictable name, and no
-            # other user can list, read or pre-create anything inside it
-            # (STANDARDS.md 5.5).
-            tmp_dir = tempfile.mkdtemp(prefix="snatch-cookies-")
-            try:
-                tmp_path = os.path.join(tmp_dir, "cookies.sqlite")
-                shutil.copyfile(db_path, tmp_path)
-                for ext in ["-wal", "-shm"]:
-                    src_file = db_path + ext
-                    if os.path.isfile(src_file):
-                        shutil.copyfile(src_file, tmp_path + ext)
-
-                # Read cookies from the copy
-                with contextlib.closing(sqlite3.connect(tmp_path)) as conn:
-                    schema, = conn.execute("PRAGMA user_version").fetchone()
-                    rows = conn.execute(
-                        "SELECT host, name, value, path, expiry, isSecure, isHttpOnly "
-                        "FROM moz_cookies WHERE host IN ('youtube.com', 'google.com') "
-                        "OR host LIKE '%.youtube.com' OR host LIKE '%.google.com'"
-                    ).fetchall()
-
-                if not rows:
-                    return None
-
-                # Netscape cookie format, owner-only and written atomically.
-                # A plain os.open(..., O_CREAT, 0o600) would leave an existing
-                # cookies.txt on whatever mode it already had.
-                with atomic_private_write(cookies_out) as f:
-                    f.write("# Netscape HTTP Cookie File\n")
-                    f.write("# Extracted from Firefox by Snatch\n\n")
-                    for host, name, value, path, expiry, secure, _httponly in rows:
-                        if schema >= FIREFOX_MS_SCHEMA and expiry:
-                            expiry //= 1000
-                        domain_flag = "TRUE" if host.startswith(".") else "FALSE"
-                        secure_flag = "TRUE" if secure else "FALSE"
-                        f.write(f"{host}\t{domain_flag}\t{path}\t{secure_flag}\t{expiry}\t{name}\t{value}\n")
-
-                return cookies_out
-            finally:
-                # Best effort: a failed cleanup must not turn a good write
-                # into None.
-                shutil.rmtree(tmp_dir, ignore_errors=True)
-        except (OSError, sqlite3.Error):
-            # The temp directory, the copy and the write raise OSError;
-            # a locked, encrypted or corrupt cookies.sqlite raises
-            # sqlite3.Error. Those are the two things that go wrong here.
-            #
-            # Logged rather than printed: a windowed build has no stdout.
-            log.warning("Cookie extraction failed", exc_info=True)
-            return None
-    else:
-        # Other browsers are not extracted here: yt-dlp's
-        # --cookies-from-browser reads them.
-        return None
-
 
 # Folders of the copies in use now, one copy in each.
 _copy_folders = set()
